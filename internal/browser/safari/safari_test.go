@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/keychain"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
@@ -94,11 +95,11 @@ func writeTestPlist(t *testing.T, value any) string {
 	return plistPath
 }
 
-func extract(t *testing.T, dirSnapshot snapshot.Snapshot, profile browser.Profile, loginKeychain LoginKeychain, dataCategory category.Category) (*testCollector, error) {
+func extract(t *testing.T, dirSnapshot snapshot.Snapshot, profile browser.Profile, loginKeychain LoginKeychain, dataCategory category.Category) (*browsertest.Collector, error) {
 	t.Helper()
 	_, supported := Sources(libraryDir, profile, dataCategory)
 	require.Truef(t, supported, "no %s extractor for %s", dataCategory, profile.Name)
-	var out testCollector
+	var out browsertest.Collector
 	err := Extract(context.Background(), browser.NewProfileSnapshot(libraryDir, profile, dirSnapshot), loginKeychain, dataCategory, &out)
 	return &out, err
 }
@@ -116,7 +117,7 @@ func TestExtractors_DownloadsBelongToTheirProfile(t *testing.T) {
 		out, err := extract(t, dirSnapshot, profile, nil, category.Download)
 		require.NoError(t, err)
 		var got []string
-		for _, download := range collected[record.Download](t, out) {
+		for _, download := range browsertest.Collected[record.Download](t, out) {
 			got = append(got, download.URL)
 		}
 		return got
@@ -134,7 +135,7 @@ func TestExtractors_ExtensionsFromTheSnapshot(t *testing.T) {
 	})
 	out, err := extract(t, dirSnapshot, defaultProfile, nil, category.Extension)
 	require.NoError(t, err)
-	got := collected[record.Extension](t, out)
+	got := browsertest.Collected[record.Extension](t, out)
 	require.Len(t, got, 1)
 	assert.Equal(t, "com.example.Blocker.Extension", got[0].Name)
 	assert.False(t, got[0].Enabled)
@@ -164,7 +165,7 @@ func TestExtractors_PasswordsFromTheKeychain(t *testing.T) {
 	assert.Equal(t, []record.Login{
 		{URL: "https://github.com", Username: "alice", Password: "s3cret", CreatedAt: created.UTC(), Store: record.StoreLocal},
 		{URL: "https://locked.test", Username: "bob", Store: record.StoreLocal},
-	}, collected[record.Login](t, out))
+	}, browsertest.Collected[record.Login](t, out))
 	assert.Equal(t, 1, loginKeychain.calls)
 }
 

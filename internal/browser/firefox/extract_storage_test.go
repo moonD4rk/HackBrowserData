@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -21,9 +22,9 @@ func setupWebappsDB(t *testing.T) string {
 func TestExtractLocalStorage(t *testing.T) {
 	path := setupWebappsDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractLocalStorage(path, &out)
-	got := collected[record.LocalStorage](t, &out)
+	got := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
 

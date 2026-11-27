@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -181,9 +182,9 @@ func setupSessionStorageLevelDB(t *testing.T) string {
 func TestExtractLocalStorage(t *testing.T) {
 	dir := setupLocalStorageLevelDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractLocalStorage(dir, &out)
-	got := collected[record.LocalStorage](t, &out)
+	got := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 4, "VERSION filtered, META kept, data kept")
 
@@ -206,9 +207,9 @@ func TestExtractLocalStorage(t *testing.T) {
 func TestExtractSessionStorage(t *testing.T) {
 	dir := setupSessionStorageLevelDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractSessionStorage(dir, &out)
-	got := collected[record.SessionStorage](t, &out)
+	got := browsertest.Collected[record.SessionStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 
@@ -235,7 +236,7 @@ func TestExtractStorage_LeavesTheCopyUnchanged(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			dir := testCase.setup(t)
 			before := levelDBFiles(t, dir)
-			require.NoError(t, testCase.extract(dir, &testCollector{}))
+			require.NoError(t, testCase.extract(dir, &browsertest.Collector{}))
 			assert.Equal(t, before, levelDBFiles(t, dir))
 		})
 	}

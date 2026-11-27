@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -46,9 +47,9 @@ func setupExtensionJSON(t *testing.T) string {
 func TestExtractExtensions(t *testing.T) {
 	path := setupExtensionJSON(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractExtensions(path, extensionSettingsKeys, &out)
-	got := collected[record.Extension](t, &out)
+	got := browsertest.Collected[record.Extension](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2) // system (location=5) and component (location=10) skipped
 
@@ -65,16 +66,16 @@ func TestExtractExtensions_NoManifestSkipped(t *testing.T) {
 		}
 	}`)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractExtensions(path, extensionSettingsKeys, &out)
-	got := collected[record.Extension](t, &out)
+	got := browsertest.Collected[record.Extension](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
 
 func TestExtractExtensions_MissingSettingsPath(t *testing.T) {
 	path := createTestJSON(t, "Secure Preferences", `{"something": "else"}`)
-	err := extractExtensions(path, extensionSettingsKeys, &testCollector{})
+	err := extractExtensions(path, extensionSettingsKeys, &browsertest.Collector{})
 	require.Error(t, err)
 }
 
@@ -99,9 +100,9 @@ func TestExtractExtensions_OperaSettingsKey(t *testing.T) {
 		}
 	}`)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractExtensions(path, []string{"extensions.opsettings"}, &out)
-	got := collected[record.Extension](t, &out)
+	got := browsertest.Collected[record.Extension](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1) // system extension skipped
 	assert.Equal(t, "Opera Ad Blocker", got[0].Name)

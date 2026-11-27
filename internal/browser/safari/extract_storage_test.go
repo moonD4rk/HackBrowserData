@@ -16,6 +16,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -93,9 +94,9 @@ func TestExtractLocalStorage_SingleOrigin(t *testing.T) {
 	root := buildTestLocalStorageDir(t, map[string][]testLocalStorageItem{
 		"https://example.com": {{Key: "auth_token", Value: "abc123"}},
 	})
-	var out testCollector
+	var out browsertest.Collector
 	err := extractLocalStorage(root, &out)
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "https://example.com", entries[0].URL)
@@ -114,9 +115,9 @@ func TestExtractLocalStorage_MultiOrigin(t *testing.T) {
 			{Key: "session", Value: "xyz"},
 		},
 	})
-	var out testCollector
+	var out browsertest.Collector
 	err := extractLocalStorage(root, &out)
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, entries, 3)
 
@@ -135,9 +136,9 @@ func TestExtractLocalStorage_CJKAndEmoji(t *testing.T) {
 			{Key: "status", Value: "hello 世界 🌍"},
 		},
 	})
-	var out testCollector
+	var out browsertest.Collector
 	err := extractLocalStorage(root, &out)
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
 
@@ -153,9 +154,9 @@ func TestExtractLocalStorage_EmptyItemTable(t *testing.T) {
 	root := buildTestLocalStorageDir(t, map[string][]testLocalStorageItem{
 		"https://example.com": nil,
 	})
-	var out testCollector
+	var out browsertest.Collector
 	err := extractLocalStorage(root, &out)
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 }
@@ -165,9 +166,9 @@ func TestExtractLocalStorage_EmitsFullValue(t *testing.T) {
 	root := buildTestLocalStorageDir(t, map[string][]testLocalStorageItem{
 		"https://example.com": {{Key: "big", Value: strings.Repeat("x", 1100)}},
 	})
-	var out testCollector
+	var out browsertest.Collector
 	err := extractLocalStorage(root, &out)
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	assert.Equal(t, strings.Repeat("x", 1100), entries[0].Value)
@@ -182,9 +183,9 @@ func TestExtractLocalStorage_Partitioned(t *testing.T) {
 		[]testLocalStorageItem{{Key: "yt-session", Value: "embedded"}},
 	)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractLocalStorage(root, &out)
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "https://accounts.youtube.com", entries[0].URL, "frame origin preferred over top-frame")
@@ -199,23 +200,23 @@ func TestExtractLocalStorage_SkipsFrameDirsWithoutDB(t *testing.T) {
 		filepath.Join(frameDir, "origin"),
 		encodeOriginFile("https://example.com", "https://example.com"), 0o644))
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractLocalStorage(root, &out)
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, entries)
-	assert.Empty(t, out.fails)
+	assert.Empty(t, out.Failures)
 }
 
 func TestExtractLocalStorage_DirMissing(t *testing.T) {
-	err := extractLocalStorage(filepath.Join(t.TempDir(), "does-not-exist"), &testCollector{})
+	err := extractLocalStorage(filepath.Join(t.TempDir(), "does-not-exist"), &browsertest.Collector{})
 	require.Error(t, err)
 }
 
 func TestExtractLocalStorage_EmptyRoot(t *testing.T) {
-	var out testCollector
+	var out browsertest.Collector
 	err := extractLocalStorage(t.TempDir(), &out)
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 }
@@ -230,12 +231,12 @@ func TestExtractLocalStorage_ReportsBrokenOriginsAndGoesOn(t *testing.T) {
 	badDB := filepath.Join(root, "badDB", "badDB", webkitLocalStorageSubdir, webkitLocalStorageDB)
 	require.NoError(t, os.WriteFile(badDB, []byte("not a database"), 0o644))
 
-	var out testCollector
+	var out browsertest.Collector
 	require.NoError(t, extractLocalStorage(root, &out))
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "https://good.example", entries[0].URL)
-	assert.Len(t, out.fails, 2, "each broken origin is reported, not skipped silently")
+	assert.Len(t, out.Failures, 2, "each broken origin is reported, not skipped silently")
 }
 
 func TestExtractOriginStorage_ReportsNullKey(t *testing.T) {
@@ -244,13 +245,13 @@ func TestExtractOriginStorage_ReportsNullKey(t *testing.T) {
 		{Key: "real", Value: "keeper"},
 	}, true /*addNullKey*/)
 
-	var out testCollector
+	var out browsertest.Collector
 	require.NoError(t, extractOriginStorage(dbPath, "https://example.com", &out))
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "real", entries[0].Key)
 	assert.Equal(t, "keeper", entries[0].Value)
-	assert.Len(t, out.fails, 1)
+	assert.Len(t, out.Failures, 1)
 }
 
 func TestExtractOriginStorage_EmitsRowsInKeyOrder(t *testing.T) {
@@ -262,9 +263,9 @@ func TestExtractOriginStorage_EmitsRowsInKeyOrder(t *testing.T) {
 		{Key: "apple", Value: "a"},
 	}, false /*addNullKey*/)
 
-	var out testCollector
+	var out browsertest.Collector
 	require.NoError(t, extractOriginStorage(dbPath, "https://example.com", &out))
-	entries := collected[record.LocalStorage](t, &out)
+	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.Len(t, entries, 3)
 	assert.Equal(t, "apple", entries[0].Key)
 	assert.Equal(t, "mango", entries[1].Key)

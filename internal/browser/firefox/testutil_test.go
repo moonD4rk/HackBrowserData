@@ -9,8 +9,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
-
-	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
 // Real Firefox schemas from sqlite3 .schema, so the queries are tested against the columns browsers have.
@@ -163,23 +161,4 @@ func createTestJSON(t *testing.T, name, content string) string {
 	path := filepath.Join(t.TempDir(), name)
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 	return path
-}
-
-type testCollector struct {
-	records []record.Record
-	fails   []error
-}
-
-func (c *testCollector) Add(row record.Record) { c.records = append(c.records, row) }
-func (c *testCollector) Fail(err error)        { c.fails = append(c.fails, err) }
-
-func collected[T any](t *testing.T, collector *testCollector) []T {
-	t.Helper()
-	got := make([]T, 0, len(collector.records))
-	for _, row := range collector.records {
-		value, ok := any(row).(*T)
-		require.Truef(t, ok, "collected a %T, want *%T", row, *new(T))
-		got = append(got, *value)
-	}
-	return got
 }

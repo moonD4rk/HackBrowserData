@@ -12,7 +12,6 @@ import (
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
-	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 )
 
@@ -238,23 +237,4 @@ func createTestLevelDB(t *testing.T, entries map[string]string) string {
 	}
 	require.NoError(t, database.Close())
 	return dir
-}
-
-type testCollector struct {
-	records []record.Record
-	fails   []error
-}
-
-func (c *testCollector) Add(row record.Record) { c.records = append(c.records, row) }
-func (c *testCollector) Fail(err error)        { c.fails = append(c.fails, err) }
-
-func collected[T any](t *testing.T, collector *testCollector) []T {
-	t.Helper()
-	got := make([]T, 0, len(collector.records))
-	for _, row := range collector.records {
-		value, ok := any(row).(*T)
-		require.Truef(t, ok, "collected a %T, want *%T", row, *new(T))
-		got = append(got, *value)
-	}
-	return got
 }

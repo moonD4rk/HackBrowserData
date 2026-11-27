@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -44,9 +45,9 @@ func TestExtractPasswords(t *testing.T) {
 
 	path := createTestJSON(t, "logins.json", json)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractPasswords(fixedKey(testGlobalSalt), path, &out)
-	got := collected[record.Login](t, &out)
+	got := browsertest.Collected[record.Login](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 
@@ -74,9 +75,9 @@ func TestExtractPasswords_FormSubmitURLFallback(t *testing.T) {
 
 	path := createTestJSON(t, "logins.json", json)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractPasswords(fixedKey(testGlobalSalt), path, &out)
-	got := collected[record.Login](t, &out)
+	got := browsertest.Collected[record.Login](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "https://fallback.com", got[0].URL)
@@ -97,13 +98,13 @@ func TestExtractPasswords_DecryptFailureKeepsEntry(t *testing.T) {
 
 	path := createTestJSON(t, "logins.json", json)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractPasswords(fixedKey(testGlobalSalt), path, &out)
-	got := collected[record.Login](t, &out)
+	got := browsertest.Collected[record.Login](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "https://bad.com", got[0].URL)
 	assert.Empty(t, got[0].Username)
 	assert.Empty(t, got[0].Password)
-	assert.Len(t, out.fails, 2)
+	assert.Len(t, out.Failures, 2)
 }

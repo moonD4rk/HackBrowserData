@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -23,9 +24,9 @@ func setupMozBookmarkDB(t *testing.T) string {
 func TestExtractBookmarks(t *testing.T) {
 	path := setupMozBookmarkDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractBookmarks(path, &out)
-	got := collected[record.Bookmark](t, &out)
+	got := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 
@@ -54,10 +55,10 @@ func TestExtractBookmarks_FolderTypeAndIDFromTheTree(t *testing.T) {
 			(10, 3, NULL, 3, 2, NULL, 1, 'separator010')`,
 	)
 
-	var out testCollector
+	var out browsertest.Collector
 	require.NoError(t, extractBookmarks(path, &out))
 	byID := map[int64]record.Bookmark{}
-	for _, bookmark := range collected[record.Bookmark](t, &out) {
+	for _, bookmark := range browsertest.Collected[record.Bookmark](t, &out) {
 		byID[bookmark.ID] = bookmark
 	}
 	require.Len(t, byID, 2, "folders and separators are not bookmarks")

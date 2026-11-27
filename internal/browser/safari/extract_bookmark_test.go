@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -57,9 +58,9 @@ func TestExtractBookmarks(t *testing.T) {
 	}
 
 	path := buildTestBookmarksPlist(t, root)
-	var out testCollector
+	var out browsertest.Collector
 	err := extractBookmarks(path, &out)
-	bookmarks := collected[record.Bookmark](t, &out)
+	bookmarks := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, bookmarks, 3)
 
@@ -93,9 +94,9 @@ func TestExtractBookmarks_ReadingList(t *testing.T) {
 	}
 
 	path := buildTestBookmarksPlist(t, root)
-	var out testCollector
+	var out browsertest.Collector
 	err := extractBookmarks(path, &out)
-	bookmarks := collected[record.Bookmark](t, &out)
+	bookmarks := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, bookmarks, 1)
 	assert.Equal(t, "ReadingList", bookmarks[0].Folder)
@@ -119,9 +120,9 @@ func TestExtractBookmarks_SkipsEmptyURL(t *testing.T) {
 	}
 
 	path := buildTestBookmarksPlist(t, root)
-	var out testCollector
+	var out browsertest.Collector
 	err := extractBookmarks(path, &out)
-	bookmarks := collected[record.Bookmark](t, &out)
+	bookmarks := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, bookmarks, 1)
 	assert.Equal(t, "Valid", bookmarks[0].Name)
@@ -149,9 +150,9 @@ func TestExtractBookmarks_NestedFolders(t *testing.T) {
 	}
 
 	path := buildTestBookmarksPlist(t, root)
-	var out testCollector
+	var out browsertest.Collector
 	err := extractBookmarks(path, &out)
-	bookmarks := collected[record.Bookmark](t, &out)
+	bookmarks := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, bookmarks, 2)
 
@@ -167,9 +168,9 @@ func TestExtractBookmarks_Empty(t *testing.T) {
 	root := bookmarkNode{Type: bookmarkTypeList}
 	path := buildTestBookmarksPlist(t, root)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractBookmarks(path, &out)
-	bookmarks := collected[record.Bookmark](t, &out)
+	bookmarks := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, bookmarks)
 }
@@ -191,11 +192,11 @@ func TestExtractBookmarks_IDsAreUniqueAcrossFolders(t *testing.T) {
 		},
 	})
 
-	var out testCollector
+	var out browsertest.Collector
 	require.NoError(t, extractBookmarks(path, &out))
 	var ids []int64
 	var urls []string
-	for _, bookmark := range collected[record.Bookmark](t, &out) {
+	for _, bookmark := range browsertest.Collected[record.Bookmark](t, &out) {
 		ids = append(ids, bookmark.ID)
 		urls = append(urls, bookmark.URL)
 	}

@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -20,9 +21,9 @@ func setupMozCookieDB(t *testing.T) string {
 func TestExtractCookies(t *testing.T) {
 	path := setupMozCookieDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractCookies(path, &out)
-	got := collected[record.Cookie](t, &out)
+	got := browsertest.Collected[record.Cookie](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 

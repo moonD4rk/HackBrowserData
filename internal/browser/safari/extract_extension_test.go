@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -51,9 +52,9 @@ func TestExtractExtensions_AppAndWebMerged(t *testing.T) {
 		"com.1password.safari.extension (2BUA8C4S2C)": {"Enabled": true},
 	})
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractExtensions(extensionPlists(container), &out)
-	got := collected[record.Extension](t, &out)
+	got := browsertest.Collected[record.Extension](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 
@@ -75,9 +76,9 @@ func TestExtractExtensions_EnabledFlag(t *testing.T) {
 		"com.example.b (BBBBBBBBBB)": {"Enabled": false},
 	})
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractExtensions(extensionPlists(container), &out)
-	got := collected[record.Extension](t, &out)
+	got := browsertest.Collected[record.Extension](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.True(t, got[0].Enabled)
@@ -90,9 +91,9 @@ func TestExtractExtensions_BundleIDFallbackOnUnexpectedKey(t *testing.T) {
 		"legacy-key-without-team-id": {},
 	})
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractExtensions(extensionPlists(container), &out)
-	got := collected[record.Extension](t, &out)
+	got := browsertest.Collected[record.Extension](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	// Regex miss → fall back to the full trimmed key.

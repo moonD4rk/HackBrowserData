@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -46,9 +47,9 @@ func setupMozExtensionJSON(t *testing.T) string {
 func TestExtractExtensions(t *testing.T) {
 	path := setupMozExtensionJSON(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractExtensions(path, &out)
-	got := collected[record.Extension](t, &out)
+	got := browsertest.Collected[record.Extension](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2) // system addon filtered out
 
@@ -65,9 +66,9 @@ func TestExtractExtensions(t *testing.T) {
 
 func TestExtractExtensions_EmptyAddons(t *testing.T) {
 	path := createTestJSON(t, "extensions.json", `{"addons": []}`)
-	var out testCollector
+	var out browsertest.Collector
 	err := extractExtensions(path, &out)
-	got := collected[record.Extension](t, &out)
+	got := browsertest.Collected[record.Extension](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
