@@ -142,23 +142,6 @@ func checkRestoreData(dataDir, dataZip string) error {
 	return nil
 }
 
-func readKeyFile(path string, stdin io.Reader) (masterkey.KeyFile, error) {
-	reader := stdin
-	if path != "-" {
-		file, err := os.Open(path)
-		if err != nil {
-			return masterkey.KeyFile{}, fmt.Errorf("open keys file %q: %w", path, err)
-		}
-		defer file.Close()
-		reader = file
-	}
-	keyFile, err := masterkey.ReadKeyFile(reader)
-	if err != nil {
-		return masterkey.KeyFile{}, fmt.Errorf("read keys file %q: %w", path, err)
-	}
-	return keyFile, nil
-}
-
 // discoverArchive rebuilds the user data dirs under archiveDir, and their keys, from the vaults: each vault names a
 // subdirectory of archiveDir, or archiveDir is one browser's User Data.
 func discoverArchive(archiveDir string, vaults []masterkey.Vault) (Discovery, map[browser.UserDataDirID]masterkey.Set, error) {
@@ -214,24 +197,6 @@ func restoredDir(vault masterkey.Vault, id browser.UserDataDirID, path string) (
 		return browser.UserDataDir{}, fmt.Errorf("found no profiles under %s", path)
 	}
 	return found[0], nil
-}
-
-// vaultBrowser searches the whole table, so a fork this OS lacks still restores. A browser this build does not know
-// keeps its own name, and its vault's kind picks the on-disk format.
-func vaultBrowser(vault masterkey.Vault) (restored browser.Browser, vaultKind string) {
-	name := strings.ToLower(vault.Browser)
-	if namedBrowser, ok := browser.Lookup(name); ok && namedBrowser.Base == browser.Chromium {
-		return namedBrowser, chromium.VaultKind(namedBrowser)
-	}
-	return browser.Browser{Name: name, DisplayName: vault.Browser, Base: browser.Chromium}, vault.Kind
-}
-
-// vaultDirID is the vault's directory in an archive: its ID for a second user data dir, else its browser name.
-func vaultDirID(vault masterkey.Vault) browser.UserDataDirID {
-	if vault.ID != "" {
-		return browser.UserDataDirID(vault.ID)
-	}
-	return browser.UserDataDirID(strings.ToLower(vault.Browser))
 }
 
 func vaultBrowserNames(vaults []masterkey.Vault) string {
