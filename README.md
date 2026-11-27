@@ -141,16 +141,19 @@ Available Commands:
   version     Print version information
 
 Flags:
-  -b, --browser string        target browser: all|chrome|firefox|edge|... (default "all")
-  -c, --category string       data categories (comma-separated): all|password,cookie,... (default "all")
-  -d, --dir string            output directory (default "results")
-  -f, --format string         output format: csv|json|cookie-editor (default "json")
-  -h, --help                  help for hack-browser-data
-      --keychain-pw string    macOS keychain password (visible in ps and shell history)
-      --keychain-pw-stdin     read the macOS keychain password from the first line of stdin
-  -p, --profile-path string   custom profile dir path, get with chrome://version
-  -v, --verbose               enable debug logging
-      --zip                   compress output to zip
+  -b, --browser string          target browser: all|chrome|firefox|edge|... (default "all")
+  -c, --category string         data categories (comma-separated): all|password,cookie,... (default "all")
+  -d, --dir string              output directory (default "results")
+      --firefox-pw string       Firefox primary password (visible in ps and shell history)
+      --firefox-pw-stdin        read the Firefox primary password from the first line of stdin
+  -f, --format string           output format: csv|json|cookie-editor (default "json")
+  -h, --help                    help for hack-browser-data
+      --keychain-pw string      macOS keychain password (visible in ps and shell history)
+      --keychain-pw-stdin       read the macOS keychain password from the first line of stdin
+      --max-storage-value int   max storage value chars, 0=unlimited (default 2048)
+  -p, --profile-path string     custom profile dir path, get with chrome://version
+  -v, --verbose                 enable debug logging
+      --zip                     compress output to zip
 
 Use "hack-browser-data [command] --help" for more information about a command.
 ```
@@ -159,16 +162,19 @@ Use "hack-browser-data [command] --help" for more information about a command.
 
 Running `hack-browser-data` without a subcommand defaults to `dump`.
 
-| Flag             | Short | Default   | Description                                                                                                                                |
-|------------------|-------|-----------|--------------------------------------------------------------------------------------------------------------------------------------------|
-| `--browser`      | `-b`  | `all`     | Target browser (all\|chrome\|firefox\|edge\|...)                                                                                           |
-| `--category`     | `-c`  | `all`     | Data categories, comma-separated (all\|password\|cookie\|bookmark\|history\|download\|creditcard\|extension\|localstorage\|sessionstorage) |
-| `--format`       | `-f`  | `json`    | Output format (csv\|json\|cookie-editor)                                                                                                   |
-| `--dir`          | `-d`  | `results` | Output directory                                                                                                                           |
-| `--profile-path` | `-p`  |           | Custom profile dir path, get with chrome://version                                                                                         |
-| `--keychain-pw`  |       |           | macOS keychain password (visible in `ps` and shell history)                                                                                |
-| `--keychain-pw-stdin` |  |           | Read the macOS keychain password from the first line of stdin                                                                              |
-| `--zip`          |       | `false`   | Compress output to zip                                                                                                                     |
+| Flag                  | Short | Default   | Description                                                                                                                                |
+|-----------------------|-------|-----------|--------------------------------------------------------------------------------------------------------------------------------------------|
+| `--browser`           | `-b`  | `all`     | Target browser (all\|chrome\|firefox\|edge\|...)                                                                                           |
+| `--category`          | `-c`  | `all`     | Data categories, comma-separated (all\|password\|cookie\|bookmark\|history\|download\|creditcard\|extension\|localstorage\|sessionstorage) |
+| `--format`            | `-f`  | `json`    | Output format (csv\|json\|cookie-editor)                                                                                                   |
+| `--dir`               | `-d`  | `results` | Output directory                                                                                                                           |
+| `--profile-path`      | `-p`  |           | Custom profile dir path, get with chrome://version                                                                                         |
+| `--keychain-pw`       |       |           | macOS keychain password (visible in `ps` and shell history)                                                                                |
+| `--keychain-pw-stdin` |       |           | Read the macOS keychain password from the first line of stdin                                                                              |
+| `--firefox-pw`        |       |           | Firefox primary password (visible in `ps` and shell history)                                                                               |
+| `--firefox-pw-stdin`  |       |           | Read the Firefox primary password from the first line of stdin                                                                             |
+| `--max-storage-value` |       | `2048`    | Max characters kept per localStorage/sessionStorage value; `0` keeps all                                                                   |
+| `--zip`               |       | `false`   | Compress output to zip                                                                                                                     |
 
 > `--format cookie-editor` writes cookies as a JSON array matching the Cookie-Editor browser extension's import format; every other category is written exactly as the `json` format writes it.
 
@@ -225,16 +231,17 @@ Rebuilds each Chromium engine straight from `keys.json` and decrypts the supplie
 
 `-b` is an **optional filter** over the dump's vaults, not a required selector.
 
-| Flag         | Short | Default    | Description                                                |
-|--------------|-------|------------|------------------------------------------------------------|
-| `--keys`     |       | *required* | Keys file from `dumpkeys` (use `-` for stdin)              |
-| `--data-zip` |       |            | Zip from `archive` (mutually exclusive with `--data-dir`)  |
-| `--data-dir` |       |            | Copied data dir (mutually exclusive with `--data-zip`)     |
-| `--browser`  | `-b`  |            | Restore only this browser; must match a vault in `--keys`  |
-| `--category` | `-c`  | `all`      | Data categories, comma-separated                           |
-| `--format`   | `-f`  | `json`     | Output format (csv\|json\|cookie-editor)                   |
-| `--dir`      | `-d`  | `results`  | Output directory                                           |
-| `--zip`      |       | `false`    | Compress output to zip                                     |
+| Flag                  | Short | Default    | Description                                                              |
+|-----------------------|-------|------------|--------------------------------------------------------------------------|
+| `--keys`              |       | *required* | Keys file from `dumpkeys` (use `-` for stdin)                            |
+| `--data-zip`          |       |            | Zip from `archive` (mutually exclusive with `--data-dir`)                |
+| `--data-dir`          |       |            | Copied data dir (mutually exclusive with `--data-zip`)                   |
+| `--browser`           | `-b`  |            | Restore only this browser; must match a vault in `--keys`                |
+| `--category`          | `-c`  | `all`      | Data categories, comma-separated                                         |
+| `--format`            | `-f`  | `json`     | Output format (csv\|json\|cookie-editor)                                 |
+| `--dir`               | `-d`  | `results`  | Output directory                                                         |
+| `--zip`               |       | `false`    | Compress output to zip                                                   |
+| `--max-storage-value` |       | `2048`     | Max characters kept per localStorage/sessionStorage value; `0` keeps all |
 
 #### Cross-host examples
 
