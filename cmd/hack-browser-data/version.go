@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Releases set these with -ldflags -X; a source build keeps them, and version reads the module's build info instead.
 var (
 	version   = "dev"
 	commit    = "none"
@@ -18,36 +19,42 @@ func newVersionCommand() *cobra.Command {
 		Use:   "version",
 		Short: "Print version information",
 		Run: func(command *cobra.Command, _ []string) {
-			resolveVersionFromBuildInfo()
+			build := readBuildInfo()
 			fmt.Fprintf(command.OutOrStdout(), "hack-browser-data %s\n  commit: %s\n  built:  %s\n",
-				version, commit, buildDate)
+				build.version, build.commit, build.date)
 		},
 	}
 }
 
-func resolveVersionFromBuildInfo() {
+type buildInfo struct {
+	version, commit, date string
+}
+
+func readBuildInfo() buildInfo {
+	build := buildInfo{version: version, commit: commit, date: buildDate}
 	if version != "dev" {
-		return
+		return build
 	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
-		return
+		return build
 	}
 	if info.Main.Version != "" && info.Main.Version != "(devel)" {
-		version = info.Main.Version
+		build.version = info.Main.Version
 	}
 	for _, setting := range info.Settings {
 		switch setting.Key {
 		case "vcs.revision":
 			if len(setting.Value) > 8 {
-				commit = setting.Value[:8]
+				build.commit = setting.Value[:8]
 			} else if setting.Value != "" {
-				commit = setting.Value
+				build.commit = setting.Value
 			}
 		case "vcs.time":
 			if setting.Value != "" {
-				buildDate = setting.Value
+				build.date = setting.Value
 			}
 		}
 	}
+	return build
 }
