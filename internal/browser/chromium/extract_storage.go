@@ -190,7 +190,7 @@ func extractSessionStorage(path string, out browser.Collector) error {
 
 		origin := originByMapID[mapID]
 		if origin == "" {
-			origin = mapID // fallback to map_id if namespace not found
+			origin = mapID
 		}
 
 		value := decodeSessionStorageValue(mapCursor.Value())

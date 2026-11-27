@@ -9,6 +9,9 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
+// profileInstallLocation is where Firefox records the add-ons a user installed; built-in ones have other locations.
+const profileInstallLocation = "app-profile"
+
 func extractExtensions(path string, out browser.Collector) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -16,9 +19,7 @@ func extractExtensions(path string, out browser.Collector) error {
 	}
 
 	for _, value := range gjson.GetBytes(data, "addons").Array() {
-		// Only include user-installed extensions
-		// https://searchfox.org/mozilla-central/source/toolkit/mozapps/extensions/internal/XPIDatabase.jsm#157
-		if value.Get("location").String() != "app-profile" {
+		if value.Get("location").String() != profileInstallLocation {
 			continue
 		}
 
