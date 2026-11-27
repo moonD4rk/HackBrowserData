@@ -2,17 +2,16 @@ package chromium
 
 import (
 	"bytes"
-	"encoding/binary"
 	"fmt"
 	"os"
 	"strings"
-	"unicode/utf16"
 
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
+	"github.com/moond4rk/hackbrowserdata/internal/textconv"
 )
 
 // Key prefixes and format bytes from Chromium's components/services/storage/dom_storage/local_storage_impl.cc.
@@ -102,34 +101,12 @@ func decodeStorageString(encoded []byte) (string, error) {
 	}
 	switch encoded[0] {
 	case stringFormatLatin1:
-		return decodeLatin1(encoded[1:]), nil
+		return textconv.Latin1(encoded[1:]), nil
 	case stringFormatUTF16:
-		return decodeUTF16LE(encoded[1:])
+		return textconv.UTF16LE(encoded[1:])
 	default:
 		return "", fmt.Errorf("unknown chromium string format 0x%02x", encoded[0])
 	}
-}
-
-func decodeLatin1(encoded []byte) string {
-	runes := make([]rune, len(encoded))
-	for i, char := range encoded {
-		runes[i] = rune(char)
-	}
-	return string(runes)
-}
-
-func decodeUTF16LE(encoded []byte) (string, error) {
-	if len(encoded) == 0 {
-		return "", nil
-	}
-	if len(encoded)%2 != 0 {
-		return "", fmt.Errorf("invalid UTF-16 byte length %d", len(encoded))
-	}
-	units := make([]uint16, len(encoded)/2)
-	for i := range units {
-		units[i] = binary.LittleEndian.Uint16(encoded[i*2:])
-	}
-	return string(utf16.Decode(units)), nil
 }
 
 func decodeLocalStorageValue(value []byte) string {
@@ -213,16 +190,11 @@ func extractNamespaceOrigin(key string) string {
 	return ""
 }
 
-// decodeSessionStorageValue reads raw UTF-16 LE, which has no localStorage format byte.
+// decodeSessionStorageValue reads raw UTF-16 LE, which has no localStorage format byte; a malformed value stays raw.
 func decodeSessionStorageValue(value []byte) string {
-	if len(value) == 0 {
-		return ""
+	decoded, err := textconv.UTF16LE(value)
+	if err != nil {
+		return string(value)
 	}
-	if len(value)%2 == 0 {
-		decoded, err := decodeUTF16LE(value)
-		if err == nil {
-			return decoded
-		}
-	}
-	return string(value)
+	return decoded
 }

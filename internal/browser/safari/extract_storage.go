@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"unicode/utf16"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/sqlitex"
+	"github.com/moond4rk/hackbrowserdata/internal/textconv"
 )
 
 // Safari 17+ keeps localStorage at <root>/<top-hash>/<frame-hash>/{origin,LocalStorage/localstorage.sqlite3},
@@ -163,20 +163,12 @@ func readOriginString(data []byte, position int) (string, int, error) {
 	position += length
 	switch encoding {
 	case originEncodingASCII:
-		return decodeLatin1(chunk), position, nil
+		return textconv.Latin1(chunk), position, nil
 	case originEncodingUTF16:
 		return decodeUTF16LE(chunk), position, nil
 	default:
-		return decodeLatin1(chunk), position, nil
+		return textconv.Latin1(chunk), position, nil
 	}
-}
-
-func decodeLatin1(encoded []byte) string {
-	runes := make([]rune, len(encoded))
-	for i, char := range encoded {
-		runes[i] = rune(char)
-	}
-	return string(runes)
 }
 
 func formatOriginURL(endpoint originEndpoint) string {
@@ -221,15 +213,9 @@ func extractOriginStorage(path, origin string, out browser.Collector) error {
 
 // decodeUTF16LE returns an odd-length value as is, so a stray byte does not drop the row.
 func decodeUTF16LE(encoded []byte) string {
-	if len(encoded) == 0 {
-		return ""
-	}
-	if len(encoded)%2 != 0 {
+	decoded, err := textconv.UTF16LE(encoded)
+	if err != nil {
 		return string(encoded)
 	}
-	units := make([]uint16, len(encoded)/2)
-	for i := range units {
-		units[i] = binary.LittleEndian.Uint16(encoded[i*2:])
-	}
-	return string(utf16.Decode(units))
+	return decoded
 }
