@@ -24,8 +24,8 @@ go build ./cmd/hack-browser-data/
 # Test
 go test ./...
 
-# Lint (requires golangci-lint v2)
-golangci-lint run
+# Lint (requires golangci-lint v2); one pass per GOOS, since each pass skips other platforms' files
+make lint
 
 # Format
 gofumpt -l -w .
