@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 
 	"github.com/moond4rk/keychainbreaker"
@@ -14,8 +15,11 @@ var ErrLocked = errors.New("login keychain is locked")
 
 var errNotFound = errors.New("not found in login keychain")
 
-// errPasswordUnsupported replaces keychainbreaker's advice to pass a key with WithKey, which the CLI has no flag for.
-var errPasswordUnsupported = errors.New("a password cannot unlock this keychain format (macOS 26.4 and later)")
+var errWrongPassword = errors.New("wrong login password")
+
+// errEntropyUnreadable cannot tell a wrong password from a right one: on macOS 26.4+ only the entropy file can, and
+// it is readable only as root with SIP disabled.
+var errEntropyUnreadable = errors.New("the password alone did not unlock it and the entropy file is unreadable")
 
 type Keychain struct {
 	path     string
@@ -76,7 +80,7 @@ func (k *Keychain) InternetPasswords(ctx context.Context) ([]InternetPassword, e
 			Port:     item.Port,
 			Path:     item.Path,
 			Account:  item.Account,
-			Password: item.PlainPassword,
+			Password: string(item.Password),
 			Created:  item.Created,
 		})
 	}
@@ -90,7 +94,7 @@ func (k *Keychain) Err() error {
 
 func (k *Keychain) open(ctx context.Context) error {
 	k.openOnce.Do(func() {
-		opened, err := keychainbreaker.Open(keychainbreaker.WithFile(k.path))
+		opened, err := keychainbreaker.Open(k.path)
 		if err != nil {
 			k.err = fmt.Errorf("open login keychain: %w", err)
 			return
@@ -104,26 +108,43 @@ func (k *Keychain) open(ctx context.Context) error {
 	return nil
 }
 
-// unlock uses TryUnlock even without a password, so a locked keychain still yields its metadata.
+// unlock tries the login password, then the entropy file that macOS 26.4+ keychains also need. A failed unlock
+// leaves the keychain open, so it still yields metadata.
 func (k *Keychain) unlock(ctx context.Context) error {
 	password, err := k.password(ctx)
 	if err != nil {
-		if tryErr := k.opened.TryUnlock(); tryErr != nil {
-			return fmt.Errorf("%w: read password: %w", ErrLocked, errors.Join(err, tryErr))
-		}
 		return fmt.Errorf("%w: read password: %w", ErrLocked, err)
 	}
 	if password == "" {
-		if err := k.opened.TryUnlock(); err != nil {
-			return fmt.Errorf("%w: %w", ErrLocked, err)
-		}
 		return ErrLocked
 	}
-	if err := k.opened.TryUnlock(keychainbreaker.WithPassword(password)); err != nil {
-		if errors.Is(err, keychainbreaker.ErrUnsupportedBlobVersion) {
-			err = errPasswordUnsupported
-		}
+	err = k.opened.UnlockWithPassword(password)
+	if errors.Is(err, keychainbreaker.ErrWrongKey) {
+		err = k.unlockWithEntropy(password)
+	}
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrLocked, err)
 	}
 	return nil
+}
+
+// unlockWithEntropy covers a macOS 26.4+ login keychain, whose master key is derived from the password and the
+// entropy file at EntropyPath. An absent file means the keychain is not entropy-protected, so the password was wrong.
+func (k *Keychain) unlockWithEntropy(password string) error {
+	data, err := os.ReadFile(k.opened.EntropyPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return errWrongPassword
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", errEntropyUnreadable, err)
+	}
+	entropy, err := keychainbreaker.DecodeEntropy(data)
+	if err != nil {
+		return fmt.Errorf("decode entropy: %w", err)
+	}
+	err = k.opened.UnlockWithEntropy(password, entropy)
+	if errors.Is(err, keychainbreaker.ErrWrongKey) {
+		return errWrongPassword
+	}
+	return err
 }

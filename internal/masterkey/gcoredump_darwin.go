@@ -98,11 +98,11 @@ func decryptKeychainRecords() ([]keychainbreaker.GenericPassword, error) {
 	}
 
 	for _, candidate := range candidates {
-		kc, err := keychainbreaker.Open(keychainbreaker.WithBytes(keychainBuf))
+		kc, err := keychainbreaker.OpenBytes(keychainBuf)
 		if err != nil {
 			continue
 		}
-		if err := kc.Unlock(keychainbreaker.WithKey(candidate)); err != nil {
+		if err := kc.UnlockWithKey(candidate); err != nil {
 			continue
 		}
 
@@ -118,14 +118,14 @@ func decryptKeychainRecords() ([]keychainbreaker.GenericPassword, error) {
 	return nil, fmt.Errorf("tried %d candidates, none unlocked keychain", len(candidates))
 }
 
-func scanMasterKeyCandidates(corePath string, regions []addressRange) ([]string, error) {
+func scanMasterKeyCandidates(corePath string, regions []addressRange) ([][]byte, error) {
 	cmf, err := macho.Open(corePath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open core dump: %w", err)
 	}
 	defer cmf.Close()
 
-	var candidates []string
+	var candidates [][]byte
 	seen := make(map[string]struct{})
 	for _, region := range regions {
 		data, vaddr, err := getMallocSmallRegionData(cmf, region)
@@ -149,7 +149,7 @@ func scanMasterKeyCandidates(corePath string, regions []addressRange) ([]string,
 			copy(masterKey, data[offset:offset+0x18])
 			keyStr := fmt.Sprintf("%x", masterKey)
 			if _, found := seen[keyStr]; !found {
-				candidates = append(candidates, keyStr)
+				candidates = append(candidates, masterKey)
 				seen[keyStr] = struct{}{}
 			}
 		}
