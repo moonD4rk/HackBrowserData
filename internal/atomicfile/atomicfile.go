@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/moond4rk/hackbrowserdata/internal/ownership"
 )
 
 // Write renames a finished temp file into place, so path is never partial and a failure keeps the old file.
@@ -24,6 +26,7 @@ func Write(path string, write func(io.Writer) error) (err error) {
 	if err := write(temporary); err != nil {
 		return errors.Join(err, temporary.Close())
 	}
+	ownership.File(temporary, path)
 	if err := temporary.Close(); err != nil {
 		return fmt.Errorf("finish %s: %w", path, err)
 	}

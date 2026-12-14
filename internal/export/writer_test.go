@@ -61,6 +61,23 @@ func TestNewWriter_CreatesDir(t *testing.T) {
 	assert.DirExists(t, dir)
 }
 
+func TestOpenOutputFile_ReportsWhetherItCreatedTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.json")
+	file, created, err := openOutputFile(path)
+	require.NoError(t, err)
+	assert.True(t, created)
+	require.NoError(t, file.Close())
+
+	require.NoError(t, os.WriteFile(path, []byte("old"), 0o600))
+	file, created, err = openOutputFile(path)
+	require.NoError(t, err)
+	assert.False(t, created)
+	require.NoError(t, file.Close())
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Empty(t, content)
+}
+
 func TestWrite_NoData(t *testing.T) {
 	dir := t.TempDir()
 	writeAll(t, dir, CSV)

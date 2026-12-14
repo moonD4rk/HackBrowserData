@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 
 	"github.com/moond4rk/hackbrowserdata/internal/category"
+	"github.com/moond4rk/hackbrowserdata/internal/ownership"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/zipfile"
 )
@@ -44,7 +46,7 @@ type categoryFile struct {
 
 // NewWriter creates outputDir. With zip, Close packs the files it wrote into <outputDir>/<base of outputDir>.zip.
 func NewWriter(outputDir string, format Format, zip bool) (*Writer, error) {
-	if err := os.MkdirAll(outputDir, 0o750); err != nil {
+	if err := ownership.MkdirAll(outputDir, 0o750); err != nil {
 		return nil, fmt.Errorf("create output dir: %w", err)
 	}
 	return &Writer{dir: outputDir, format: format, zip: zip, files: make(map[category.Category]*categoryFile)}, nil
@@ -137,14 +139,37 @@ func (w *Writer) open(dataCategory category.Category) (*categoryFile, error) {
 		return existing, nil
 	}
 	name := dataCategory.String() + "." + w.format.ext()
-	file, err := os.OpenFile(filepath.Join(w.dir, name), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	path := filepath.Join(w.dir, name)
+	file, created, err := openOutputFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("create %s: %w", name, err)
+	}
+	if created {
+		ownership.File(file, path)
 	}
 	buffered := bufio.NewWriter(file)
 	opened := &categoryFile{name: name, file: file, buffered: buffered, encoder: newEncoder(buffered, w.format, dataCategory)}
 	w.files[dataCategory] = opened
 	return opened, nil
+}
+
+func openOutputFile(path string) (*os.File, bool, error) {
+	for {
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			return file, true, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return nil, false, err
+		}
+		file, err = os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0o600)
+		if err == nil {
+			return file, false, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return nil, false, err
+		}
+	}
 }
 
 func (cf *categoryFile) close() error {
