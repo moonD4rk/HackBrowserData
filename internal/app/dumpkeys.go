@@ -25,9 +25,9 @@ type DumpKeysOptions struct {
 	HomeDir    string
 	OutputPath string     // "" writes the key file to stdout
 	Owner      *sudo.User // who ran sudo and is given the key file; nil outside sudo
-	// KeychainPassword is set by the caller once ValidateDumpKeys passes. It runs when the macOS login keychain first
+	// KeychainPasswordFunc is set by the caller once ValidateDumpKeys passes. It runs when the macOS login keychain first
 	// opens; "" leaves it locked. Other systems ignore it.
-	KeychainPassword keychain.PasswordFunc
+	KeychainPasswordFunc keychain.PasswordFunc
 }
 
 func ValidateDumpKeys(flags DumpKeysFlags) (DumpKeysOptions, error) {
@@ -58,7 +58,7 @@ type KeyFileSummary struct {
 // never leaves a keys.json behind.
 func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (KeyFileSummary, error) {
 	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir})
-	loginKeychain := newLoginKeychain(options.HomeDir, options.KeychainPassword)
+	loginKeychain := newLoginKeychain(options.HomeDir, options.KeychainPasswordFunc)
 	keyFile, err := buildKeyFile(ctx, discovery, machineKeys{loginKeychain: loginKeychain})
 	if err != nil {
 		return KeyFileSummary{}, err

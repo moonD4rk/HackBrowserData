@@ -154,8 +154,8 @@ func newDecryptingExtractor(extractFile func(func() ([]byte, error), string, bro
 			if err != nil {
 				return err
 			}
-			masterKey := func() ([]byte, error) { return profileKey(captured, path, primaryPassword) }
-			return extractFile(masterKey, path, out)
+			masterKeyFunc := func() ([]byte, error) { return profileKey(captured, path, primaryPassword) }
+			return extractFile(masterKeyFunc, path, out)
 		},
 	}
 }

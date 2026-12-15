@@ -22,7 +22,7 @@ var linuxParams = pbkdf2Params{
 	salt:       []byte("saltysalt"),
 	iterations: 1,
 	keySize:    16,
-	hashFunc:   sha1.New,
+	newHash:    sha1.New,
 }
 
 // portalKey derives the v12 key from the XDG portal app secret, matching Chromium's SecretPortalKeyProvider.

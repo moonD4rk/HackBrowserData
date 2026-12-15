@@ -12,9 +12,9 @@ type pbkdf2Params struct {
 	salt       []byte
 	iterations int
 	keySize    int
-	hashFunc   func() hash.Hash
+	newHash    func() hash.Hash
 }
 
 func (p pbkdf2Params) deriveKey(secret []byte) []byte {
-	return crypto.PBKDF2Key(secret, p.salt, p.iterations, p.keySize, p.hashFunc)
+	return crypto.PBKDF2Key(secret, p.salt, p.iterations, p.keySize, p.newHash)
 }

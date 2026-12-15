@@ -28,8 +28,8 @@ func ExecutablePath(exeName string, fallbacks []string) (string, error) {
 	return executablePath(exeName, fallbacks, appPathsLookup, runningProcessPath)
 }
 
-func executablePath(exeName string, fallbacks []string, appPaths func(string, registry.Key) (string, error),
-	running func(string) string,
+func executablePath(exeName string, fallbacks []string, lookupAppPath func(string, registry.Key) (string, error),
+	findRunningPath func(string) string,
 ) (string, error) {
 	if exeName == "" {
 		return "", fmt.Errorf("%w: no executable name", ErrExecutableNotFound)
@@ -50,14 +50,14 @@ func executablePath(exeName string, fallbacks []string, appPaths func(string, re
 		}
 	}
 
-	if p, err := appPaths(exeName, registry.LOCAL_MACHINE); err == nil {
+	if p, err := lookupAppPath(exeName, registry.LOCAL_MACHINE); err == nil {
 		return p, nil
 	}
-	if p, err := appPaths(exeName, registry.CURRENT_USER); err == nil {
+	if p, err := lookupAppPath(exeName, registry.CURRENT_USER); err == nil {
 		return p, nil
 	}
 
-	if p := running(exeName); p != "" {
+	if p := findRunningPath(exeName); p != "" {
 		return p, nil
 	}
 
