@@ -39,6 +39,13 @@ func resultDetail(result app.Result) string {
 	}
 }
 
+// warnRootOwned says why a run under sudo could not give its output to the user who ran sudo; the output is complete.
+func warnRootOwned(err error) {
+	if err != nil {
+		log.Warnf("%v; the output stays owned by root", err)
+	}
+}
+
 // printDirFailures lists discovery's failures, the likely reason a run found no browser data.
 func printDirFailures(stderr io.Writer, failures []app.DirFailure) {
 	if len(failures) > 0 {

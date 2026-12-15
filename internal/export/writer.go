@@ -4,22 +4,26 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
+	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 	"github.com/moond4rk/hackbrowserdata/internal/zipfile"
 )
 
 type Writer struct {
-	dir     string
-	format  Format
-	zip     bool
-	files   map[category.Category]*categoryFile
-	failed  bool
-	listing Listing
+	dir      string
+	format   Format
+	zip      bool
+	owner    *sudo.User
+	ownerErr error
+	files    map[category.Category]*categoryFile
+	failed   bool
+	listing  Listing
 }
 
 // Listing is what a clean Close left in the output dir: each category file in category order, and the zip with --zip.
@@ -43,11 +47,41 @@ type categoryFile struct {
 }
 
 // NewWriter creates outputDir. With zip, Close packs the files it wrote into <outputDir>/<base of outputDir>.zip.
-func NewWriter(outputDir string, format Format, zip bool) (*Writer, error) {
+// What it creates goes to owner, the user who ran sudo; a nil owner leaves it as created.
+func NewWriter(outputDir string, format Format, zip bool, owner *sudo.User) (*Writer, error) {
+	created := missingDirs(outputDir)
 	if err := os.MkdirAll(outputDir, 0o750); err != nil {
 		return nil, fmt.Errorf("create output dir: %w", err)
 	}
-	return &Writer{dir: outputDir, format: format, zip: zip, files: make(map[category.Category]*categoryFile)}, nil
+	writer := &Writer{dir: outputDir, format: format, zip: zip, owner: owner, files: make(map[category.Category]*categoryFile)}
+	writer.chown(created...)
+	return writer, nil
+}
+
+// missingDirs lists outputDir and its ancestors that do not exist yet: only what NewWriter creates is its to give away.
+func missingDirs(outputDir string) []string {
+	var missing []string
+	for dir := filepath.Clean(outputDir); ; dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+			return missing
+		}
+		missing = append(missing, dir)
+		if filepath.Dir(dir) == dir {
+			return missing
+		}
+	}
+}
+
+// chown keeps the first failure for OwnerErr: output left to root is worth a warning, never the export.
+func (w *Writer) chown(paths ...string) {
+	if err := w.owner.Chown(paths...); err != nil && w.ownerErr == nil {
+		w.ownerErr = err
+	}
+}
+
+// OwnerErr is why something the writer created under sudo stayed root's; nil when all of it reached its owner.
+func (w *Writer) OwnerErr() error {
+	return w.ownerErr
 }
 
 // Write reorders records in place.
@@ -123,6 +157,7 @@ func (w *Writer) writeZip() error {
 	if err := zipfile.Write(filepath.Join(w.dir, zipName), w.dir, names); err != nil {
 		return fmt.Errorf("zip: %w", err)
 	}
+	w.chown(filepath.Join(w.dir, zipName))
 	for _, name := range names {
 		if err := os.Remove(filepath.Join(w.dir, name)); err != nil {
 			return fmt.Errorf("zip: remove %s: %w", name, err)
@@ -137,10 +172,12 @@ func (w *Writer) open(dataCategory category.Category) (*categoryFile, error) {
 		return existing, nil
 	}
 	name := dataCategory.String() + "." + w.format.ext()
-	file, err := os.OpenFile(filepath.Join(w.dir, name), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	path := filepath.Join(w.dir, name)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("create %s: %w", name, err)
 	}
+	w.chown(path)
 	buffered := bufio.NewWriter(file)
 	opened := &categoryFile{name: name, file: file, buffered: buffered, encoder: newEncoder(buffered, w.format, dataCategory)}
 	w.files[dataCategory] = opened

@@ -46,7 +46,7 @@ func chromeExtractions() []extraction {
 
 func writeAll(t *testing.T, dir string, format Format, extractions ...extraction) {
 	t.Helper()
-	writer, err := NewWriter(dir, format, false)
+	writer, err := NewWriter(dir, format, false, nil)
 	require.NoError(t, err)
 	for _, batch := range extractions {
 		require.NoError(t, writer.Write(batch.dataCategory, batch.records))
@@ -56,9 +56,18 @@ func writeAll(t *testing.T, dir string, format Format, extractions ...extraction
 
 func TestNewWriter_CreatesDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nested", "results")
-	_, err := NewWriter(dir, JSON, false)
+	_, err := NewWriter(dir, JSON, false, nil)
 	require.NoError(t, err)
 	assert.DirExists(t, dir)
+}
+
+// TestMissingDirs_OnlyWhatDoesNotExistYet keeps -d . or -d ~ from giving a directory the user already had a new owner.
+func TestMissingDirs_OnlyWhatDoesNotExistYet(t *testing.T) {
+	existing := t.TempDir()
+	nested := filepath.Join(existing, "results", "nested")
+
+	assert.ElementsMatch(t, []string{filepath.Join(existing, "results"), nested}, missingDirs(nested))
+	assert.Empty(t, missingDirs(existing))
 }
 
 func TestWrite_NoData(t *testing.T) {
@@ -87,7 +96,7 @@ func TestWrite_AppendsExtractionsInWriteOrder(t *testing.T) {
 
 func TestClose_AfterFailedWriteKeepsEarlierFiles(t *testing.T) {
 	dir := t.TempDir()
-	writer, err := NewWriter(dir, JSON, false)
+	writer, err := NewWriter(dir, JSON, false, nil)
 	require.NoError(t, err)
 	require.NoError(t, writer.Write(category.Password, []record.Record{&record.Login{URL: "https://kept.example"}}))
 
@@ -108,7 +117,7 @@ func TestClose_AfterFailedWriteKeepsEarlierFiles(t *testing.T) {
 
 func TestClose_OutputListsTheFilesInCategoryOrder(t *testing.T) {
 	dir := t.TempDir()
-	writer, err := NewWriter(dir, JSON, false)
+	writer, err := NewWriter(dir, JSON, false, nil)
 	require.NoError(t, err)
 	require.NoError(t, writer.Write(category.History, []record.Record{&record.History{URL: "https://a.example"}}))
 	require.NoError(t, writer.Write(category.Password, []record.Record{
@@ -141,7 +150,7 @@ func TestClose_ZipFailureKeepsTheFiles(t *testing.T) {
 
 func TestClose_ZipOutputNamesTheArchive(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "results")
-	writer, err := NewWriter(dir, CSV, true)
+	writer, err := NewWriter(dir, CSV, true, nil)
 	require.NoError(t, err)
 	require.NoError(t, writer.Write(category.Password, []record.Record{&record.Login{URL: "https://a.example"}}))
 	require.NoError(t, writer.Close())
@@ -169,7 +178,7 @@ func TestClose_ZipWithNothingWrittenFails(t *testing.T) {
 }
 
 func zipAll(dir string, extractions ...extraction) error {
-	writer, err := NewWriter(dir, CSV, true)
+	writer, err := NewWriter(dir, CSV, true, nil)
 	if err != nil {
 		return err
 	}

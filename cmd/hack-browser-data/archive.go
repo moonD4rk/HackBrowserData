@@ -20,7 +20,7 @@ func newArchiveCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			discovery, fileCount, err := app.Archive(command.Context(), options)
+			discovery, summary, err := app.Archive(command.Context(), options)
 			if err != nil {
 				return err
 			}
@@ -29,7 +29,8 @@ func newArchiveCommand() *cobra.Command {
 				log.Warnf("no browsers found")
 				return nil
 			}
-			log.Infof("Archived %d entries to %s", fileCount, options.ArchivePath)
+			warnRootOwned(summary.OwnerErr)
+			log.Infof("Archived %d entries to %s", summary.Entries, options.ArchivePath)
 			return nil
 		},
 	}

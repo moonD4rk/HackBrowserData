@@ -12,6 +12,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
+	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 )
 
 // DumpKeysFlags are dumpkeys' command-line values as cobra parsed them.
@@ -23,7 +24,8 @@ type DumpKeysFlags struct {
 type DumpKeysOptions struct {
 	Browsers   []browser.Browser
 	HomeDir    string
-	OutputPath string // "" writes the key file to stdout
+	OutputPath string     // "" writes the key file to stdout
+	Owner      *sudo.User // who ran sudo and is given the key file; nil outside sudo
 	// KeychainPassword is set by the caller once ValidateDumpKeys passes. It runs when the macOS login keychain first
 	// opens; "" leaves it locked. Other systems ignore it.
 	KeychainPassword keychain.PasswordFunc
@@ -43,13 +45,14 @@ func ValidateDumpKeys(flags DumpKeysFlags) (DumpKeysOptions, error) {
 	if err != nil {
 		return DumpKeysOptions{}, err
 	}
-	return DumpKeysOptions{Browsers: browsers, HomeDir: home, OutputPath: flags.OutputPath}, nil
+	return DumpKeysOptions{Browsers: browsers, HomeDir: home, OutputPath: flags.OutputPath, Owner: sudo.Invoker()}, nil
 }
 
 // KeyFileSummary is what DumpKeys reports about the key file it wrote.
 type KeyFileSummary struct {
 	Vaults      int   // vaults in the key file
 	KeychainErr error // why the macOS login keychain stayed locked; nil when it opened or was never read
+	OwnerErr    error // why a key file written under sudo stayed root's; nil when it reached the user who ran sudo
 }
 
 // DumpKeys writes the key file to options.OutputPath, or to stdout when it is "". A stopped run writes nothing, so it
@@ -61,15 +64,18 @@ func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (K
 	if err != nil {
 		return KeyFileSummary{}, err
 	}
+	summary := KeyFileSummary{Vaults: len(keyFile.Vaults), KeychainErr: keychainErr(loginKeychain)}
 	if options.OutputPath == "" {
-		err = keyFile.Write(stdout)
-	} else {
-		err = writeKeyFile(options.OutputPath, keyFile)
+		if err := keyFile.Write(stdout); err != nil {
+			return KeyFileSummary{}, err
+		}
+		return summary, nil
 	}
-	if err != nil {
+	if err := writeKeyFile(options.OutputPath, keyFile); err != nil {
 		return KeyFileSummary{}, err
 	}
-	return KeyFileSummary{Vaults: len(keyFile.Vaults), KeychainErr: keychainErr(loginKeychain)}, nil
+	summary.OwnerErr = options.Owner.Chown(options.OutputPath)
+	return summary, nil
 }
 
 // writeKeyFile replaces outputPath only once the file is complete, so a failure keeps the old keys.json.

@@ -97,9 +97,9 @@ func TestArchiveGolden(t *testing.T) {
 			options, err := app.ValidateArchive(app.ArchiveFlags{Browser: archiveLayoutBrowser, Categories: testCase.categories, OutputPath: out})
 			require.NoError(t, err)
 			options.HomeDir = home
-			_, fileCount, err := app.Archive(context.Background(), options)
+			_, summary, err := app.Archive(context.Background(), options)
 			require.NoError(t, err)
-			golden.Assert(t, testCase.golden, fmt.Sprintf("entries=%d\n", fileCount)+golden.ZipListing(t, out))
+			golden.Assert(t, testCase.golden, fmt.Sprintf("entries=%d\n", summary.Entries)+golden.ZipListing(t, out))
 
 			prefix := archiveLayoutBrowser + "/"
 			names := archiveLayoutEntryNames(t, out)
