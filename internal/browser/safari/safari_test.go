@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moond4rk/plist"
+	"github.com/moond4rk/plist/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -90,7 +90,7 @@ func writeTestPlist(t *testing.T, value any) string {
 	file, err := os.Create(plistPath)
 	require.NoError(t, err)
 	defer file.Close()
-	require.NoError(t, plist.NewBinaryEncoder(file).Encode(value))
+	require.NoError(t, plist.NewEncoder(file, plist.FormatBinary).Encode(value))
 	return plistPath
 }
 

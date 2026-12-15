@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/moond4rk/plist"
+	"github.com/moond4rk/plist/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,7 +18,7 @@ func buildTestBookmarksPlist(t *testing.T, root bookmarkNode) string {
 	file, err := os.Create(path)
 	require.NoError(t, err)
 	defer file.Close()
-	require.NoError(t, plist.NewBinaryEncoder(file).Encode(root))
+	require.NoError(t, plist.NewEncoder(file, plist.FormatBinary).Encode(root))
 	return path
 }
 

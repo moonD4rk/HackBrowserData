@@ -13,7 +13,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/moond4rk/binarycookies/v2"
-	"github.com/moond4rk/plist"
+	"github.com/moond4rk/plist/v2"
 	"github.com/stretchr/testify/require"
 )
 
@@ -139,9 +139,9 @@ func safariCoreData(timestamp time.Time) float64 {
 func writeSafariPlist(t *testing.T, path, body string) {
 	t.Helper()
 	var value any
-	_, err := plist.Unmarshal([]byte(`<plist version="1.0">`+body+`</plist>`), &value)
+	err := plist.Unmarshal([]byte(`<plist version="1.0">`+body+`</plist>`), &value)
 	require.NoError(t, err)
-	data, err := plist.Marshal(value, plist.BinaryFormat)
+	data, err := plist.Marshal(value, plist.FormatBinary)
 	require.NoError(t, err)
 	writeFile(t, path, string(data))
 }
