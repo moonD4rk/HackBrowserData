@@ -32,7 +32,7 @@ func TestHelpGolden(t *testing.T) {
 // TestUsageErrorsGolden puts a marker where a run printed its usage: help.golden pins the wording, this pins when it shows.
 func TestUsageErrorsGolden(t *testing.T) {
 	setHome(t, t.TempDir())
-	var screens strings.Builder
+	var screens []string
 	for _, args := range [][]string{
 		{"-b", "nosuch"},
 		{"dump", "-b", "nosuch"},
@@ -45,6 +45,7 @@ func TestUsageErrorsGolden(t *testing.T) {
 		{"restore"},
 		{"restore", "--keys", "keys.json"},
 		{"restore", "--keys", "keys.json", "--data-dir", "data", "--data-zip", "data.zip"},
+		{"restore", "--keys", "keys.json", "--data-dir", "nosuch"},
 		{"list", "--nosuch"},
 		{"nosuch"},
 	} {
@@ -54,9 +55,9 @@ func TestUsageErrorsGolden(t *testing.T) {
 			usage := strings.ReplaceAll(command.UsageString(), browserNames(), browsersPlaceholder)
 			screen = strings.Replace(screen, usage, "<usage: "+command.CommandPath()+">\n", 1)
 		}
-		screens.WriteString(commandLine(args) + screen)
+		screens = append(screens, commandLine(args)+strings.TrimRight(screen, "\n")+"\n")
 	}
-	golden.Assert(t, "errors.golden", screens.String())
+	golden.Assert(t, "errors.golden", strings.Join(screens, "\n"))
 }
 
 func TestNothingFound(t *testing.T) {

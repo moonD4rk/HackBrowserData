@@ -39,10 +39,10 @@ type RestoreOptions struct {
 // browsers are the key file's vaults, not this OS's table, so -b selects among them.
 func ValidateRestore(flags RestoreFlags, stdin io.Reader) (RestoreOptions, error) {
 	if flags.KeyFile == "" {
-		return RestoreOptions{}, errors.New("requires --keys <file> (or - for stdin)")
+		return RestoreOptions{}, &FlagError{Err: errors.New("requires --keys <file> (or - for stdin)")}
 	}
 	if (flags.DataDir == "") == (flags.DataZip == "") {
-		return RestoreOptions{}, errors.New("exactly one of --data-dir or --data-zip is required")
+		return RestoreOptions{}, &FlagError{Err: errors.New("exactly one of --data-dir or --data-zip is required")}
 	}
 	categories, err := parseCategories(flags.Categories)
 	if err != nil {

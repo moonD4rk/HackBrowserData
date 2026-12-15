@@ -32,16 +32,27 @@ type OutputOptions struct {
 // DefaultMaxStorageValue bounds a stored value's characters unless --max-storage-value overrides it; 0 disables the bound.
 const DefaultMaxStorageValue = 2048
 
+// FlagError is a flag value that no run could accept, unlike a path the system refuses or a run that fails.
+type FlagError struct {
+	Err error
+}
+
+func (e *FlagError) Error() string { return e.Err.Error() }
+
+func (e *FlagError) Unwrap() error { return e.Err }
+
 func parseOutput(flags OutputFlags) (OutputOptions, error) {
 	format, err := export.ParseFormat(flags.Format)
 	if err != nil {
-		return OutputOptions{}, err
+		return OutputOptions{}, &FlagError{Err: err}
 	}
 	if err := checkOutputDir(flags.Dir); err != nil {
 		return OutputOptions{}, err
 	}
 	if flags.MaxStorageValue < 0 {
-		return OutputOptions{}, fmt.Errorf("--max-storage-value must be >= 0 (0 means unlimited), got %d", flags.MaxStorageValue)
+		return OutputOptions{}, &FlagError{
+			Err: fmt.Errorf("--max-storage-value must be >= 0 (0 means unlimited), got %d", flags.MaxStorageValue),
+		}
 	}
 	return OutputOptions{Dir: flags.Dir, Format: format, Zip: flags.Zip, MaxStorageValue: flags.MaxStorageValue}, nil
 }
@@ -67,7 +78,9 @@ func parseBrowsers(value string) ([]browser.Browser, error) {
 			return []browser.Browser{supportedBrowser}, nil
 		}
 	}
-	return nil, fmt.Errorf("unknown browser %q, available: %s|%s", value, allBrowsers, strings.Join(browser.Names(), "|"))
+	return nil, &FlagError{
+		Err: fmt.Errorf("unknown browser %q, available: %s|%s", value, allBrowsers, strings.Join(browser.Names(), "|")),
+	}
 }
 
 // parseCategories keeps a repeated category once, or its records would be exported twice.
@@ -85,7 +98,7 @@ func parseCategories(value string) ([]category.Category, error) {
 		}
 		dataCategory, err := category.Parse(name)
 		if err != nil {
-			return nil, fmt.Errorf("%w, available: all|%s", err, strings.Join(category.Names(), ","))
+			return nil, &FlagError{Err: fmt.Errorf("%w, available: all|%s", err, strings.Join(category.Names(), ","))}
 		}
 		if !added[dataCategory] {
 			added[dataCategory] = true
@@ -93,7 +106,7 @@ func parseCategories(value string) ([]category.Category, error) {
 		}
 	}
 	if len(categories) == 0 {
-		return nil, fmt.Errorf("no categories specified")
+		return nil, &FlagError{Err: errors.New("no categories specified")}
 	}
 	return categories, nil
 }
