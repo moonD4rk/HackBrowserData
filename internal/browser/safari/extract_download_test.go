@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/moond4rk/plist"
+	"github.com/moond4rk/plist/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,7 +18,7 @@ func buildTestDownloadsPlist(t *testing.T, downloadsPlist downloadHistory) strin
 	file, err := os.Create(path)
 	require.NoError(t, err)
 	defer file.Close()
-	require.NoError(t, plist.NewBinaryEncoder(file).Encode(downloadsPlist))
+	require.NoError(t, plist.NewEncoder(file, plist.FormatBinary).Encode(downloadsPlist))
 	return path
 }
 

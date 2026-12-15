@@ -22,8 +22,8 @@ github.com/moond4rk/binarycookies/v2 v2.0.0 h1:RKTD8em9ynn0jVIWQX01xx8ZUeKuApA0N
 github.com/moond4rk/binarycookies/v2 v2.0.0/go.mod h1:e97QORQKJnov02snqA1dK2XDSy8WKwT2uyXqCsjKcec=
 github.com/moond4rk/keychainbreaker v0.3.0 h1:gd7pVxYDZKap/xyQKi97Z+HX/WCAWnXKEjzabLoI1tY=
 github.com/moond4rk/keychainbreaker v0.3.0/go.mod h1:WIIKgNMHjSiALZs+Hgc6O8cnYZWAzigoKwKu+fAj4Dk=
-github.com/moond4rk/plist v1.2.2 h1:o1yyy2GTkh/+zSslWqK+/M7Z4dMRzTBCBSXnUgwLLw4=
-github.com/moond4rk/plist v1.2.2/go.mod h1:/1FduRi9JULFEUYcXvW88vOwHgOiEH+YNtvtmdh6GOs=
+github.com/moond4rk/plist/v2 v2.0.0 h1:fK7qV8PMnfFDOUvzz2OP4J5MM+COCnSFXrMXfvUAROc=
+github.com/moond4rk/plist/v2 v2.0.0/go.mod h1:DtY557/1apBxZ4nrK1mzLa7QV5h2hh+QU29Jsir1A0E=
 github.com/ncruces/go-strftime v0.1.9 h1:bY0MQC28UADQmHmaF5dgpLmImcShSi2kHU9XLdhx/f4=
 github.com/ncruces/go-strftime v0.1.9/go.mod h1:Fwc5htZGVVkseilnfgOVb9mKy6w1naJmn9CehxcKcls=
 github.com/onsi/ginkgo v1.6.0/go.mod h1:lLunBs/Ym6LB5Z9jYTR76FiuTmxDTDusOGeTQH+WWjE=

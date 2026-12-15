@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/moond4rk/plist"
+	"github.com/moond4rk/plist/v2"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
