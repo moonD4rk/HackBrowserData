@@ -82,7 +82,7 @@ func Dump(ctx context.Context, options DumpOptions) (Discovery, Summary, error) 
 	if len(discovery.Dirs) == 0 {
 		return discovery, Summary{}, nil
 	}
-	loginKeychain := newLoginKeychain(loginKeychainPath(options.HomeDir), options.KeychainPassword)
+	loginKeychain := newLoginKeychain(options.HomeDir, options.KeychainPassword)
 	fromMachine := runner{
 		keySource:              machineKeys{loginKeychain: loginKeychain},
 		firefoxPrimaryPassword: options.FirefoxPrimaryPassword,

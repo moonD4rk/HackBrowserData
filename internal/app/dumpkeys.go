@@ -58,7 +58,7 @@ type KeyFileSummary struct {
 // never leaves a keys.json behind.
 func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (KeyFileSummary, error) {
 	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir})
-	loginKeychain := newLoginKeychain(loginKeychainPath(options.HomeDir), options.KeychainPassword)
+	loginKeychain := newLoginKeychain(options.HomeDir, options.KeychainPassword)
 	keyFile, err := buildKeyFile(ctx, discovery, machineKeys{loginKeychain: loginKeychain})
 	if err != nil {
 		return KeyFileSummary{}, err
