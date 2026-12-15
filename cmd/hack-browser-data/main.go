@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/moond4rk/hackbrowserdata/internal/app"
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 )
 
@@ -49,9 +50,27 @@ GitHub: https://github.com/moonD4rk/HackBrowserData`,
 
 	for _, command := range root.Commands() {
 		silenceWhenStopped(command)
+		hideUsageUnlessFlagError(command)
 	}
 	silenceWhenStopped(root)
+	hideUsageUnlessFlagError(root)
 	return root
+}
+
+// hideUsageUnlessFlagError keeps the usage for a flag value the command rejected; reading it fixes no other error.
+func hideUsageUnlessFlagError(command *cobra.Command) {
+	run := command.RunE
+	if run == nil {
+		return
+	}
+	command.RunE = func(invoked *cobra.Command, args []string) error {
+		err := run(invoked, args)
+		var flagErr *app.FlagError
+		if err != nil && !errors.As(err, &flagErr) {
+			invoked.SilenceUsage = true
+		}
+		return err
+	}
 }
 
 // silenceWhenStopped keeps a stopped run's error and usage off the screen; main then ends the process by the signal.
