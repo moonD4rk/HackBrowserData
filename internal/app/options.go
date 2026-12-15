@@ -11,6 +11,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/export"
+	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 )
 
 // OutputFlags are the output flags dump and restore share, as cobra parsed them.
@@ -27,6 +28,8 @@ type OutputOptions struct {
 	Format          export.Format
 	Zip             bool
 	MaxStorageValue int // localStorage/sessionStorage value characters kept before a size marker replaces it; <= 0 keeps all
+	// Owner ran sudo and is given what the run creates; nil outside sudo.
+	Owner *sudo.User
 }
 
 // DefaultMaxStorageValue bounds a stored value's characters unless --max-storage-value overrides it; 0 disables the bound.
@@ -54,7 +57,9 @@ func parseOutput(flags OutputFlags) (OutputOptions, error) {
 			Err: fmt.Errorf("--max-storage-value must be >= 0 (0 means unlimited), got %d", flags.MaxStorageValue),
 		}
 	}
-	return OutputOptions{Dir: flags.Dir, Format: format, Zip: flags.Zip, MaxStorageValue: flags.MaxStorageValue}, nil
+	return OutputOptions{
+		Dir: flags.Dir, Format: format, Zip: flags.Zip, MaxStorageValue: flags.MaxStorageValue, Owner: sudo.Invoker(),
+	}, nil
 }
 
 func homeDir() (string, error) {

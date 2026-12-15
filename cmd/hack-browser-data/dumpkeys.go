@@ -33,6 +33,7 @@ func newDumpKeysCommand() *cobra.Command {
 			if summary.KeychainErr != nil {
 				log.Warnf("%v; keys only it holds are missing from the key file", summary.KeychainErr)
 			}
+			warnRootOwned(summary.OwnerErr)
 			log.Infof("Exported keys for %d vault(s)", summary.Vaults)
 			return nil
 		},

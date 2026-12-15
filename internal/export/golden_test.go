@@ -115,7 +115,7 @@ func exportWrite(t *testing.T, dir, format string, zipOutput bool, exports []pro
 	t.Helper()
 	parsedFormat, err := export.ParseFormat(format)
 	require.NoError(t, err)
-	writer, err := export.NewWriter(dir, parsedFormat, zipOutput)
+	writer, err := export.NewWriter(dir, parsedFormat, zipOutput, nil)
 	require.NoError(t, err)
 	for _, batch := range exports {
 		require.NoError(t, writeProfileExport(writer, batch))

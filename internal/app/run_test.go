@@ -19,6 +19,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
+	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 )
 
 type keySourceFunc func(ctx context.Context, dir browser.UserDataDir, dirSnapshot snapshot.Snapshot) masterkey.Retrieval
@@ -98,6 +99,26 @@ func TestRun_ExportsTheRecordsReadBeforeAnError(t *testing.T) {
 	assert.Contains(t, string(data), `"password": "correct-horse-battery-staple"`)
 	assert.Contains(t, string(data), `"browser": "Chrome"`, "the collector sets the browser's display name")
 	assert.Contains(t, string(data), `"profile": "Default"`)
+}
+
+// TestRun_UnchangeableOwnerLeavesTheExportWhole gives the output to root, which a process that is not root never can.
+func TestRun_UnchangeableOwnerLeavesTheExportWhole(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can give a file to anyone")
+	}
+	dir := chromeDirWithData(t, "chrome")
+	dir.Profiles = dir.Profiles[:1]
+	output := OutputOptions{Dir: filepath.Join(t.TempDir(), "results"), Owner: &sudo.User{}}
+
+	summary, err := runner{keySource: noKeys{}}.export(
+		context.Background(), Discovery{Dirs: []browser.UserDataDir{dir}}, []category.Category{category.History}, output,
+	)
+	require.NoError(t, err)
+	require.NoError(t, summary.Err)
+	require.Error(t, summary.OwnerErr)
+	require.Len(t, summary.Exported.Files, 1)
+	assert.Positive(t, summary.Exported.Files[0].Count)
+	assert.FileExists(t, filepath.Join(output.Dir, "history.json"))
 }
 
 func TestRun_ReportsEachDirWhatNeverRanFirst(t *testing.T) {

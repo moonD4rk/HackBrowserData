@@ -10,6 +10,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
+	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 )
 
 // ArchiveFlags are archive's command-line values as cobra parsed them.
@@ -24,6 +25,7 @@ type ArchiveOptions struct {
 	HomeDir     string
 	Categories  []category.Category
 	ArchivePath string
+	Owner       *sudo.User // who ran sudo and is given the archive; nil outside sudo
 }
 
 // ValidateArchive takes no keychain password: an archive copies files and reads no secret.
@@ -43,14 +45,22 @@ func ValidateArchive(flags ArchiveFlags) (ArchiveOptions, error) {
 	if err != nil {
 		return ArchiveOptions{}, err
 	}
-	return ArchiveOptions{Browsers: browsers, HomeDir: home, Categories: categories, ArchivePath: flags.OutputPath}, nil
+	return ArchiveOptions{
+		Browsers: browsers, HomeDir: home, Categories: categories, ArchivePath: flags.OutputPath, Owner: sudo.Invoker(),
+	}, nil
 }
 
-// Archive returns how many files and directories it captured. A Discovery without dirs means nothing was written.
-func Archive(ctx context.Context, options ArchiveOptions) (Discovery, int, error) {
+// ArchiveSummary is what Archive reports about the archive it wrote.
+type ArchiveSummary struct {
+	Entries  int   // files and directories captured
+	OwnerErr error // why an archive written under sudo stayed root's; nil when it reached the user who ran sudo
+}
+
+// Archive writes nothing when its Discovery has no dirs.
+func Archive(ctx context.Context, options ArchiveOptions) (Discovery, ArchiveSummary, error) {
 	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir})
 	if len(discovery.Dirs) == 0 {
-		return discovery, 0, nil
+		return discovery, ArchiveSummary{}, nil
 	}
 	var dirs []browser.UserDataDir
 	for _, dir := range discovery.Dirs {
@@ -62,20 +72,20 @@ func Archive(ctx context.Context, options ArchiveOptions) (Discovery, int, error
 
 	root, err := snapshot.NewRoot()
 	if err != nil {
-		return Discovery{}, 0, err
+		return Discovery{}, ArchiveSummary{}, err
 	}
 	defer closeRoot(root)
 	if err := root.Capture(ctx, files); err != nil {
-		return Discovery{}, 0, err
+		return Discovery{}, ArchiveSummary{}, err
 	}
-	fileCount := countCaptured(root, files)
-	if fileCount == 0 {
-		return Discovery{}, 0, errors.New("no decryption-relevant files found to archive")
+	entries := countCaptured(root, files)
+	if entries == 0 {
+		return Discovery{}, ArchiveSummary{}, errors.New("no decryption-relevant files found to archive")
 	}
 	if err := root.Zip(options.ArchivePath); err != nil {
-		return Discovery{}, 0, fmt.Errorf("write archive %s: %w", options.ArchivePath, err)
+		return Discovery{}, ArchiveSummary{}, fmt.Errorf("write archive %s: %w", options.ArchivePath, err)
 	}
-	return discovery, fileCount, nil
+	return discovery, ArchiveSummary{Entries: entries, OwnerErr: options.Owner.Chown(options.ArchivePath)}, nil
 }
 
 func archiveFiles(dirs []browser.UserDataDir, categories []category.Category) []snapshot.File {

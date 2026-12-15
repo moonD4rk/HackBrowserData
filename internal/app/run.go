@@ -32,7 +32,7 @@ type runner struct {
 // export gives the run its writer; the caller sets each base's secret.
 // It handles one user data dir at a time, so at most one dir's copies are on disk. Its error means nothing ran.
 func (r runner) export(ctx context.Context, discovery Discovery, categories []category.Category, output OutputOptions) (Summary, error) {
-	writer, err := export.NewWriter(output.Dir, output.Format, output.Zip)
+	writer, err := export.NewWriter(output.Dir, output.Format, output.Zip, output.Owner)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -41,6 +41,7 @@ func (r runner) export(ctx context.Context, discovery Discovery, categories []ca
 	summary := r.run(ctx, discovery, categories)
 	summary.Err = errors.Join(summary.Err, writer.Close())
 	summary.Exported = writer.Listing()
+	summary.OwnerErr = writer.OwnerErr()
 	return summary, nil
 }
 
