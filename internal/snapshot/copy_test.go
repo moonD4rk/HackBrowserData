@@ -34,6 +34,14 @@ func TestCopyPath_MissingSourceFails(t *testing.T) {
 	require.Error(t, copyPath(filepath.Join(dir, "missing"), filepath.Join(dir, "dir"), true))
 }
 
+// TestCopyFile_FailedReadLeavesNoPartialFile matters to archive, which zips every file left in the snapshot.
+func TestCopyFile_FailedReadLeavesNoPartialFile(t *testing.T) {
+	unreadable := t.TempDir() // opening a directory succeeds; reading it as a file fails
+	into := filepath.Join(t.TempDir(), "History")
+	require.Error(t, copyFile(unreadable, into))
+	assert.NoFileExists(t, into)
+}
+
 func TestCopyPath_FileWithoutSidecarsCopiesOnlyTheFile(t *testing.T) {
 	from := filepath.Join(t.TempDir(), "History")
 	writeFile(t, from, []byte("history"))
@@ -78,4 +86,11 @@ func TestCopyRegular_VanishedFileIsSkipped(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, copyRegular(filepath.Join(dir, "000005.ldb"), filepath.Join(dir, "copy")))
 	assert.NoFileExists(t, filepath.Join(dir, "copy"))
+}
+
+// TestCopyRegular_MissingTargetDirFails keeps the skip to the source side, so a failed copy never reads as captured.
+func TestCopyRegular_MissingTargetDirFails(t *testing.T) {
+	from := filepath.Join(t.TempDir(), "000005.ldb")
+	writeFile(t, from, []byte("ldb"))
+	require.Error(t, copyRegular(from, filepath.Join(t.TempDir(), "gone", "000005.ldb")))
 }

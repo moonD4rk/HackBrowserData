@@ -38,12 +38,27 @@ func copyPath(from, into string, isDir bool) error {
 	return errors.Join(sidecarErrs...)
 }
 
+// copyFile streams, so a large database is never held in memory.
 func copyFile(from, into string) error {
-	data, err := os.ReadFile(from)
+	input, err := os.Open(from)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(into, data, 0o600)
+	defer input.Close()
+	return writeCopy(into, input)
+}
+
+// writeCopy removes what it wrote when the copy fails, so no partial file is left for archive to zip.
+func writeCopy(into string, input io.Reader) error {
+	out, err := os.OpenFile(into, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, input)
+	if err = errors.Join(err, out.Close()); err != nil {
+		return errors.Join(err, os.Remove(into))
+	}
+	return nil
 }
 
 func copyDir(from, into string) error {
@@ -112,13 +127,7 @@ func copyRegular(from, into string) error {
 		return err
 	}
 	defer input.Close()
-
-	out, err := os.OpenFile(into, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, input)
-	return errors.Join(err, out.Close())
+	return writeCopy(into, input)
 }
 
 func isFile(path string) bool {

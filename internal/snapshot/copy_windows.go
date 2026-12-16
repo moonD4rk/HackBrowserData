@@ -3,7 +3,7 @@
 package snapshot
 
 import (
-	"os"
+	"bytes"
 
 	"github.com/moond4rk/hackbrowserdata/internal/winapi"
 )
@@ -13,5 +13,5 @@ func copyLocked(from, into string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(into, data, 0o600)
+	return writeCopy(into, bytes.NewReader(data))
 }
