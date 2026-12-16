@@ -57,12 +57,16 @@ func runDump(ctx context.Context, stderr io.Writer, flags app.DumpFlags, keychai
 	}
 	if len(discovery.Dirs) == 0 {
 		printDirFailures(stderr, discovery.DirFailures)
-		log.Warnf("no browsers found")
+		if options.ProfilePath != "" {
+			log.Warnf("no %s profile data found in %s", options.Browsers[0].DisplayName, options.ProfilePath)
+		} else {
+			log.Warnf("no browsers found")
+		}
 		return nil
 	}
 	// A stopped run says nothing of the keychain: the stop itself may be what left it locked.
 	if summary.KeychainErr != nil && ctx.Err() == nil {
-		log.Warnf("%v; keychain-protected data was exported as metadata only", summary.KeychainErr)
+		log.Warnf("%v; values only it holds are listed as not recovered", summary.KeychainErr)
 	}
 	warnRootOwned(summary.OwnerErr)
 	printExportedFiles(stderr, summary.Exported)

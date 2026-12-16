@@ -61,6 +61,7 @@ func userDataDirPaths(safariBrowser browser.Browser, options browser.DiscoverOpt
 // LoginKeychain is what Safari's password extraction reads from the run's macOS login keychain.
 type LoginKeychain interface {
 	InternetPasswords(ctx context.Context) ([]keychain.InternetPassword, error)
+	Err() error
 }
 
 // extractor is how one category is read: the files it needs, and how it parses them; passwords come from the keychain.

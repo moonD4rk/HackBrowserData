@@ -144,8 +144,11 @@ func TestExtractors_ExtensionsFromTheSnapshot(t *testing.T) {
 type fakeKeychain struct {
 	passwords []keychain.InternetPassword
 	err       error
+	lockedErr error
 	calls     int
 }
+
+func (k *fakeKeychain) Err() error { return k.lockedErr }
 
 func (k *fakeKeychain) InternetPasswords(context.Context) ([]keychain.InternetPassword, error) {
 	k.calls++
@@ -167,6 +170,20 @@ func TestExtractors_PasswordsFromTheKeychain(t *testing.T) {
 		{URL: "https://locked.test", Username: "bob", Store: record.StoreLocal},
 	}, browsertest.Collected[record.Login](t, out))
 	assert.Equal(t, 1, loginKeychain.calls)
+}
+
+// TestExtractors_LockedKeychainPasswordsAreFailures: the logins still export, and the run can say their passwords did not.
+func TestExtractors_LockedKeychainPasswordsAreFailures(t *testing.T) {
+	locked := errors.New("login keychain is locked")
+	loginKeychain := &fakeKeychain{lockedErr: locked, passwords: []keychain.InternetPassword{
+		{Protocol: "htps", Server: "github.com", Account: "alice"},
+		{Protocol: "htps", Server: "example.test", Account: "bob"},
+	}}
+	out, err := extract(t, snapshotOf(t, nil), defaultProfile, loginKeychain, category.Password)
+	require.NoError(t, err)
+	assert.Len(t, browsertest.Collected[record.Login](t, out), 2)
+	require.Len(t, out.Failures, 2)
+	assert.ErrorIs(t, out.Failures[0], locked)
 }
 
 func TestExtractors_PasswordsWithoutAKeychain(t *testing.T) {

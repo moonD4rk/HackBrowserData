@@ -9,7 +9,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
-// extractPasswords reads no file, so it always runs; without a usable password the keychain yields metadata only.
+// extractPasswords reads no file, so it always runs; a locked keychain's logins lack a password and count as failures.
 func extractPasswords(ctx context.Context, _ browser.ProfileSnapshot, loginKeychain LoginKeychain, out browser.Collector) error {
 	if loginKeychain == nil {
 		return errNoKeychain
@@ -19,10 +19,14 @@ func extractPasswords(ctx context.Context, _ browser.ProfileSnapshot, loginKeych
 		return err
 	}
 
+	lockedErr := loginKeychain.Err()
 	for _, internetPassword := range passwords {
 		url := buildURL(internetPassword.Protocol, internetPassword.Server, internetPassword.Port, internetPassword.Path)
 		if url == "" || internetPassword.Account == "" {
 			continue
+		}
+		if lockedErr != nil {
+			out.Fail(fmt.Errorf("password for %s: %w", url, lockedErr))
 		}
 		out.Add(&record.Login{
 			URL:       url,

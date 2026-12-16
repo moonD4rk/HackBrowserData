@@ -12,7 +12,7 @@ type loginKeychain interface {
 	Err() error
 }
 
-// keychainErr is read once the run is over, because every reader of a locked keychain quietly gets metadata only.
+// keychainErr is read once the run is over: the keychain opens on first use, and a locked one stops none of its readers.
 func keychainErr(loginKeychain loginKeychain) error {
 	if loginKeychain == nil {
 		return nil

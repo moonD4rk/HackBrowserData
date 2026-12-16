@@ -2,14 +2,9 @@
 
 package payload
 
-import "fmt"
+import "errors"
 
-// Get returns an error in non-release builds so feature code that needs
-// the payload fails fast with a clear message. Release builds (built
-// with -tags abe_embed) replace this with the //go:embed'd binary.
-func Get(arch string) ([]byte, error) {
-	return nil, fmt.Errorf(
-		"abe: payload not embedded in this build (rebuild with -tags abe_embed; arch=%s)",
-		arch,
-	)
+// Get fails in a build without the payload: the windows/amd64 release embeds it, every other build links this stub.
+func Get(string) ([]byte, error) {
+	return nil, errors.New("payload not embedded in this build; the windows 64-bit release has it (from source: make build-windows)")
 }

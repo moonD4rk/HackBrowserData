@@ -236,6 +236,9 @@ func TestRun_OutputFailureStopsTheRunAndLeavesNoCopies(t *testing.T) {
 		context.Background(), discovery, []category.Category{category.Cookie, category.Password})
 
 	require.ErrorIs(t, summary.Err, diskFull)
+	require.Len(t, summary.Results, 1, "the extraction whose records were not written is reported")
+	assert.Equal(t, OutcomeError, summary.Results[0].Outcome)
+	require.ErrorIs(t, summary.Results[0].Err, diskFull)
 	assert.Equal(t, 1, written, "an extraction ran after the output failed")
 	require.Len(t, copied, 1, "the next user data dir is never captured")
 	_, err := os.Stat(copied[0])

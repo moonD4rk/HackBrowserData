@@ -174,7 +174,23 @@ func TestClose_ZipIsOwnerOnly(t *testing.T) {
 func TestClose_ZipWithNothingWrittenFails(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "results")
 	require.Error(t, zipAll(dir))
-	assert.Empty(t, dirNames(t, dir))
+	assert.NoDirExists(t, dir)
+}
+
+func TestClose_NothingWrittenRemovesTheDirsItCreated(t *testing.T) {
+	existing := t.TempDir()
+	writeAll(t, filepath.Join(existing, "results", "nested"), JSON)
+	assert.Empty(t, dirNames(t, existing), "the dir the user already had stays, without the ones the run created")
+}
+
+// TestClose_NothingWrittenKeepsADirSomethingElseFilled: a file that is not the run's makes the dir not the run's either.
+func TestClose_NothingWrittenKeepsADirSomethingElseFilled(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "results")
+	writer, err := NewWriter(dir, JSON, false, nil)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0o600))
+	require.NoError(t, writer.Close())
+	assert.Equal(t, []string{"notes.txt"}, dirNames(t, dir))
 }
 
 func zipAll(dir string, extractions ...extraction) error {

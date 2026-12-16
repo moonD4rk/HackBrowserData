@@ -16,14 +16,15 @@ import (
 )
 
 type Writer struct {
-	dir      string
-	format   Format
-	zip      bool
-	owner    *sudo.User
-	ownerErr error
-	files    map[category.Category]*categoryFile
-	failed   bool
-	listing  Listing
+	dir         string
+	createdDirs []string
+	format      Format
+	zip         bool
+	owner       *sudo.User
+	ownerErr    error
+	files       map[category.Category]*categoryFile
+	failed      bool
+	listing     Listing
 }
 
 // Listing is what a clean Close left in the output dir: each category file in category order, and the zip with --zip.
@@ -49,12 +50,15 @@ type categoryFile struct {
 // NewWriter creates outputDir. With zip, Close packs the files it wrote into <outputDir>/<base of outputDir>.zip.
 // What it creates goes to owner, the user who ran sudo; a nil owner leaves it as created.
 func NewWriter(outputDir string, format Format, zip bool, owner *sudo.User) (*Writer, error) {
-	created := missingDirs(outputDir)
+	createdDirs := missingDirs(outputDir)
 	if err := os.MkdirAll(outputDir, 0o750); err != nil {
 		return nil, fmt.Errorf("create output dir: %w", err)
 	}
-	writer := &Writer{dir: outputDir, format: format, zip: zip, owner: owner, files: make(map[category.Category]*categoryFile)}
-	writer.chown(created...)
+	writer := &Writer{
+		dir: outputDir, createdDirs: createdDirs, format: format, zip: zip, owner: owner,
+		files: make(map[category.Category]*categoryFile),
+	}
+	writer.chown(createdDirs...)
 	return writer, nil
 }
 
@@ -126,18 +130,33 @@ func (w *Writer) Close() error {
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	if w.failed {
-		return nil
-	}
 	if len(w.files) == 0 {
-		if w.zip {
-			return fmt.Errorf("zip: no files to zip in %s", w.dir)
+		err := w.removeCreatedDirs()
+		if w.zip && !w.failed {
+			err = errors.Join(fmt.Errorf("zip: no files to zip in %s", w.dir), err)
 		}
+		return err
+	}
+	if w.failed {
 		return nil
 	}
 	w.listing = Listing{Dir: w.dir, Files: files}
 	if w.zip {
 		return w.writeZip()
+	}
+	return nil
+}
+
+// removeCreatedDirs goes deepest first and stops at a dir that is not empty: what something else filled is not ours.
+func (w *Writer) removeCreatedDirs() error {
+	for _, dir := range w.createdDirs {
+		err := os.Remove(dir)
+		if errors.Is(err, fs.ErrExist) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("remove empty output dir: %w", err)
+		}
 	}
 	return nil
 }

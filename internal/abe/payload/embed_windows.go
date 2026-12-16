@@ -23,10 +23,10 @@ func Get(arch string) ([]byte, error) {
 	switch arch {
 	case "amd64":
 		if len(abePayloadAmd64) == 0 {
-			return nil, fmt.Errorf("abe: amd64 payload is empty (build system bug)")
+			return nil, fmt.Errorf("amd64 payload is empty (build system bug)")
 		}
 		return abePayloadAmd64, nil
 	default:
-		return nil, fmt.Errorf("abe: arch %q not supported in this build", arch)
+		return nil, fmt.Errorf("arch %q not supported in this build", arch)
 	}
 }

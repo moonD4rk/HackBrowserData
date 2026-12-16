@@ -106,6 +106,7 @@ func (r runner) runExtractions(ctx context.Context, dir browser.UserDataDir, cat
 		captured := browser.NewProfileSnapshot(dir, extraction.Profile, dirSnapshot)
 		result, err := r.runExtraction(ctx, extraction, captured, masterKeys)
 		if err != nil {
+			summary.Results = append(summary.Results, Result{Extraction: extraction, Outcome: OutcomeError, Err: err})
 			summary.Err = err
 			return summary
 		}

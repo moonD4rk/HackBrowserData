@@ -22,7 +22,7 @@ func TestParseFormat(t *testing.T) {
 		assert.Equal(t, testCase.want, got)
 	}
 	_, err := ParseFormat("unknown")
-	require.EqualError(t, err, "unsupported format: unknown")
+	require.EqualError(t, err, `unknown format: "unknown"`)
 }
 
 func TestFormat_ZeroIsJSON(t *testing.T) {
