@@ -37,6 +37,12 @@ jobs:
             exit 1
           fi
 
+      - name: Check go.mod is tidy
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v8
         with:
