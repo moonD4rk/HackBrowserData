@@ -26,3 +26,28 @@ jobs:
 
       - name: Build
         run: go build -v ./...
+
+  release-targets:
+    name: Build release targets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.20.x'
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: Build and verify the ABE payload
+        run: make payload payload-verify gen-layout-verify
+
+      - name: Build every release target
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: '~> v2'
+          args: build --snapshot --clean
