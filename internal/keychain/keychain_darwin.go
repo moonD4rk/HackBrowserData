@@ -22,8 +22,8 @@ var errWrongPassword = errors.New("wrong login password")
 var errEntropyUnreadable = errors.New("the password alone did not unlock it and the entropy file is unreadable")
 
 type Keychain struct {
-	path     string
-	password PasswordFunc
+	path         string
+	passwordFunc PasswordFunc
 
 	openOnce sync.Once
 	opened   *keychainbreaker.Keychain
@@ -35,8 +35,8 @@ type Keychain struct {
 }
 
 // New does no I/O, so building a handle never prompts; the first query opens the keychain.
-func New(path string, password PasswordFunc) *Keychain {
-	return &Keychain{path: path, password: password}
+func New(path string, passwordFunc PasswordFunc) *Keychain {
+	return &Keychain{path: path, passwordFunc: passwordFunc}
 }
 
 func (k *Keychain) GenericPassword(ctx context.Context, account string) ([]byte, error) {
@@ -111,7 +111,7 @@ func (k *Keychain) open(ctx context.Context) error {
 // unlock tries the login password, then the entropy file that macOS 26.4+ keychains also need. A failed unlock
 // leaves the keychain open, so it still yields metadata.
 func (k *Keychain) unlock(ctx context.Context) error {
-	password, err := k.password(ctx)
+	password, err := k.passwordFunc(ctx)
 	if err != nil {
 		return fmt.Errorf("%w: read password: %w", ErrLocked, err)
 	}

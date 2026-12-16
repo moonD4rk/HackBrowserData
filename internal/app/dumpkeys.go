@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/moond4rk/hackbrowserdata/internal/atomicfile"
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/chromium"
 	"github.com/moond4rk/hackbrowserdata/internal/keychain"
@@ -26,9 +25,9 @@ type DumpKeysOptions struct {
 	HomeDir    string
 	OutputPath string     // "" writes the key file to stdout
 	Owner      *sudo.User // who ran sudo and is given the key file; nil outside sudo
-	// KeychainPassword is set by the caller once ValidateDumpKeys passes. It runs when the macOS login keychain first
+	// KeychainPasswordFunc is set by the caller once ValidateDumpKeys passes. It runs when the macOS login keychain first
 	// opens; "" leaves it locked. Other systems ignore it.
-	KeychainPassword keychain.PasswordFunc
+	KeychainPasswordFunc keychain.PasswordFunc
 }
 
 func ValidateDumpKeys(flags DumpKeysFlags) (DumpKeysOptions, error) {
@@ -59,7 +58,7 @@ type KeyFileSummary struct {
 // never leaves a keys.json behind.
 func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (KeyFileSummary, error) {
 	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir})
-	loginKeychain := newLoginKeychain(loginKeychainPath(options.HomeDir), options.KeychainPassword)
+	loginKeychain := newLoginKeychain(options.HomeDir, options.KeychainPasswordFunc)
 	keyFile, err := buildKeyFile(ctx, discovery, machineKeys{loginKeychain: loginKeychain})
 	if err != nil {
 		return KeyFileSummary{}, err
@@ -76,14 +75,6 @@ func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (K
 	}
 	summary.OwnerErr = options.Owner.Chown(options.OutputPath)
 	return summary, nil
-}
-
-// writeKeyFile replaces outputPath only once the file is complete, so a failure keeps the old keys.json.
-func writeKeyFile(outputPath string, keyFile masterkey.KeyFile) error {
-	if err := atomicfile.Write(outputPath, keyFile.Write); err != nil {
-		return fmt.Errorf("write %s: %w", outputPath, err)
-	}
-	return nil
 }
 
 // buildKeyFile keeps the keys that worked when a dir's others fail, and leaves out a dir with none.
@@ -108,17 +99,7 @@ func buildKeyFile(ctx context.Context, discovery Discovery, keySource keySource)
 		if len(retrieval.Keys) == 0 {
 			continue
 		}
-		vault := masterkey.Vault{
-			Browser:     dir.Browser.Name,
-			Kind:        chromium.VaultKind(dir.Browser),
-			UserDataDir: dir.Path,
-			Profiles:    profileNames(dir),
-			Keys:        retrieval.Keys,
-		}
-		if string(dir.ID) != dir.Browser.Name {
-			vault.ID = string(dir.ID)
-		}
-		keyFile.Vaults = append(keyFile.Vaults, vault)
+		keyFile.Vaults = append(keyFile.Vaults, newVault(dir, retrieval.Keys))
 	}
 	return keyFile, nil
 }
@@ -139,12 +120,4 @@ func retrieveDirKeys(ctx context.Context, dir browser.UserDataDir, keySource key
 		return masterkey.Retrieval{Err: err}
 	}
 	return keySource.MasterKeys(ctx, dir, root.Snapshot(string(dir.ID)))
-}
-
-func profileNames(dir browser.UserDataDir) []string {
-	names := make([]string, 0, len(dir.Profiles))
-	for _, profile := range dir.Profiles {
-		names = append(names, profile.Name)
-	}
-	return names
 }

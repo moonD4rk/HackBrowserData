@@ -20,6 +20,12 @@ var extensionSettingsKeys = []string{
 
 var errNoExtensionList = errors.New("cannot find extensions in settings")
 
+// Chromium's ManifestLocation values for extensions that ship inside the browser, which the user never installed.
+const (
+	componentLocation         = 5
+	externalComponentLocation = 10
+)
+
 // newExtensionExtractor takes the settings keys the extension list may sit under, since forks such as Opera move it.
 // It falls back to Preferences, where Linux builds and forks such as 360 keep the list.
 func newExtensionExtractor(settingsKeys ...string) extractor {
@@ -62,10 +68,8 @@ func extractExtensions(path string, settingsKeys []string, out browser.Collector
 	}
 
 	settings.ForEach(func(id, extension gjson.Result) bool {
-		// Skip system/component extensions
-		// https://source.chromium.org/chromium/chromium/src/+/main:extensions/common/mojom/manifest.mojom
 		location := extension.Get("location").Int()
-		if location == 5 || location == 10 {
+		if location == componentLocation || location == externalComponentLocation {
 			return true
 		}
 

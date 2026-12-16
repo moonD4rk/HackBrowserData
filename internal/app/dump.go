@@ -26,8 +26,8 @@ type DumpOptions struct {
 	Categories  []category.Category
 	Output      OutputOptions
 	// The caller sets both passwords once ValidateDump passes, so a bad flag never consumes stdin.
-	// KeychainPassword runs when the macOS login keychain first opens; "" leaves it locked. Other systems ignore it.
-	KeychainPassword       keychain.PasswordFunc
+	// KeychainPasswordFunc runs when the macOS login keychain first opens; "" leaves it locked. Other systems ignore it.
+	KeychainPasswordFunc   keychain.PasswordFunc
 	FirefoxPrimaryPassword string
 }
 
@@ -82,7 +82,7 @@ func Dump(ctx context.Context, options DumpOptions) (Discovery, Summary, error) 
 	if len(discovery.Dirs) == 0 {
 		return discovery, Summary{}, nil
 	}
-	loginKeychain := newLoginKeychain(loginKeychainPath(options.HomeDir), options.KeychainPassword)
+	loginKeychain := newLoginKeychain(options.HomeDir, options.KeychainPasswordFunc)
 	fromMachine := runner{
 		keySource:              machineKeys{loginKeychain: loginKeychain},
 		firefoxPrimaryPassword: options.FirefoxPrimaryPassword,

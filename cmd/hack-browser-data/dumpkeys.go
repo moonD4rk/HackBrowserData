@@ -25,7 +25,7 @@ func newDumpKeysCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			options.KeychainPassword = keychainPasswordFunc(keychainFlags, os.Stdin)
+			options.KeychainPasswordFunc = keychainPasswordFunc(keychainFlags, os.Stdin)
 			summary, err := app.DumpKeys(command.Context(), options, command.OutOrStdout())
 			if err != nil {
 				return err

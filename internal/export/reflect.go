@@ -14,7 +14,7 @@ func structCSVHeader(value any) []string {
 	structType := reflect.Indirect(reflect.ValueOf(value)).Type()
 	headers := make([]string, 0, structType.NumField())
 	for i := 0; i < structType.NumField(); i++ {
-		name := tagName(structType.Field(i), "csv")
+		name := csvName(structType.Field(i))
 		if name == "" {
 			continue
 		}
@@ -28,7 +28,7 @@ func structCSVRow(value any) []string {
 	structType := structValue.Type()
 	row := make([]string, 0, structType.NumField())
 	for i := 0; i < structType.NumField(); i++ {
-		if tagName(structType.Field(i), "csv") == "" {
+		if csvName(structType.Field(i)) == "" {
 			continue
 		}
 		row = append(row, fieldToString(structValue.Field(i)))
@@ -36,18 +36,14 @@ func structCSVRow(value any) []string {
 	return row
 }
 
-func tagName(field reflect.StructField, key string) string {
-	tag, ok := field.Tag.Lookup(key)
+// csvName is "" for a field without a csv tag or tagged "-", so the header and every row skip the same fields.
+func csvName(field reflect.StructField) string {
+	tag, ok := field.Tag.Lookup("csv")
 	if !ok || tag == "-" {
 		return ""
 	}
-	if index := strings.IndexByte(tag, ','); index != -1 {
-		tag = tag[:index]
-	}
-	if tag == "" {
-		return ""
-	}
-	return tag
+	name, _, _ := strings.Cut(tag, ",")
+	return name
 }
 
 func fieldToString(value reflect.Value) string {
@@ -59,7 +55,7 @@ func fieldToString(value reflect.Value) string {
 	case reflect.String:
 		return value.String()
 	case reflect.Bool:
-		return formatBool(value.Bool())
+		return strconv.FormatBool(value.Bool())
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		return strconv.FormatInt(value.Int(), 10)
 	default:
@@ -72,11 +68,4 @@ func formatTime(timestamp time.Time) string {
 		return ""
 	}
 	return timestamp.Format(time.RFC3339)
-}
-
-func formatBool(value bool) string {
-	if value {
-		return "true"
-	}
-	return "false"
 }

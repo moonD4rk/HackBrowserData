@@ -5,6 +5,7 @@ import (
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
+	"github.com/moond4rk/hackbrowserdata/internal/export"
 )
 
 func browserNames() string {
@@ -13,4 +14,8 @@ func browserNames() string {
 
 func categoryNames() string {
 	return strings.Join(category.Names(), ",")
+}
+
+func formatNames() string {
+	return strings.Join(export.FormatNames(), "|")
 }

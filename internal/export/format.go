@@ -17,17 +17,38 @@ const (
 	CookieEditor
 )
 
-func ParseFormat(value string) (Format, error) {
-	switch value {
-	case "json":
-		return JSON, nil
-	case "csv":
-		return CSV, nil
-	case "cookie-editor":
-		return CookieEditor, nil
+// formats is in the order the -f help lists them.
+var formats = []Format{CSV, JSON, CookieEditor}
+
+// String gives the -f values, so its values cannot change.
+func (f Format) String() string {
+	switch f {
+	case JSON:
+		return "json"
+	case CSV:
+		return "csv"
+	case CookieEditor:
+		return "cookie-editor"
 	default:
-		return 0, fmt.Errorf("unsupported format: %s", value)
+		return "unknown"
 	}
+}
+
+func FormatNames() []string {
+	names := make([]string, len(formats))
+	for i, format := range formats {
+		names[i] = format.String()
+	}
+	return names
+}
+
+func ParseFormat(value string) (Format, error) {
+	for _, format := range formats {
+		if format.String() == value {
+			return format, nil
+		}
+	}
+	return 0, fmt.Errorf("unsupported format: %s", value)
 }
 
 func (f Format) ext() string {

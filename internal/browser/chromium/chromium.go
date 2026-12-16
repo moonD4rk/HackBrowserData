@@ -121,12 +121,7 @@ func discoverProfiles(dir browser.UserDataDir) ([]browser.Profile, error) {
 }
 
 func isProfileDir(path string) bool {
-	for _, name := range profileMarkers {
-		if _, err := os.Stat(filepath.Join(path, name)); err == nil {
-			return true
-		}
-	}
-	return false
+	return hasAnyFile(path, profileMarkers)
 }
 
 func isSkippedProfileDir(name string) bool {

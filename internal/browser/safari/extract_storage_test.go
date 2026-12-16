@@ -53,12 +53,6 @@ func TestReadOriginBlock_Latin1HighByte(t *testing.T) {
 	assert.Equal(t, "café", endpoint.host)
 }
 
-func TestDecodeLatin1(t *testing.T) {
-	assert.Equal(t, "café", decodeLatin1([]byte{'c', 'a', 'f', 0xe9}))
-	assert.Equal(t, "hello", decodeLatin1([]byte("hello")))
-	assert.Empty(t, decodeLatin1(nil))
-}
-
 func TestReadOriginFile_FramePreferred(t *testing.T) {
 	dir := t.TempDir()
 	originPath := filepath.Join(dir, "origin")
@@ -90,23 +84,9 @@ func TestReadOriginFile_Malformed(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestDecodeUTF16LE(t *testing.T) {
-	t.Run("ascii", func(t *testing.T) {
-		assert.Equal(t, "hello", decodeUTF16LE(encodeUTF16LE("hello")))
-	})
-	t.Run("cjk", func(t *testing.T) {
-		assert.Equal(t, "你好世界", decodeUTF16LE(encodeUTF16LE("你好世界")))
-	})
-	t.Run("mixed", func(t *testing.T) {
-		assert.Equal(t, "hello 世界 🌍", decodeUTF16LE(encodeUTF16LE("hello 世界 🌍")))
-	})
-	t.Run("empty", func(t *testing.T) {
-		assert.Empty(t, decodeUTF16LE(nil))
-		assert.Empty(t, decodeUTF16LE([]byte{}))
-	})
-	t.Run("odd length falls back to raw string", func(t *testing.T) {
-		assert.Equal(t, "abc", decodeUTF16LE([]byte("abc")))
-	})
+func TestDecodeUTF16LE_OddLengthStaysRaw(t *testing.T) {
+	assert.Equal(t, "hello", decodeUTF16LE(encodeUTF16LE("hello")))
+	assert.Equal(t, "abc", decodeUTF16LE([]byte("abc")))
 }
 
 func TestExtractLocalStorage_SingleOrigin(t *testing.T) {

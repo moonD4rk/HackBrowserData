@@ -9,10 +9,6 @@ import (
 )
 
 // newLoginKeychain builds the run's login keychain without opening it, so a run that never decrypts never prompts.
-func newLoginKeychain(path string, password keychain.PasswordFunc) loginKeychain {
-	return keychain.New(path, password)
-}
-
-func loginKeychainPath(home string) string {
-	return filepath.Join(home, "Library", "Keychains", "login.keychain-db")
+func newLoginKeychain(home string, passwordFunc keychain.PasswordFunc) loginKeychain {
+	return keychain.New(filepath.Join(home, "Library", "Keychains", "login.keychain-db"), passwordFunc)
 }

@@ -30,7 +30,7 @@ func decryptPBE(encoded string, masterKey []byte) ([]byte, error) {
 }
 
 // extractPasswords derives the key only when there is a login; without one the logins export with empty secrets.
-func extractPasswords(masterKey func() ([]byte, error), path string, out browser.Collector) error {
+func extractPasswords(masterKeyFunc func() ([]byte, error), path string, out browser.Collector) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -39,7 +39,7 @@ func extractPasswords(masterKey func() ([]byte, error), path string, out browser
 	if len(logins) == 0 {
 		return nil
 	}
-	key, err := masterKey()
+	key, err := masterKeyFunc()
 	if err != nil {
 		out.Fail(fmt.Errorf("master key: %w", err))
 	}

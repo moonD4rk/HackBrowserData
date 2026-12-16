@@ -48,7 +48,7 @@ internal/masterkey, keychain   Chromium master keys and the macOS login keychain
 internal/crypto                pure decryption functions
 internal/export                output files
 internal/abe, winapi           Windows only
-internal/sqlitex, timeconv, zipfile, atomicfile, sudo, log, golden    small helpers
+internal/sqlitex, timeconv, textconv, zipfile, atomicfile, sudo, log, golden    small helpers
 ```
 
 To follow a run, start at `internal/app/dump.go`: it discovers the user data dirs, then plans, captures, retrieves keys, extracts, and exports each one in turn, the stages [RFC-001](rfcs/001-architecture.md) describes.

@@ -19,7 +19,7 @@ func List(ctx context.Context, detail bool) (Discovery, Summary, error) {
 	if !detail || len(discovery.Dirs) == 0 {
 		return discovery, Summary{}, nil
 	}
-	loginKeychain := newLoginKeychain(loginKeychainPath(home), noPassword)
+	loginKeychain := newLoginKeychain(home, noPassword)
 	counter := runner{keySource: noKeys{}, loginKeychain: loginKeychain, writer: discard{}}
 	summary := counter.run(ctx, discovery, category.All())
 	if summary.Err != nil {

@@ -25,7 +25,7 @@ var darwinParams = pbkdf2Params{
 	salt:       []byte("saltysalt"),
 	iterations: 1003,
 	keySize:    16,
-	hashFunc:   sha1.New,
+	newHash:    sha1.New,
 }
 
 const securityCmdTimeout = 30 * time.Second

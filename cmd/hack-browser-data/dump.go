@@ -47,7 +47,7 @@ func runDump(ctx context.Context, stderr io.Writer, flags app.DumpFlags, keychai
 	if err != nil {
 		return err
 	}
-	options.KeychainPassword = keychainPasswordFunc(keychainFlags, os.Stdin)
+	options.KeychainPasswordFunc = keychainPasswordFunc(keychainFlags, os.Stdin)
 	if options.FirefoxPrimaryPassword, err = readFirefoxPassword(ctx, firefoxFlags, os.Stdin); err != nil {
 		return err
 	}
