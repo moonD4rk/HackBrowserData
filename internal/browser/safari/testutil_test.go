@@ -8,8 +8,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
-
-	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
 // Real Safari schemas from sqlite3 History.db .schema, so the queries are tested against the columns Safari has.
@@ -74,23 +72,4 @@ func createTestDB(t *testing.T, name string, schemas []string, inserts ...string
 		require.NoError(t, err)
 	}
 	return path
-}
-
-type testCollector struct {
-	records []record.Record
-	fails   []error
-}
-
-func (c *testCollector) Add(row record.Record) { c.records = append(c.records, row) }
-func (c *testCollector) Fail(err error)        { c.fails = append(c.fails, err) }
-
-func collected[T any](t *testing.T, collector *testCollector) []T {
-	t.Helper()
-	got := make([]T, 0, len(collector.records))
-	for _, row := range collector.records {
-		value, ok := any(row).(*T)
-		require.Truef(t, ok, "collected a %T, want *%T", row, *new(T))
-		got = append(got, *value)
-	}
-	return got
 }

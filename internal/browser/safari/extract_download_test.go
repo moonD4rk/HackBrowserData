@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -32,9 +33,9 @@ func TestExtractDownloads_NamedProfileOnly(t *testing.T) {
 	}
 
 	path := buildTestDownloadsPlist(t, downloadsPlist)
-	var out testCollector
+	var out browsertest.Collector
 	err := extractDownloads(path, namedUUID, &out)
-	downloads := collected[record.Download](t, &out)
+	downloads := browsertest.Collected[record.Download](t, &out)
 	require.NoError(t, err)
 	require.Len(t, downloads, 1)
 	assert.Equal(t, "https://b.com/b.zip", downloads[0].URL)
@@ -46,9 +47,9 @@ func TestExtractDownloads_Empty(t *testing.T) {
 	downloadsPlist := downloadHistory{}
 	path := buildTestDownloadsPlist(t, downloadsPlist)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractDownloads(path, defaultProfileSentinel, &out)
-	downloads := collected[record.Download](t, &out)
+	downloads := browsertest.Collected[record.Download](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, downloads)
 }

@@ -34,7 +34,7 @@ goimports -w -local github.com/moond4rk/hackbrowserdata .
 
 ## Package Map
 
-Imports point one way: `cmd` → `app` → the three bases → shared packages. A base never imports another base or `app`, and `internal/app` is the only package that knows all three bases.
+Imports point one way: `cmd` → `app` → the three bases → shared packages. A base never imports another base or `app`, and `internal/app` is the only package that knows all three bases. `TestImportsFollowTheLayers` in `cmd/hack-browser-data` enforces this, so a new package starts by taking its place in that test's layers.
 
 ```text
 cmd/hack-browser-data          the CLI: flags, password prompts, printing

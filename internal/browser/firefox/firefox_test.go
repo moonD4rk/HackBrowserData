@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
@@ -126,15 +127,15 @@ func TestDecryptingExtractor_WithoutKeyStore(t *testing.T) {
 		"encryptedUsername": %q, "encryptedPassword": %q, "timeCreated": 1700000000000}]}`, encodedLogin, encodedLogin))
 	captured := profileP(snapshotOf(t, map[string]string{"p/logins.json": logins}))
 
-	var out testCollector
+	var out browsertest.Collector
 	require.NoError(t, extractors[category.Password].extract(captured, "", &out))
-	got := collected[record.Login](t, &out)
+	got := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, got, 1)
 	assert.Equal(t, "https://a.test", got[0].URL)
 	assert.Empty(t, got[0].Username)
 	assert.Empty(t, got[0].Password)
-	require.Len(t, out.fails, 3)
-	assert.ErrorIs(t, out.fails[0], fs.ErrNotExist)
+	require.Len(t, out.Failures, 3)
+	assert.ErrorIs(t, out.Failures[0], fs.ErrNotExist)
 }
 
 // TestPasswordExtractor_NoLoginsNeverReadsTheKey leaves key4.db unread without logins, so an unreadable one is harmless.
@@ -144,10 +145,10 @@ func TestDecryptingExtractor_NoLoginsNeverReadsTheKey(t *testing.T) {
 		"p/key4.db":     createTestJSON(t, "key4.db", "not a database"),
 	}))
 
-	var out testCollector
+	var out browsertest.Collector
 	require.NoError(t, extractors[category.Password].extract(captured, "", &out))
-	assert.Empty(t, out.records)
-	assert.Empty(t, out.fails)
+	assert.Empty(t, out.Records)
+	assert.Empty(t, out.Failures)
 }
 
 // TestExtractors_EachProfileReadsItsOwnFiles reads one snapshot shared by every profile; each must get its own files.
@@ -161,9 +162,9 @@ func TestExtractors_EachProfileReadsItsOwnFiles(t *testing.T) {
 	dir := browser.UserDataDir{Browser: testBrowser()}
 	want := map[string]string{"a.default": "Home", "b.work": "Work"}
 	for _, profile := range []browser.Profile{{Name: "a.default", RelativePath: "a.default"}, {Name: "b.work", RelativePath: "b.work"}} {
-		var out testCollector
+		var out browsertest.Collector
 		require.NoError(t, Extract(browser.NewProfileSnapshot(dir, profile, dirSnapshot), "", category.History, &out))
-		got := collected[record.History](t, &out)
+		got := browsertest.Collected[record.History](t, &out)
 		require.Len(t, got, 1, profile.Name)
 		assert.Equal(t, want[profile.Name], got[0].Title, profile.Name)
 	}

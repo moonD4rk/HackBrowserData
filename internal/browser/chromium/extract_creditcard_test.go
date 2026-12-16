@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
@@ -22,9 +23,9 @@ func setupCreditCardDB(t *testing.T) string {
 func TestExtractCreditCards(t *testing.T) {
 	path := setupCreditCardDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractCreditCards(masterkey.Set{}, path, &out)
-	got := collected[record.CreditCard](t, &out)
+	got := browsertest.Collected[record.CreditCard](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 
@@ -39,5 +40,5 @@ func TestExtractCreditCards(t *testing.T) {
 	assert.Equal(t, "Jane Smith", got[1].Name)
 	assert.Equal(t, "6", got[1].ExpMonth)
 	assert.Equal(t, "2027", got[1].ExpYear)
-	assert.Empty(t, out.fails, "an empty stored number is not a failure")
+	assert.Empty(t, out.Failures, "an empty stored number is not a failure")
 }

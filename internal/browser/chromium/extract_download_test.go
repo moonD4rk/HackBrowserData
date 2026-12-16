@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -20,9 +21,9 @@ func setupDownloadDB(t *testing.T) string {
 func TestExtractDownloads(t *testing.T) {
 	path := setupDownloadDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractDownloads(path, &out)
-	got := collected[record.Download](t, &out)
+	got := browsertest.Collected[record.Download](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 

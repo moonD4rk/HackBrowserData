@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
@@ -21,9 +22,9 @@ func setupLoginDB(t *testing.T) string {
 func TestExtractPasswords(t *testing.T) {
 	path := setupLoginDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractPasswords(masterkey.Set{}, path, &out)
-	got := collected[record.Login](t, &out)
+	got := browsertest.Collected[record.Login](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 
@@ -35,7 +36,7 @@ func TestExtractPasswords(t *testing.T) {
 	assert.False(t, got[1].CreatedAt.IsZero())
 	assert.Empty(t, got[1].Password)
 	assert.Equal(t, record.StoreLocal, got[1].Store)
-	assert.Empty(t, out.fails, "an empty stored password is not a failure")
+	assert.Empty(t, out.Failures, "an empty stored password is not a failure")
 }
 
 // TestExtractPasswords_UndecryptableBlobStillListed keeps such a login, or a missing key would shrink the export.
@@ -44,14 +45,14 @@ func TestExtractPasswords_UndecryptableBlobStillListed(t *testing.T) {
 		insertLogin("https://enc.com", "https://enc.com/login", "carol", "763130deadbeef", 13350000000000000),
 	)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractPasswords(masterkey.Set{}, path, &out)
-	got := collected[record.Login](t, &out)
+	got := browsertest.Collected[record.Login](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 
 	assert.Equal(t, "carol", got[0].Username)
 	assert.Empty(t, got[0].Password)
 	assert.Equal(t, record.StoreAccount, got[0].Store)
-	assert.Len(t, out.fails, 1, "the unrecovered password is reported, which makes the extraction partial")
+	assert.Len(t, out.Failures, 1, "the unrecovered password is reported, which makes the extraction partial")
 }

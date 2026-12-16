@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
@@ -54,9 +55,9 @@ func TestExtractors_EachProfileReadsItsOwnFiles(t *testing.T) {
 	dir := browser.UserDataDir{Browser: testBrowser("chrome")}
 	want := map[string]string{"Default": "Home", "Profile 1": "Work"}
 	for _, profile := range []browser.Profile{{Name: "Default", RelativePath: "Default"}, {Name: "Profile 1", RelativePath: "Profile 1"}} {
-		var out testCollector
+		var out browsertest.Collector
 		require.NoError(t, Extract(browser.NewProfileSnapshot(dir, profile, dirSnapshot), nil, category.History, &out))
-		got := collected[record.History](t, &out)
+		got := browsertest.Collected[record.History](t, &out)
 		require.Len(t, got, 1, profile.Name)
 		assert.Equal(t, want[profile.Name], got[0].Title, profile.Name)
 	}
@@ -80,9 +81,9 @@ func TestExtractors_ExtensionsFallBackToPreferences(t *testing.T) {
 				"Default/Preferences":        createTestJSON(t, "Preferences", testCase.preferences),
 			}))
 
-		var out testCollector
+		var out browsertest.Collector
 		require.NoError(t, Extract(captured, nil, category.Extension, &out), testCase.browserName)
-		got := collected[record.Extension](t, &out)
+		got := browsertest.Collected[record.Extension](t, &out)
 		require.Len(t, got, 1, testCase.browserName)
 		assert.Equal(t, "Ext", got[0].Name, testCase.browserName)
 	}
@@ -97,9 +98,9 @@ func TestDecryptingExtractor_ReadsSourcesInOrder(t *testing.T) {
 		"Default/Login Data For Account": account,
 	}))
 
-	var out testCollector
+	var out browsertest.Collector
 	require.NoError(t, defaultExtractors[category.Password].extract(captured, nil, &out))
-	got := collected[record.Login](t, &out)
+	got := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, got, 2)
 	assert.Equal(t, "local-user", got[0].Username)
 	assert.Equal(t, record.StoreLocal, got[0].Store)
@@ -112,9 +113,9 @@ func TestDecryptingExtractor_SkipsAbsentOptionalSource(t *testing.T) {
 		insertLogin("https://account.example", "", "account-user", "", 13360000000000000))
 	captured := defaultProfileSnapshot(snapshotOf(t, map[string]string{"Default/Login Data For Account": account}))
 
-	var out testCollector
+	var out browsertest.Collector
 	require.NoError(t, defaultExtractors[category.Password].extract(captured, nil, &out))
-	got := collected[record.Login](t, &out)
+	got := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, got, 1)
 	assert.Equal(t, record.StoreAccount, got[0].Store)
 }
@@ -128,9 +129,9 @@ func TestDecryptingExtractor_BrokenSourceKeepsTheOthers(t *testing.T) {
 		"Default/Login Data For Account": account,
 	}))
 
-	var out testCollector
+	var out browsertest.Collector
 	require.Error(t, defaultExtractors[category.Password].extract(captured, nil, &out))
-	assert.Len(t, collected[record.Login](t, &out), 1)
+	assert.Len(t, browsertest.Collected[record.Login](t, &out), 1)
 }
 
 func defaultProfileSnapshot(dirSnapshot snapshot.Snapshot) browser.ProfileSnapshot {

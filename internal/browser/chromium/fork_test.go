@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
@@ -94,16 +95,16 @@ func TestExtractors_OperaReadsOpsettings(t *testing.T) {
 	for _, name := range []string{"opera", "opera-gx", "vought"} {
 		chromiumBrowser, ok := browser.Lookup(name)
 		require.True(t, ok, name)
-		var out testCollector
+		var out browsertest.Collector
 		captured := browser.NewProfileSnapshot(browser.UserDataDir{Browser: chromiumBrowser}, profile, dirSnapshot)
 		require.NoError(t, Extract(captured, nil, category.Extension, &out), name)
-		got := collected[record.Extension](t, &out)
+		got := browsertest.Collected[record.Extension](t, &out)
 		require.Len(t, got, 1, name)
 		assert.Equal(t, "Opera Ext", got[0].Name, name)
 	}
 
 	chrome, ok := browser.Lookup("chrome")
 	require.True(t, ok)
-	err := Extract(browser.NewProfileSnapshot(browser.UserDataDir{Browser: chrome}, profile, dirSnapshot), nil, category.Extension, &testCollector{})
+	err := Extract(browser.NewProfileSnapshot(browser.UserDataDir{Browser: chrome}, profile, dirSnapshot), nil, category.Extension, &browsertest.Collector{})
 	require.Error(t, err, "Chrome has no opsettings fallback")
 }

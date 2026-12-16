@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
@@ -23,9 +24,9 @@ func setupCookieDB(t *testing.T) string {
 func TestExtractCookies(t *testing.T) {
 	path := setupCookieDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractCookies(masterkey.Set{}, path, &out)
-	got := collected[record.Cookie](t, &out)
+	got := browsertest.Collected[record.Cookie](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 
@@ -42,7 +43,7 @@ func TestExtractCookies(t *testing.T) {
 	assert.False(t, got[1].CreatedAt.IsZero())
 	assert.True(t, got[1].ExpireAt.After(got[1].CreatedAt))
 	assert.True(t, got[0].IsHTTPOnly)
-	assert.Empty(t, out.fails)
+	assert.Empty(t, out.Failures)
 }
 
 // TestExtractCookies_UndecryptableValueStillListed keeps such a cookie, or a missing key would shrink the export.
@@ -50,13 +51,13 @@ func TestExtractCookies_UndecryptableValueStillListed(t *testing.T) {
 	path := createTestDB(t, "Cookies", cookiesSchema,
 		insertCookie("SID", ".enc.com", "/", "763130deadbeef", 13350000000000000, 13360000000000000, 1, 1))
 
-	var out testCollector
+	var out browsertest.Collector
 	require.NoError(t, extractCookies(masterkey.Set{}, path, &out))
-	got := collected[record.Cookie](t, &out)
+	got := browsertest.Collected[record.Cookie](t, &out)
 	require.Len(t, got, 1)
 	assert.Equal(t, "SID", got[0].Name)
 	assert.Empty(t, got[0].Value)
-	assert.Len(t, out.fails, 1, "the unrecovered value is reported, which makes the extraction partial")
+	assert.Len(t, out.Failures, 1, "the unrecovered value is reported, which makes the extraction partial")
 }
 
 func TestStripCookieHash(t *testing.T) {

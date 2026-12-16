@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -21,9 +22,9 @@ func setupHistoryDB(t *testing.T) string {
 func TestExtractHistories(t *testing.T) {
 	path := setupHistoryDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractHistories(path, &out)
-	got := collected[record.History](t, &out)
+	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
 
@@ -38,6 +39,6 @@ func TestExtractHistories(t *testing.T) {
 }
 
 func TestExtractHistories_FileNotFound(t *testing.T) {
-	err := extractHistories("/nonexistent/History", &testCollector{})
+	err := extractHistories("/nonexistent/History", &browsertest.Collector{})
 	require.Error(t, err)
 }

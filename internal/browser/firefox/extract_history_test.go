@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -21,9 +22,9 @@ func setupMozHistoryDB(t *testing.T) string {
 func TestExtractHistories(t *testing.T) {
 	path := setupMozHistoryDB(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractHistories(path, &out)
-	got := collected[record.History](t, &out)
+	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
 
@@ -44,9 +45,9 @@ func TestExtractHistories_NullFields(t *testing.T) {
 		 VALUES (1, 'https://null.test', 1, '', 'g1', 0)`,
 	)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractHistories(path, &out)
-	got := collected[record.History](t, &out)
+	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "https://null.test", got[0].URL)

@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -41,9 +42,9 @@ func setupBookmarkJSON(t *testing.T) string {
 func TestExtractBookmarks(t *testing.T) {
 	path := setupBookmarkJSON(t)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractBookmarks(path, &out)
-	got := collected[record.Bookmark](t, &out)
+	got := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
 
@@ -73,9 +74,9 @@ func TestExtractBookmarks_FoldersExcluded(t *testing.T) {
 		}
 	}`)
 
-	var out testCollector
+	var out browsertest.Collector
 	err := extractBookmarks(path, &out)
-	got := collected[record.Bookmark](t, &out)
+	got := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1) // only URL entries, not folders
 	assert.Equal(t, "Link", got[0].Name)
