@@ -27,12 +27,13 @@ func TestPrintSummary(t *testing.T) {
 			},
 			{Extraction: app.Extraction{DirID: "edge", Profile: defaultProfile, Category: category.Password}},
 		},
-		DirFailures: []app.DirFailure{{DirID: "arc-2", Err: errors.New("permission denied")}},
+		DirFailures: []app.DirFailure{{DirID: "arc-2", Err: errors.Join(errors.New("permission denied"), errors.New("no key"))}},
 	})
 
 	lines := strings.Split(strings.TrimSpace(buffer.String()), "\n")
-	require.Len(t, lines, 5)
-	assert.Equal(t, []string{"arc-2", "-", "-", "error", "0", "permission", "denied"}, strings.Fields(lines[1]), "a dir failure leads")
+	require.Len(t, lines, 5, "a joined error stays in its row")
+	assert.Equal(t, []string{"arc-2", "-", "-", "error", "0", "permission", "denied;", "no", "key"}, strings.Fields(lines[1]),
+		"a dir failure leads")
 	assert.Equal(t, []string{"chrome", "Default", "cookie", "partial", "224", "4", "not", "recovered"}, strings.Fields(lines[2]))
 	assert.Equal(t, []string{"chrome", "Default", "password", "error", "0", "password", "not", "decrypted"}, strings.Fields(lines[3]),
 		"an error's message wins over the failure count")

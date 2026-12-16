@@ -5,6 +5,9 @@ package masterkey
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/moond4rk/keychainbreaker"
@@ -83,6 +86,28 @@ func TestKeychainRetriever(t *testing.T) {
 		_, err := keychainRetriever{}.Retrieve(ctx, locatorFor(&fakeKeychain{secrets: map[string][]byte{}}))
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, errNotApplicable)
+	})
+}
+
+// TestSecurityRetriever_HintsOnlyAtASilentExit keeps the access-denied hint off a command that never ran.
+func TestSecurityRetriever_HintsOnlyAtASilentExit(t *testing.T) {
+	retrieve := func() error {
+		_, err := (&securityRetriever{cache: make(map[string]securityResult)}).Retrieve(context.Background(), Locator{SecretLabel: "Chrome"})
+		return err
+	}
+
+	t.Run("denied prompt", func(t *testing.T) {
+		directory := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(directory, "security"), []byte("#!/bin/sh\nexit 128\n"), 0o700))
+		t.Setenv("PATH", directory)
+		require.ErrorContains(t, retrieve(), "likely keychain access denied")
+	})
+
+	t.Run("no security command", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		err := retrieve()
+		require.ErrorIs(t, err, exec.ErrNotFound)
+		assert.NotContains(t, err.Error(), "denied")
 	})
 }
 

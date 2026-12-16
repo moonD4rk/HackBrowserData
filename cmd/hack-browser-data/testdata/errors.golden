@@ -11,7 +11,7 @@ Error: unknown category: "nosuch", available: all|password,cookie,bookmark,histo
 <usage: hack-browser-data dump>
 
 $ hack-browser-data dump -f xml
-Error: unsupported format: xml
+Error: unknown format: "xml", available: csv|json|cookie-editor
 <usage: hack-browser-data dump>
 
 $ hack-browser-data dump --max-storage-value -1

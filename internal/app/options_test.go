@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/moond4rk/hackbrowserdata/internal/export"
 )
 
 func TestCheckOutputFile(t *testing.T) {
@@ -23,6 +25,13 @@ func TestCheckOutputFile(t *testing.T) {
 	} {
 		assert.Error(t, checkOutputFile(path), name)
 	}
+}
+
+// TestParseOutput_FormatIgnoresCase reads -f as -b and -c are read.
+func TestParseOutput_FormatIgnoresCase(t *testing.T) {
+	output, err := parseOutput(OutputFlags{Format: " Cookie-Editor ", Dir: t.TempDir()})
+	require.NoError(t, err)
+	assert.Equal(t, export.CookieEditor, output.Format)
 }
 
 // TestValidate_RejectsAnOutputFileItCannotWrite: -o fails before any browser is read, not after the work is done.

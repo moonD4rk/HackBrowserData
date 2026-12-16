@@ -45,9 +45,9 @@ func (e *FlagError) Error() string { return e.Err.Error() }
 func (e *FlagError) Unwrap() error { return e.Err }
 
 func parseOutput(flags OutputFlags) (OutputOptions, error) {
-	format, err := export.ParseFormat(flags.Format)
+	format, err := export.ParseFormat(strings.ToLower(strings.TrimSpace(flags.Format)))
 	if err != nil {
-		return OutputOptions{}, &FlagError{Err: err}
+		return OutputOptions{}, &FlagError{Err: fmt.Errorf("%w, available: %s", err, strings.Join(export.FormatNames(), "|"))}
 	}
 	if err := checkOutputDir(flags.Dir); err != nil {
 		return OutputOptions{}, err

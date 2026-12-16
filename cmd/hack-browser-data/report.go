@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/moond4rk/hackbrowserdata/internal/app"
@@ -17,7 +18,7 @@ func printSummary(stderr io.Writer, summary app.Summary) {
 	table := tabwriter.NewWriter(stderr, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(table, "Browser\tProfile\tCategory\tResult\tRecords\tDetail")
 	for _, failure := range summary.DirFailures {
-		fmt.Fprintf(table, "%s\t-\t-\t%s\t0\t%s\n", failure.DirID, app.OutcomeError, failure.Err)
+		fmt.Fprintf(table, "%s\t-\t-\t%s\t0\t%s\n", failure.DirID, app.OutcomeError, oneLine(failure.Err))
 	}
 	for _, result := range summary.Results {
 		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d\t%s\n",
@@ -31,12 +32,17 @@ func printSummary(stderr io.Writer, summary app.Summary) {
 func resultDetail(result app.Result) string {
 	switch {
 	case result.Err != nil:
-		return result.Err.Error()
+		return oneLine(result.Err)
 	case result.Failures > 0:
 		return fmt.Sprintf("%d not recovered", result.Failures)
 	default:
 		return ""
 	}
+}
+
+// oneLine keeps a joined error in its table cell: a line break would end the row and the columns after it.
+func oneLine(err error) string {
+	return strings.ReplaceAll(err.Error(), "\n", "; ")
 }
 
 // warnRootOwned says why a run under sudo could not give its output to the user who ran sudo; the output is complete.

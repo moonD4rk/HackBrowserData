@@ -48,7 +48,7 @@ func ParseFormat(value string) (Format, error) {
 			return format, nil
 		}
 	}
-	return 0, fmt.Errorf("unsupported format: %s", value)
+	return 0, fmt.Errorf("unknown format: %q", value)
 }
 
 func (f Format) ext() string {

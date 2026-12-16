@@ -132,12 +132,17 @@ func (r *securityRetriever) retrieveKeyOnce(ctx context.Context, storage string)
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, fmt.Errorf("security command timed out after %s", securityCmdTimeout)
 		}
-		// `security` exits non-zero with empty stderr when the prompt is denied; say so instead of "exit status 128 ()".
 		stderrStr := strings.TrimSpace(stderr.String())
-		if stderrStr == "" {
+		var exitErr *exec.ExitError
+		switch {
+		case stderrStr != "":
+			return nil, fmt.Errorf("security command: %w (%s)", err, stderrStr)
+		case errors.As(err, &exitErr):
+			// `security` exits non-zero with empty stderr when the prompt is denied; say so instead of a bare exit status.
 			return nil, fmt.Errorf("security command: %w (likely keychain access denied or wrong password)", err)
+		default:
+			return nil, fmt.Errorf("security command: %w", err)
 		}
-		return nil, fmt.Errorf("security command: %w (%s)", err, stderrStr)
 	}
 	if stderr.Len() > 0 {
 		return nil, fmt.Errorf("keychain: %s", strings.TrimSpace(stderr.String()))
