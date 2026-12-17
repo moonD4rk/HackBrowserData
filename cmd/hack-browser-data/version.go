@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"runtime"
 	"runtime/debug"
 
 	"github.com/spf13/cobra"
@@ -20,8 +21,12 @@ func newVersionCommand() *cobra.Command {
 		Short: "Print version information",
 		Run: func(command *cobra.Command, _ []string) {
 			build := readBuildInfo()
-			fmt.Fprintf(command.OutOrStdout(), "hack-browser-data %s\n  commit: %s\n  built:  %s\n",
-				build.version, build.commit, build.date)
+			stdout := command.OutOrStdout()
+			fmt.Fprintf(stdout, "hack-browser-data %s\n  commit: %s\n  built:  %s\n  go:     %s %s/%s\n",
+				build.version, build.commit, build.date, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+			if status := payloadStatus(); status != "" {
+				fmt.Fprintf(stdout, "  abe:    %s\n", status)
+			}
 		},
 	}
 }
