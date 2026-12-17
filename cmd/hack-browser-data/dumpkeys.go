@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -26,12 +27,20 @@ func newDumpKeysCommand() *cobra.Command {
 				return err
 			}
 			options.KeychainPasswordFunc = keychainPasswordFunc(keychainFlags, os.Stdin)
-			summary, err := app.DumpKeys(command.Context(), options, command.OutOrStdout())
+			discovery, summary, err := app.DumpKeys(command.Context(), options, command.OutOrStdout())
 			if err != nil {
 				return err
 			}
+			printFailures(command.ErrOrStderr(), discovery.DirFailures, nil)
+			if len(discovery.Dirs) == 0 {
+				log.Warnf("no browsers found")
+				return nil
+			}
 			if summary.KeychainErr != nil {
 				log.Warnf("%v; keys only it holds are missing from the key file", summary.KeychainErr)
+			}
+			if summary.Vaults == 0 {
+				return errors.New("no Chromium master keys found to export")
 			}
 			warnRootOwned(summary.OwnerErr)
 			log.Infof("Exported keys for %d vault(s)", summary.Vaults)

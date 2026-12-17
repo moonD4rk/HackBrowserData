@@ -3,9 +3,14 @@
 package winapi
 
 import (
+	"errors"
 	"fmt"
+	"syscall"
 	"unsafe"
 )
+
+// errBadKeyState is NTE_BAD_KEY_STATE: the DPAPI key of the user in this session is not the one that protected the data.
+const errBadKeyState = syscall.Errno(0x8009000B)
 
 var (
 	procCryptUnprotectData = Crypt32.NewProc("CryptUnprotectData")
@@ -42,6 +47,9 @@ func DecryptDPAPI(ciphertext []byte) ([]byte, error) {
 		uintptr(unsafe.Pointer(&out)),
 	)
 	if r == 0 {
+		if errors.Is(err, errBadKeyState) {
+			return nil, fmt.Errorf("CryptUnprotectData: data of another user or machine, or the user has no logon session: %w", err)
+		}
 		return nil, fmt.Errorf("CryptUnprotectData: %w", err)
 	}
 	defer procLocalFree.Call(uintptr(unsafe.Pointer(out.pbData)))

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -11,8 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
+	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/golden"
-	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
 // browsersPlaceholder stands for this OS's browser names, so one golden serves every OS.
@@ -91,13 +93,59 @@ func TestNothingFound(t *testing.T) {
 		assert.Equal(t, "No browsers found.\n", screen)
 	})
 
-	t.Run("dumpkeys prints a key file without vaults", func(t *testing.T) {
-		_, screen, err := runRoot("dumpkeys")
+	t.Run("dumpkeys creates no key file", func(t *testing.T) {
+		keyPath := filepath.Join(t.TempDir(), "keys.json")
+		_, screen, err := runRoot("dumpkeys", "-o", keyPath)
 		require.NoError(t, err)
-		keyFile, err := masterkey.ReadKeyFile(strings.NewReader(screen))
-		require.NoError(t, err)
-		assert.Empty(t, keyFile.Vaults)
+		assert.NoFileExists(t, keyPath)
+		assert.Empty(t, screen)
 	})
+}
+
+// TestNothingToExport pins one answer from both cross-host commands when the browsers found hold no Chromium data.
+func TestNothingToExport(t *testing.T) {
+	home := t.TempDir()
+	setHome(t, home)
+	browsertest.WriteFirefoxUserDataDir(t, userDataDirOf(t, home, "firefox"))
+
+	for _, name := range []string{"dumpkeys", "archive"} {
+		outputPath := filepath.Join(t.TempDir(), "out")
+		_, _, err := runRoot(name, "-o", outputPath)
+		require.Error(t, err, name)
+		assert.NoFileExists(t, outputPath, name)
+	}
+}
+
+// TestUnreadableProfileIsReported guards a fixed bug: a profile dir that could not be read vanished from every command.
+func TestUnreadableProfileIsReported(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("directory permissions do not deny reads here")
+	}
+	home := t.TempDir()
+	setHome(t, home)
+	userDataDir := userDataDirOf(t, home, "chrome")
+	browsertest.WriteChromiumUserDataDir(t, userDataDir, "chrome")
+	unreadable := filepath.Join(userDataDir, "Default")
+	require.NoError(t, os.Chmod(unreadable, 0o000))
+	defer func() { require.NoError(t, os.Chmod(unreadable, 0o700)) }()
+
+	_, screen, err := runRoot("list", "--detail")
+	require.NoError(t, err)
+	rows := strings.Split(screen, "\n")
+	require.Greater(t, len(rows), 2)
+	assert.Equal(t, append([]string{"Chrome", "Default"}, repeat("error", len(category.All()))...), strings.Fields(rows[1]))
+
+	_, screen, err = runRoot("archive", "-o", filepath.Join(t.TempDir(), "browser-data.zip"))
+	require.NoError(t, err, "the readable profile is still archived")
+	assert.Contains(t, screen, "permission denied")
+}
+
+func repeat(value string, count int) []string {
+	values := make([]string, count)
+	for i := range values {
+		values[i] = value
+	}
+	return values
 }
 
 // runRoot returns the root it ran, for its commands' usage texts, and everything the run printed.

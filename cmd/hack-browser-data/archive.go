@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+
 	"github.com/spf13/cobra"
 
 	"github.com/moond4rk/hackbrowserdata/internal/app"
@@ -24,10 +26,13 @@ func newArchiveCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			printFailures(command.ErrOrStderr(), discovery.DirFailures, summary.Skipped)
 			if len(discovery.Dirs) == 0 {
-				printDirFailures(command.ErrOrStderr(), discovery.DirFailures)
 				log.Warnf("no browsers found")
 				return nil
+			}
+			if summary.Entries == 0 {
+				return errors.New("no decryption-relevant files found to archive")
 			}
 			warnRootOwned(summary.OwnerErr)
 			log.Infof("Archived %d entries to %s", summary.Entries, options.ArchivePath)

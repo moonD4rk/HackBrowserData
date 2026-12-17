@@ -30,6 +30,11 @@ func newListCommand() *cobra.Command {
 			if !detail {
 				return printProfiles(command.OutOrStdout(), discovery)
 			}
+			for _, result := range summary.Results {
+				if result.Err != nil {
+					log.Warnf("%s %s %s: %s", result.DirID, result.Profile.Name, result.Category, oneLine(result.Err))
+				}
+			}
 			return printRecordCounts(command.OutOrStdout(), discovery, summary)
 		},
 	}
