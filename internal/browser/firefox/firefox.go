@@ -96,11 +96,21 @@ func discoverProfiles(dir browser.UserDataDir) ([]browser.Profile, error) {
 	}
 	var profiles []browser.Profile
 	for _, entry := range entries {
-		if entry.IsDir() && hasDataFile(filepath.Join(dir.Path, entry.Name())) {
+		if !entry.IsDir() {
+			continue
+		}
+		path := filepath.Join(dir.Path, entry.Name())
+		if hasDataFile(path) || isUnreadable(path) {
 			profiles = append(profiles, browser.Profile{Name: entry.Name(), RelativePath: entry.Name()})
 		}
 	}
 	return profiles, nil
+}
+
+// isUnreadable keeps a subdir whose files cannot be reached as a profile, so its failure is reported, not left out.
+func isUnreadable(path string) bool {
+	_, err := os.Stat(filepath.Join(path, placesDB.RelativePath))
+	return err != nil && !errors.Is(err, fs.ErrNotExist)
 }
 
 func hasDataFile(path string) bool {

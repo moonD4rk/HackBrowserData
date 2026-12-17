@@ -97,6 +97,23 @@ func TestDiscover_UnreadableUserDataDirIsAnError(t *testing.T) {
 	assert.Empty(t, dirs)
 }
 
+// TestDiscover_UnreadableProfileIsKept leaves the failure to the extraction, which reports it; dropping it hid it.
+func TestDiscover_UnreadableProfileIsKept(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("directory permissions do not deny reads here")
+	}
+	home := t.TempDir()
+	touch(t, home, "Profiles", "abcd1234.default-release", "places.sqlite")
+	unreadable := filepath.Join(home, "Profiles", "abcd1234.default-release")
+	require.NoError(t, os.Chmod(unreadable, 0o000))
+	defer func() { require.NoError(t, os.Chmod(unreadable, 0o700)) }()
+
+	dirs, err := Discover(testBrowser("Profiles"), browser.DiscoverOptions{HomeDir: home})
+	require.NoError(t, err)
+	require.Len(t, dirs, 1)
+	assert.Equal(t, []browser.Profile{{Name: "abcd1234.default-release", RelativePath: "abcd1234.default-release"}}, dirs[0].Profiles)
+}
+
 // TestDiscover_ProfilePathSelectsOnlyThatProfile guards a fixed bug: -p exported every profile beside its own.
 func TestDiscover_ProfilePathSelectsOnlyThatProfile(t *testing.T) {
 	custom := t.TempDir()

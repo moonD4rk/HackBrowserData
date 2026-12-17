@@ -49,7 +49,7 @@ func runRestore(ctx context.Context, stderr io.Writer, flags app.RestoreFlags) e
 		return err
 	}
 	if len(discovery.Dirs) == 0 {
-		printDirFailures(stderr, discovery.DirFailures)
+		printFailures(stderr, discovery.DirFailures, nil)
 		log.Warnf("no browsers to restore from the supplied keys and data")
 		return nil
 	}

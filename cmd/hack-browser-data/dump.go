@@ -56,7 +56,7 @@ func runDump(ctx context.Context, stderr io.Writer, flags app.DumpFlags, keychai
 		return err
 	}
 	if len(discovery.Dirs) == 0 {
-		printDirFailures(stderr, discovery.DirFailures)
+		printFailures(stderr, discovery.DirFailures, nil)
 		if options.ProfilePath != "" {
 			log.Warnf("no %s profile data found in %s", options.Browsers[0].DisplayName, options.ProfilePath)
 		} else {

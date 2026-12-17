@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
@@ -52,11 +51,12 @@ func ValidateArchive(flags ArchiveFlags) (ArchiveOptions, error) {
 
 // ArchiveSummary is what Archive reports about the archive it wrote.
 type ArchiveSummary struct {
-	Entries  int   // files and directories captured
-	OwnerErr error // why an archive written under sudo stayed root's; nil when it reached the user who ran sudo
+	Entries  int      // files and directories captured; 0 means no archive was written
+	Skipped  []Result // the extractions whose files could not be read, which the archive therefore lacks
+	OwnerErr error    // why an archive written under sudo stayed root's; nil when it reached the user who ran sudo
 }
 
-// Archive writes nothing when its Discovery has no dirs.
+// Archive writes nothing when its Discovery has no dirs, or when none of their files could be captured.
 func Archive(ctx context.Context, options ArchiveOptions) (Discovery, ArchiveSummary, error) {
 	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir})
 	if len(discovery.Dirs) == 0 {
@@ -68,7 +68,7 @@ func Archive(ctx context.Context, options ArchiveOptions) (Discovery, ArchiveSum
 			dirs = append(dirs, dir)
 		}
 	}
-	files := archiveFiles(dirs, options.Categories)
+	files, skipped := archiveFiles(dirs, options.Categories)
 
 	root, err := snapshot.NewRoot()
 	if err != nil {
@@ -78,18 +78,18 @@ func Archive(ctx context.Context, options ArchiveOptions) (Discovery, ArchiveSum
 	if err := root.Capture(ctx, files); err != nil {
 		return Discovery{}, ArchiveSummary{}, err
 	}
-	entries := countCaptured(root, files)
-	if entries == 0 {
-		return Discovery{}, ArchiveSummary{}, errors.New("no decryption-relevant files found to archive")
+	summary := ArchiveSummary{Entries: countCaptured(root, files), Skipped: skipped}
+	if summary.Entries == 0 {
+		return discovery, summary, nil
 	}
 	if err := root.Zip(options.ArchivePath); err != nil {
 		return Discovery{}, ArchiveSummary{}, fmt.Errorf("write archive %s: %w", options.ArchivePath, err)
 	}
-	return discovery, ArchiveSummary{Entries: entries, OwnerErr: options.Owner.Chown(options.ArchivePath)}, nil
+	summary.OwnerErr = options.Owner.Chown(options.ArchivePath)
+	return discovery, summary, nil
 }
 
-func archiveFiles(dirs []browser.UserDataDir, categories []category.Category) []snapshot.File {
-	var files []snapshot.File
+func archiveFiles(dirs []browser.UserDataDir, categories []category.Category) (files []snapshot.File, skipped []Result) {
 	added := make(map[snapshot.File]bool)
 	for _, dir := range dirs {
 		for _, profile := range dir.Profiles {
@@ -99,10 +99,15 @@ func archiveFiles(dirs []browser.UserDataDir, categories []category.Category) []
 				}
 			}
 		}
-		_, categoryFiles, _ := planExtractions(dir, categories)
+		_, categoryFiles, unplanned := planExtractions(dir, categories)
 		files = appendNew(files, added, categoryFiles...)
+		for _, result := range unplanned {
+			if result.Outcome == OutcomeError {
+				skipped = append(skipped, result)
+			}
+		}
 	}
-	return files
+	return files, skipped
 }
 
 // countCaptured counts the files that reached the snapshot, reporting each one whose copy failed.

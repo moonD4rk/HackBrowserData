@@ -49,32 +49,38 @@ func ValidateDumpKeys(flags DumpKeysFlags) (DumpKeysOptions, error) {
 
 // KeyFileSummary is what DumpKeys reports about the key file it wrote.
 type KeyFileSummary struct {
-	Vaults      int   // vaults in the key file
+	Vaults      int   // vaults in the key file; 0 means no key file was written
 	KeychainErr error // why the macOS login keychain stayed locked; nil when it opened or was never read
 	OwnerErr    error // why a key file written under sudo stayed root's; nil when it reached the user who ran sudo
 }
 
-// DumpKeys writes the key file to options.OutputPath, or to stdout when it is "". A stopped run writes nothing, so it
-// never leaves a keys.json behind.
-func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (KeyFileSummary, error) {
+// DumpKeys writes the key file to options.OutputPath, or to stdout when it is "". A run that is stopped, or that has no
+// vault to export, writes nothing, so it never leaves an empty keys.json behind.
+func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (Discovery, KeyFileSummary, error) {
 	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir})
+	if len(discovery.Dirs) == 0 {
+		return discovery, KeyFileSummary{}, nil
+	}
 	loginKeychain := newLoginKeychain(options.HomeDir, options.KeychainPasswordFunc)
 	keyFile, err := buildKeyFile(ctx, discovery, machineKeys{loginKeychain: loginKeychain})
 	if err != nil {
-		return KeyFileSummary{}, err
+		return Discovery{}, KeyFileSummary{}, err
 	}
 	summary := KeyFileSummary{Vaults: len(keyFile.Vaults), KeychainErr: keychainErr(loginKeychain)}
+	if summary.Vaults == 0 {
+		return discovery, summary, nil
+	}
 	if options.OutputPath == "" {
 		if err := keyFile.Write(stdout); err != nil {
-			return KeyFileSummary{}, err
+			return Discovery{}, KeyFileSummary{}, err
 		}
-		return summary, nil
+		return discovery, summary, nil
 	}
 	if err := writeKeyFile(options.OutputPath, keyFile); err != nil {
-		return KeyFileSummary{}, err
+		return Discovery{}, KeyFileSummary{}, err
 	}
 	summary.OwnerErr = options.Owner.Chown(options.OutputPath)
-	return summary, nil
+	return discovery, summary, nil
 }
 
 // buildKeyFile keeps the keys that worked when a dir's others fail, and leaves out a dir with none.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -52,10 +53,10 @@ func warnRootOwned(err error) {
 	}
 }
 
-// printDirFailures lists discovery's failures, the likely reason a run found no browser data.
-func printDirFailures(stderr io.Writer, failures []app.DirFailure) {
-	if len(failures) > 0 {
-		printSummary(stderr, app.Summary{DirFailures: failures})
+// printFailures lists what a run could not read in the summary's own rows, and prints nothing when it read everything.
+func printFailures(stderr io.Writer, dirFailures []app.DirFailure, skipped []app.Result) {
+	if len(dirFailures)+len(skipped) > 0 {
+		printSummary(stderr, app.Summary{DirFailures: dirFailures, Results: skipped})
 	}
 }
 
@@ -86,10 +87,24 @@ func printProfiles(out io.Writer, discovery app.Discovery) error {
 	return table.Flush()
 }
 
+// recordCount keeps 0 for a category that was read and holds nothing; the other outcomes have no count to show.
+func recordCount(result app.Result) string {
+	switch result.Outcome {
+	case app.OutcomeOK, app.OutcomePartial:
+		return strconv.Itoa(result.Records)
+	case app.OutcomeUnsupported:
+		return "n/a"
+	case app.OutcomeError:
+		return "error"
+	default:
+		return "-"
+	}
+}
+
 func printRecordCounts(out io.Writer, discovery app.Discovery, summary app.Summary) error {
-	counts := make(map[app.Extraction]int, len(summary.Results))
+	results := make(map[app.Extraction]app.Result, len(summary.Results))
 	for _, result := range summary.Results {
-		counts[result.Extraction] = result.Records
+		results[result.Extraction] = result
 	}
 
 	table := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
@@ -102,7 +117,7 @@ func printRecordCounts(out io.Writer, discovery app.Discovery, summary app.Summa
 		for _, profile := range dir.Profiles {
 			fmt.Fprintf(table, "%s\t%s", dir.Browser.DisplayName, profile.Name)
 			for _, dataCategory := range category.All() {
-				fmt.Fprintf(table, "\t%d", counts[app.Extraction{DirID: dir.ID, Profile: profile, Category: dataCategory}])
+				fmt.Fprintf(table, "\t%s", recordCount(results[app.Extraction{DirID: dir.ID, Profile: profile, Category: dataCategory}]))
 			}
 			fmt.Fprintln(table)
 		}
