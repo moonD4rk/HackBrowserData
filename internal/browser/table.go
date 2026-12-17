@@ -13,9 +13,12 @@ var browsers = []Browser{
 			SecretLabel:      "Chrome",
 		},
 		Linux: Platform{
-			UserDataDirPaths: []string{".config/google-chrome"},
-			SecretLabel:      "Chrome Safe Storage",
-			PortalAppID:      "com.google.Chrome",
+			UserDataDirPaths: []string{
+				".config/google-chrome",
+				".var/app/com.google.Chrome/config/google-chrome",
+			},
+			SecretLabel: "Chrome Safe Storage",
+			PortalAppID: "com.google.Chrome",
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/Google/Chrome/User Data"},
@@ -37,8 +40,11 @@ var browsers = []Browser{
 			SecretLabel:      "Microsoft Edge",
 		},
 		Linux: Platform{
-			UserDataDirPaths: []string{".config/microsoft-edge"},
-			SecretLabel:      "Chromium Safe Storage",
+			UserDataDirPaths: []string{
+				".config/microsoft-edge",
+				".var/app/com.microsoft.Edge/config/microsoft-edge",
+			},
+			SecretLabel: "Chromium Safe Storage",
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge/User Data"},
@@ -59,9 +65,14 @@ var browsers = []Browser{
 			SecretLabel:      "Chromium",
 		},
 		Linux: Platform{
-			UserDataDirPaths: []string{".config/chromium"},
-			SecretLabel:      "Chromium Safe Storage",
-			PortalAppID:      "org.chromium.Chromium",
+			UserDataDirPaths: []string{
+				".config/chromium",
+				"snap/chromium/common/chromium",
+				".var/app/org.chromium.Chromium/config/chromium",
+				".var/app/io.github.ungoogled_software.ungoogled_chromium/config/chromium",
+			},
+			SecretLabel: "Chromium Safe Storage",
+			PortalAppID: "org.chromium.Chromium",
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/Chromium/User Data"},
@@ -100,8 +111,12 @@ var browsers = []Browser{
 			SecretLabel:      "Opera",
 		},
 		Linux: Platform{
-			UserDataDirPaths: []string{".config/opera"},
-			SecretLabel:      "Chromium Safe Storage",
+			UserDataDirPaths: []string{
+				".config/opera",
+				"snap/opera/current/.config/opera",
+				".var/app/com.opera.Opera/config/opera",
+			},
+			SecretLabel: "Chromium Safe Storage",
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Roaming/Opera Software/Opera Stable"},
@@ -136,8 +151,11 @@ var browsers = []Browser{
 			SecretLabel:      "Vivaldi",
 		},
 		Linux: Platform{
-			UserDataDirPaths: []string{".config/vivaldi"},
-			SecretLabel:      "Chrome Safe Storage",
+			UserDataDirPaths: []string{
+				".config/vivaldi",
+				".var/app/com.vivaldi.Vivaldi/config/vivaldi",
+			},
+			SecretLabel: "Chrome Safe Storage",
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/Vivaldi/User Data"},
@@ -171,9 +189,13 @@ var browsers = []Browser{
 			SecretLabel:      "Brave",
 		},
 		Linux: Platform{
-			UserDataDirPaths: []string{".config/BraveSoftware/Brave-Browser"},
-			SecretLabel:      "Brave Safe Storage",
-			PortalAppID:      "com.brave.Browser",
+			UserDataDirPaths: []string{
+				".config/BraveSoftware/Brave-Browser",
+				"snap/brave/current/.config/BraveSoftware/Brave-Browser",
+				".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser",
+			},
+			SecretLabel: "Brave Safe Storage",
+			PortalAppID: "com.brave.Browser",
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/BraveSoftware/Brave-Browser/User Data"},
@@ -266,7 +288,13 @@ var browsers = []Browser{
 			UserDataDirPaths: []string{"Library/Application Support/Firefox/Profiles"},
 		},
 		Linux: Platform{
-			UserDataDirPaths: []string{".mozilla/firefox"},
+			UserDataDirPaths: []string{
+				".mozilla/firefox",
+				".config/mozilla/firefox",
+				"snap/firefox/common/.mozilla/firefox",
+				".var/app/org.mozilla.firefox/config/mozilla/firefox",
+				".var/app/org.mozilla.firefox/.mozilla/firefox",
+			},
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Roaming/Mozilla/Firefox/Profiles"},

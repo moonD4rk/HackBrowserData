@@ -60,6 +60,21 @@ func TestDiscover_ProfilesAreDirsWithDataFiles(t *testing.T) {
 	}, dirs[0].Profiles)
 }
 
+// TestDiscover_NumbersOnlyTheDirsThatExist keeps a lone snap or Flatpak install named firefox, as a lone classic one is.
+func TestDiscover_NumbersOnlyTheDirsThatExist(t *testing.T) {
+	home := t.TempDir()
+	touch(t, home, "snap", "Profiles", "abcd1234.default", "places.sqlite")
+	touch(t, home, "flatpak", "Profiles", "wxyz5678.default-release", "places.sqlite")
+
+	dirs, err := Discover(testBrowser("classic/Profiles", "snap/Profiles", "flatpak/Profiles"), browser.DiscoverOptions{HomeDir: home})
+	require.NoError(t, err)
+	require.Len(t, dirs, 2)
+	assert.Equal(t, browser.UserDataDirID("firefox"), dirs[0].ID)
+	assert.Equal(t, filepath.Join(home, "snap", "Profiles"), dirs[0].Path)
+	assert.Equal(t, browser.UserDataDirID("firefox-2"), dirs[1].ID)
+	assert.Equal(t, filepath.Join(home, "flatpak", "Profiles"), dirs[1].Path)
+}
+
 func TestDiscover_MissingUserDataDirYieldsNothing(t *testing.T) {
 	dirs, err := Discover(testBrowser("Profiles"), browser.DiscoverOptions{HomeDir: t.TempDir()})
 	require.NoError(t, err)
