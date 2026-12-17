@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/windows"
 
+	"github.com/moond4rk/hackbrowserdata/internal/abe/payload"
 	"github.com/moond4rk/hackbrowserdata/internal/winapi"
 )
 
@@ -20,6 +21,14 @@ func configureDoubleClickMode() {
 
 	cobra.MousetrapHelpText = ""
 	winapi.HideConsoleWindow()
+}
+
+// payloadStatus is in `version` because it decides whether this build can read v20 data at all.
+func payloadStatus() string {
+	if payload.Embedded {
+		return "payload embedded"
+	}
+	return "no payload (v20 data cannot be read)"
 }
 
 // exitBy ends the process with the status Windows gives a console process that Ctrl-C or closing the console ends.

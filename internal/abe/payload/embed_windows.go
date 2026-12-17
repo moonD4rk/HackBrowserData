@@ -14,6 +14,8 @@ import (
 
 //go:generate make -C ../../.. payload
 
+const Embedded = true
+
 //go:embed abe_extractor_amd64.bin
 var abePayloadAmd64 []byte
 

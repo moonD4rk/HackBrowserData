@@ -11,6 +11,8 @@ import (
 
 func configureDoubleClickMode() {}
 
+func payloadStatus() string { return "" }
+
 // exitBy ends the process by the signal itself, as it would have, so a calling shell or script sees it was stopped.
 func exitBy(received os.Signal) {
 	signal.Reset(received)

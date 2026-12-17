@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -58,6 +59,13 @@ func TestUsageErrorsGolden(t *testing.T) {
 		screens = append(screens, commandLine(args)+strings.TrimRight(screen, "\n")+"\n")
 	}
 	golden.Assert(t, "errors.golden", strings.Join(screens, "\n"))
+}
+
+func TestVersion_NamesTheBuild(t *testing.T) {
+	_, screen, err := runRoot("version")
+	require.NoError(t, err)
+	assert.Contains(t, screen, "\n  go:     "+runtime.Version()+" "+runtime.GOOS+"/"+runtime.GOARCH+"\n")
+	assert.Equal(t, runtime.GOOS == "windows", strings.Contains(screen, "\n  abe:    "), "only a Windows build has a payload to report")
 }
 
 func TestNothingFound(t *testing.T) {
