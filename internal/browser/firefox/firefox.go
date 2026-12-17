@@ -48,12 +48,14 @@ func Discover(firefoxBrowser browser.Browser, options browser.DiscoverOptions) (
 	}
 	var errs []error
 	var dirs []browser.UserDataDir
-	for i, path := range userDataDirPaths(firefoxBrowser, options) {
-		dir := browser.UserDataDir{ID: firefoxBrowser.UserDataDirID(i), Browser: firefoxBrowser, Path: path}
+	existing := 0
+	for _, path := range userDataDirPaths(firefoxBrowser, options) {
+		dir := browser.UserDataDir{ID: firefoxBrowser.UserDataDirID(existing), Browser: firefoxBrowser, Path: path}
 		profiles, err := discoverProfiles(dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
+		existing++
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", path, err))
 			continue
