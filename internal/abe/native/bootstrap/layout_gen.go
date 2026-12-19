@@ -40,13 +40,13 @@ const (
 	MarkErrImports   = C.BOOTSTRAP_MARK_ERR_IMPORTS
 	MarkErrAlloc     = C.BOOTSTRAP_MARK_ERR_ALLOC
 
-	ErrOk             = C.ABE_ERR_OK
-	ErrBasename       = C.ABE_ERR_BASENAME
-	ErrBrowserUnknown = C.ABE_ERR_BROWSER_UNKNOWN
-	ErrEnvMissing     = C.ABE_ERR_ENV_MISSING
-	ErrBase64         = C.ABE_ERR_BASE64
-	ErrBstrAlloc      = C.ABE_ERR_BSTR_ALLOC
-	ErrComCreate      = C.ABE_ERR_COM_CREATE
-	ErrDecryptData    = C.ABE_ERR_DECRYPT_DATA
-	ErrKeyLen         = C.ABE_ERR_KEY_LEN
+	ErrOk          = C.ABE_ERR_OK
+	ErrIdsMissing  = C.ABE_ERR_IDS_MISSING
+	ErrIdsParse    = C.ABE_ERR_IDS_PARSE
+	ErrEnvMissing  = C.ABE_ERR_ENV_MISSING
+	ErrBase64      = C.ABE_ERR_BASE64
+	ErrBstrAlloc   = C.ABE_ERR_BSTR_ALLOC
+	ErrComCreate   = C.ABE_ERR_COM_CREATE
+	ErrDecryptData = C.ABE_ERR_DECRYPT_DATA
+	ErrKeyLen      = C.ABE_ERR_KEY_LEN
 )

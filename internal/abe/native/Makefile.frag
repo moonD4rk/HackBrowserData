@@ -13,11 +13,9 @@ ABE_LDFLAGS = -Wl,--subsystem,windows
 ABE_LDLIBS  = -lole32 -loleaut32 -lcrypt32
 
 ABE_C_SRCS = $(ABE_SRC_DIR)/abe_extractor.c \
-             $(ABE_SRC_DIR)/com_iid.c \
              $(ABE_SRC_DIR)/bootstrap.c
 
-ABE_HDRS = $(ABE_SRC_DIR)/com_iid.h \
-           $(ABE_SRC_DIR)/bootstrap.h \
+ABE_HDRS = $(ABE_SRC_DIR)/bootstrap.h \
            $(ABE_SRC_DIR)/bootstrap_layout.h
 
 # Detect cmd.exe vs POSIX sh. OS=Windows_NT is set under MSYS2/Git Bash too,
