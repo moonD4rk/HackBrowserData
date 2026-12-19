@@ -52,9 +52,7 @@ typedef struct __attribute__((packed)) BootstrapParams {
 #define BOOTSTRAP_PARAM_NT_FLUSH_IC         offsetof(struct BootstrapParams, NtFlushInstructionCache)
 
 // Progress markers written by Bootstrap itself (enum-like, not offsets).
-#define BOOTSTRAP_MARK_MZ_FOUND        0x02
 #define BOOTSTRAP_MARK_IMPORTS_OK      0x05
-#define BOOTSTRAP_MARK_ALLOC_OK        0x06
 #define BOOTSTRAP_MARK_COPIED          0x07
 #define BOOTSTRAP_MARK_RELOCATED       0x08
 #define BOOTSTRAP_MARK_IMPORTS_FIXED   0x09

@@ -212,7 +212,6 @@ __declspec(dllexport) ULONG_PTR WINAPI Bootstrap(LPVOID lpParameter)
         if (scratchBase) MARK(scratchBase, BOOTSTRAP_MARK_ERR_IMPORTS);
         return 0;
     }
-    MARK(scratchBase, BOOTSTRAP_MARK_MZ_FOUND);
     MARK(scratchBase, BOOTSTRAP_MARK_IMPORTS_OK);
 
     PIMAGE_NT_HEADERS64 newNt;
@@ -221,7 +220,6 @@ __declspec(dllexport) ULONG_PTR WINAPI Bootstrap(LPVOID lpParameter)
         MARK(scratchBase, BOOTSTRAP_MARK_ERR_ALLOC);
         return 0;
     }
-    MARK(scratchBase, BOOTSTRAP_MARK_ALLOC_OK);
     MARK(scratchBase, BOOTSTRAP_MARK_COPIED);
 
     apply_base_relocations(newBase, newNt);
