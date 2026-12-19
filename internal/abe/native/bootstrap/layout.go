@@ -21,18 +21,6 @@ const (
 	ParamVirtualProtect = 0x20
 	ParamNtFlushIC      = 0x28
 
-	MarkMZFound      = 0x2
-	MarkImportsOK    = 0x5
-	MarkAllocOK      = 0x6
-	MarkCopied       = 0x7
-	MarkRelocated    = 0x8
-	MarkImportsFixed = 0x9
-	MarkPermissions  = 0xa
-	MarkCacheFlushed = 0xb
-	MarkDone         = 0xff
-	MarkErrImports   = 0xe3
-	MarkErrAlloc     = 0xe4
-
 	ErrOk          = 0x0
 	ErrIdsMissing  = 0x1
 	ErrIdsParse    = 0x2
