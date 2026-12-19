@@ -59,7 +59,7 @@ func findFileHandle(targetPath string) (windows.Handle, error) {
 			continue
 		}
 
-		if GetFileType(dupHandle) != FileTypeDisk {
+		if ft, _ := windows.GetFileType(dupHandle); ft != windows.FILE_TYPE_DISK {
 			_ = windows.CloseHandle(dupHandle)
 			continue
 		}

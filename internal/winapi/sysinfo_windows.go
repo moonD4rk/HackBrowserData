@@ -3,6 +3,7 @@
 package winapi
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"unsafe"
@@ -11,29 +12,14 @@ import (
 )
 
 const (
-	// systemExtendedHandleInformation is class 64, whose entries carry full-width PIDs instead of a truncating USHORT.
-	systemExtendedHandleInformation = 64
-
-	statusInfoLengthMismatch = 0xC0000004
-
-	fileMapRead  = 0x0004
-	pageReadonly = 0x02
-
-	FileTypeDisk uint32 = 0x0001
-
 	maxHandleBufferSize = 256 * 1024 * 1024
 	initialHandleBuffer = 4 * 1024 * 1024
+
+	// fileNameNormalized is GetFinalPathNameByHandle's default flag value, which x/sys/windows does not define.
+	fileNameNormalized = 0
 )
 
-var (
-	procNtQuerySystemInformation  = Ntdll.NewProc("NtQuerySystemInformation")
-	procGetFileType               = Kernel32.NewProc("GetFileType")
-	procGetFinalPathNameByHandleW = Kernel32.NewProc("GetFinalPathNameByHandleW")
-	procCreateFileMappingW        = Kernel32.NewProc("CreateFileMappingW")
-	procMapViewOfFile             = Kernel32.NewProc("MapViewOfFile")
-	procUnmapViewOfFile           = Kernel32.NewProc("UnmapViewOfFile")
-	procGetFileSizeEx             = Kernel32.NewProc("GetFileSizeEx")
-)
+var procGetFileSizeEx = Kernel32.NewProc("GetFileSizeEx")
 
 // SystemHandleEntry mirrors SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX, 40 bytes on 64-bit Windows.
 type SystemHandleEntry struct {
@@ -54,22 +40,21 @@ func QuerySystemHandles() ([]SystemHandleEntry, error) {
 		buf := make([]byte, bufSize)
 		var returnLength uint32
 
-		ret, _, _ := procNtQuerySystemInformation.Call(
-			systemExtendedHandleInformation,
-			uintptr(unsafe.Pointer(&buf[0])),
-			uintptr(bufSize),
-			uintptr(unsafe.Pointer(&returnLength)),
+		err := windows.NtQuerySystemInformation(
+			windows.SystemExtendedHandleInformation,
+			unsafe.Pointer(&buf[0]),
+			bufSize,
+			&returnLength,
 		)
-
-		if ret == statusInfoLengthMismatch {
+		if errors.Is(err, windows.STATUS_INFO_LENGTH_MISMATCH) {
 			bufSize *= 2
 			if bufSize > maxHandleBufferSize {
 				return nil, fmt.Errorf("handle info buffer exceeded %d bytes", maxHandleBufferSize)
 			}
 			continue
 		}
-		if ret != 0 {
-			return nil, fmt.Errorf("NtQuerySystemInformation returned 0x%x", ret)
+		if err != nil {
+			return nil, fmt.Errorf("NtQuerySystemInformation: %w", err)
 		}
 
 		// Header on 64-bit: NumberOfHandles (ULONG_PTR) + Reserved (ULONG_PTR) = 16 bytes.
@@ -94,11 +79,6 @@ func QuerySystemHandles() ([]SystemHandleEntry, error) {
 		}
 		return entries, nil
 	}
-}
-
-func GetFileType(h windows.Handle) uint32 {
-	t, _, _ := procGetFileType.Call(uintptr(h))
-	return uint32(t)
 }
 
 func GetFileSizeEx(h windows.Handle) (int64, error) {
@@ -133,20 +113,15 @@ func ExpandEnvString(s string) (string, error) {
 }
 
 func GetFinalPathName(h windows.Handle) (string, error) {
-	size := 512
+	size := uint32(512)
 	for {
 		buf := make([]uint16, size)
-		n, _, err := procGetFinalPathNameByHandleW.Call(
-			uintptr(h),
-			uintptr(unsafe.Pointer(&buf[0])),
-			uintptr(len(buf)),
-			0, // FILE_NAME_NORMALIZED
-		)
-		if n == 0 {
+		n, err := windows.GetFinalPathNameByHandle(h, &buf[0], size, fileNameNormalized)
+		if err != nil {
 			return "", fmt.Errorf("GetFinalPathNameByHandle: %w", err)
 		}
-		if int(n) > len(buf) {
-			size = int(n)
+		if n > size {
+			size = n
 			continue
 		}
 		path := windows.UTF16ToString(buf[:n])
@@ -156,27 +131,20 @@ func GetFinalPathName(h windows.Handle) (string, error) {
 
 // MapFile copies size bytes of h out of a read-only view, so the result stays valid after the view is unmapped.
 func MapFile(h windows.Handle, size int) ([]byte, error) {
-	mapping, _, err := procCreateFileMappingW.Call(
-		uintptr(h),
-		0, pageReadonly,
-		0, 0, 0,
-	)
-	if mapping == 0 {
+	mapping, err := windows.CreateFileMapping(h, nil, windows.PAGE_READONLY, 0, 0, nil)
+	if err != nil {
 		return nil, fmt.Errorf("CreateFileMapping: %w", err)
 	}
-	defer windows.CloseHandle(windows.Handle(mapping))
+	defer windows.CloseHandle(mapping)
 
-	viewPtr, _, err := procMapViewOfFile.Call(
-		mapping, fileMapRead,
-		0, 0, 0,
-	)
-	if viewPtr == 0 {
+	viewPtr, err := windows.MapViewOfFile(mapping, windows.FILE_MAP_READ, 0, 0, 0)
+	if err != nil {
 		return nil, fmt.Errorf("MapViewOfFile: %w", err)
 	}
-	defer procUnmapViewOfFile.Call(viewPtr)
+	defer windows.UnmapViewOfFile(viewPtr)
 
 	// viewPtr comes from MapViewOfFile, so vet's unsafe.Pointer warning is a false positive here.
 	data := make([]byte, size)
-	copy(data, (*[1 << 30]byte)(unsafe.Pointer(viewPtr))[:size]) //nolint:govet
+	copy(data, unsafe.Slice((*byte)(unsafe.Pointer(viewPtr)), size)) //nolint:govet
 	return data, nil
 }

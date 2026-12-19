@@ -14,7 +14,6 @@ import (
 var (
 	Kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	Ntdll    = windows.NewLazySystemDLL("ntdll.dll")
-	Crypt32  = windows.NewLazySystemDLL("crypt32.dll")
 	User32   = windows.NewLazySystemDLL("user32.dll")
 )
 

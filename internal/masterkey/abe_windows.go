@@ -51,7 +51,7 @@ func (abeRetriever) Retrieve(_ context.Context, loc Locator) ([]byte, error) {
 		return nil, fmt.Errorf("abe: %w", err)
 	}
 
-	pl, err := payload.Get("amd64")
+	pl, err := payload.Get()
 	if err != nil {
 		return nil, fmt.Errorf("abe: %w", err)
 	}
