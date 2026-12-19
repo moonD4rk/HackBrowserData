@@ -30,8 +30,9 @@ func portalKey(secret []byte) []byte {
 	return crypto.HKDFKey(secret, []byte("fdo_portal_secret_salt"), []byte("HKDF-SHA-256 AES-256-GCM"), 32, sha256.New)
 }
 
-// platformRetrievers run in order: v10 headless, v11 keyring, v12 XDG portal; a profile can hold values of each.
-var platformRetrievers = []keyRetriever{posixRetriever{}, dbusRetriever{}, portalRetriever{}}
+// platformRetrievers run in order: v10 headless, v11 keyring (native KWallet first, then the Secret Service), v12
+// XDG portal; a profile can hold values of each.
+var platformRetrievers = []keyRetriever{posixRetriever{}, kwalletRetriever{}, dbusRetriever{}, portalRetriever{}}
 
 type dbusRetriever struct{}
 
@@ -358,4 +359,180 @@ func (posixRetriever) Version() Version { return V10 }
 
 func (posixRetriever) Retrieve(context.Context, Locator) ([]byte, error) {
 	return linuxParams.deriveKey([]byte("peanuts")), nil
+}
+
+// kwalletRetriever reads the v11 password from the native KWallet daemon, the direct store on KDE; a plain KDE session
+// runs no Secret Service, so dbusRetriever only reaches the same wallet through its ksecretservice bridge.
+type kwalletRetriever struct{}
+
+func (kwalletRetriever) Version() Version { return V11 }
+
+const (
+	kwallet5Service  = "org.kde.kwalletd5"
+	kwallet5Path     = "/modules/kwalletd5"
+	kwallet6Service  = "org.kde.kwalletd6"
+	kwallet6Path     = "/modules/kwalletd6"
+	kwalletInterface = "org.kde.KWallet"
+	kwalletAppID     = "HackBrowserData"
+)
+
+// kwalletStore is what the lookup needs from one kwalletd, so tests can stand in for D-Bus; shadowed names keep the
+// call surface as small as the lookup needs.
+type kwalletStore interface {
+	isEnabled(ctx context.Context) (bool, error)
+	networkWallet(ctx context.Context) (string, error)
+	open(ctx context.Context, wallet, appID string) (int, error)
+	close(ctx context.Context, handle int) error
+	hasEntry(ctx context.Context, handle int, folder, key, appID string) (bool, error)
+	readPassword(ctx context.Context, handle int, folder, key, appID string) (string, error)
+}
+
+func kwalletFolder(storage string) string {
+	// Chromium keeps the pair "<Product> Keys" / "<Product> Safe Storage" in the wallet.
+	return strings.TrimSuffix(storage, " Safe Storage") + " Keys"
+}
+
+// findKWalletPassword gives each daemon a chance, since a host runs one of them; a wallet that stays locked reports
+// as locked, and a wallet without the entry steps aside so the Secret Service can still have it.
+func findKWalletPassword(ctx context.Context, stores []kwalletStore, storage string) ([]byte, error) {
+	locked, reachable := false, false
+	for _, store := range stores {
+		enabled, err := store.isEnabled(ctx)
+		if err != nil {
+			log.Debugf("kwallet: %v", err)
+			continue
+		}
+		reachable = true
+		if !enabled {
+			continue
+		}
+		password, err := readKWalletPassword(ctx, store, storage)
+		switch {
+		case err == nil:
+			return linuxParams.deriveKey([]byte(password)), nil
+		case errors.Is(err, errKeyringLocked):
+			locked = true
+		case errors.Is(err, errStorageNotFound):
+		default:
+			log.Debugf("kwallet: %v", err)
+		}
+	}
+	switch {
+	case ctx.Err() != nil:
+		return nil, fmt.Errorf("kwallet lookup: %w", ctx.Err())
+	case locked:
+		return nil, errKeyringLocked
+	case reachable:
+		return nil, errStorageNotFound
+	}
+	return nil, errNotApplicable
+}
+
+// readKWalletPassword mirrors Chromium's kwallet backend: networkWallet names the default wallet, open returns a
+// negative handle when the wallet would not unlock without a prompt, and the entry sits under the paired folder. An
+// empty password is one the browser never finished writing; reading it back must not invent a key, so it reads as not
+// found.
+func readKWalletPassword(ctx context.Context, store kwalletStore, storage string) (string, error) {
+	wallet, err := store.networkWallet(ctx)
+	if err != nil {
+		return "", err
+	}
+	handle, err := store.open(ctx, wallet, kwalletAppID)
+	if err != nil {
+		return "", err
+	}
+	if handle < 0 {
+		return "", errKeyringLocked
+	}
+	defer store.close(ctx, handle) // a read-only walk closes what it opened; a close failure must not fail the lookup
+	folder := kwalletFolder(storage)
+	has, err := store.hasEntry(ctx, handle, folder, storage, kwalletAppID)
+	if err != nil {
+		return "", err
+	}
+	if !has {
+		return "", errStorageNotFound
+	}
+	password, err := store.readPassword(ctx, handle, folder, storage, kwalletAppID)
+	switch {
+	case err != nil:
+		return "", err
+	case password == "":
+		return "", errStorageNotFound
+	}
+	return password, nil
+}
+
+func (kwalletRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, error) {
+	if locator.SecretLabel == "" {
+		return nil, errNotApplicable
+	}
+	ctx, cancel := context.WithTimeout(ctx, secretCallTimeout)
+	defer cancel()
+	connection, err := connectSessionBus(ctx)
+	if err != nil {
+		log.Debugf("kwallet: %v", err)
+		return nil, errNotApplicable
+	}
+	defer connection.Close()
+	daemons := []kwalletStore{
+		kwalletDaemon{object: connection.Object(kwallet5Service, kwallet5Path)},
+		kwalletDaemon{object: connection.Object(kwallet6Service, kwallet6Path)},
+	}
+	return findKWalletPassword(ctx, daemons, locator.SecretLabel)
+}
+
+// kwalletDaemon speaks org.kde.KWallet to one kwalletd on the session bus.
+type kwalletDaemon struct{ object dbus.BusObject }
+
+func (d kwalletDaemon) isEnabled(ctx context.Context) (bool, error) {
+	var enabled bool
+	if err := d.object.CallWithContext(ctx, kwalletInterface+".isEnabled", 0).Store(&enabled); err != nil {
+		return false, fmt.Errorf("isEnabled: %w", err)
+	}
+	return enabled, nil
+}
+
+func (d kwalletDaemon) networkWallet(ctx context.Context) (string, error) {
+	var wallet string
+	if err := d.object.CallWithContext(ctx, kwalletInterface+".networkWallet", 0).Store(&wallet); err != nil {
+		return "", fmt.Errorf("network wallet: %w", err)
+	}
+	return wallet, nil
+}
+
+func (d kwalletDaemon) open(ctx context.Context, wallet, appID string) (int, error) {
+	var handle int32
+	if err := d.object.CallWithContext(ctx, kwalletInterface+".open", 0, wallet, int32(0), appID).Store(&handle); err != nil {
+		return 0, fmt.Errorf("open wallet: %w", err)
+	}
+	return int(handle), nil
+}
+
+func (d kwalletDaemon) close(ctx context.Context, handle int) error {
+	var returnCode int32
+	if err := d.object.CallWithContext(ctx, kwalletInterface+".close", 0, int32(handle), false).Store(&returnCode); err != nil {
+		return fmt.Errorf("close wallet: %w", err)
+	}
+	if returnCode != 0 {
+		return fmt.Errorf("close wallet: rc %d", returnCode)
+	}
+	return nil
+}
+
+func (d kwalletDaemon) hasEntry(ctx context.Context, handle int, folder, key, appID string) (bool, error) {
+	var has bool
+	if err := d.object.CallWithContext(ctx, kwalletInterface+".hasEntry", 0, int32(handle), folder, key, appID).Store(&has); err != nil {
+		return false, fmt.Errorf("has entry: %w", err)
+	}
+	return has, nil
+}
+
+func (d kwalletDaemon) readPassword(ctx context.Context, handle int, folder, key, appID string) (string, error) {
+	var password string
+	call := d.object.CallWithContext(ctx, kwalletInterface+".readPassword", 0, int32(handle), folder, key, appID)
+	if err := call.Store(&password); err != nil {
+		return "", fmt.Errorf("read password: %w", err)
+	}
+	return password, nil
 }

@@ -49,13 +49,122 @@ func TestPosixRetriever_MatchesChromiumKV10Key(t *testing.T) {
 }
 
 func TestPlatformRetrievers_Linux(t *testing.T) {
-	require.Len(t, platformRetrievers, 3)
+	require.Len(t, platformRetrievers, 4)
 	assert.IsType(t, posixRetriever{}, platformRetrievers[0], "v10 is the peanuts kV10Key")
-	assert.IsType(t, dbusRetriever{}, platformRetrievers[1], "v11 is the D-Bus keyring kV11Key")
-	assert.IsType(t, portalRetriever{}, platformRetrievers[2], "v12 is the XDG portal app key")
+	assert.IsType(t, kwalletRetriever{}, platformRetrievers[1], "v11 tries the native KWallet daemon first, KDE's direct store")
+	assert.IsType(t, dbusRetriever{}, platformRetrievers[2], "v11 falls back to the D-Bus Secret Service")
+	assert.IsType(t, portalRetriever{}, platformRetrievers[3], "v12 is the XDG portal app key")
 	assert.Equal(t, V10, platformRetrievers[0].Version())
 	assert.Equal(t, V11, platformRetrievers[1].Version())
-	assert.Equal(t, V12, platformRetrievers[2].Version())
+	assert.Equal(t, V11, platformRetrievers[2].Version())
+	assert.Equal(t, V12, platformRetrievers[3].Version())
+}
+
+// TestKWalletFolder pins the folder pairing to Chromium's kwallet naming: "<Product> Keys" beside "<Product> Safe
+// Storage".
+func TestKWalletFolder(t *testing.T) {
+	assert.Equal(t, "Chrome Keys", kwalletFolder("Chrome Safe Storage"))
+	assert.Equal(t, "Chromium Keys", kwalletFolder("Chromium Safe Storage"))
+	assert.Equal(t, "Brave Keys", kwalletFolder("Brave Safe Storage"))
+}
+
+func TestFindKWalletPassword(t *testing.T) {
+	const storage = "Chrome Safe Storage"
+	tests := []struct {
+		name    string
+		stores  []fakeKWalletStore
+		want    string
+		wantErr error
+	}{
+		{
+			name:   "kwalletd5 password",
+			stores: []fakeKWalletStore{{entries: map[string]string{"Chrome Keys/Chrome Safe Storage": "kde-pass"}}},
+			want:   "kde-pass",
+		},
+		{
+			name: "kwalletd5 not on the bus falls through to kwalletd6",
+			stores: []fakeKWalletStore{
+				{unreachable: true},
+				{entries: map[string]string{"Chrome Keys/Chrome Safe Storage": "kwalletd6-pass"}},
+			},
+			want: "kwalletd6-pass",
+		},
+		{
+			name:    "wallet that stays locked",
+			stores:  []fakeKWalletStore{{handle: -1, entries: map[string]string{"Chrome Keys/Chrome Safe Storage": "hidden"}}},
+			wantErr: errKeyringLocked,
+		},
+		{
+			name:    "kwallet disabled on every daemon",
+			stores:  []fakeKWalletStore{{disabled: true}},
+			wantErr: errStorageNotFound,
+		},
+		{
+			name:    "no daemon on the bus",
+			stores:  []fakeKWalletStore{{unreachable: true}, {unreachable: true}},
+			wantErr: errNotApplicable,
+		},
+		{
+			name:    "another browser's entry",
+			stores:  []fakeKWalletStore{{entries: map[string]string{"Chromium Keys/Chromium Safe Storage": "chromium"}}},
+			wantErr: errStorageNotFound,
+		},
+		{
+			name:    "an empty password is not a key",
+			stores:  []fakeKWalletStore{{entries: map[string]string{"Chrome Keys/Chrome Safe Storage": ""}}},
+			wantErr: errStorageNotFound,
+		},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			stores := make([]kwalletStore, len(testCase.stores))
+			for index, store := range testCase.stores {
+				stores[index] = store
+			}
+			key, err := findKWalletPassword(context.Background(), stores, storage)
+			if testCase.wantErr != nil {
+				require.ErrorIs(t, err, testCase.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, linuxParams.deriveKey([]byte(testCase.want)), key)
+		})
+	}
+}
+
+// fakeKWalletStore stands in for one kwalletd on the session bus: an unreachable one fails like a name no service
+// owns, a disabled one answers isEnabled=false, and a negative open handle is a wallet that would not unlock.
+type fakeKWalletStore struct {
+	unreachable bool
+	disabled    bool
+	handle      int
+	entries     map[string]string
+}
+
+func (s fakeKWalletStore) isEnabled(context.Context) (bool, error) {
+	if s.unreachable {
+		return false, errors.New("org.freedesktop.DBus.Error.ServiceUnknown: no kwalletd on the bus")
+	}
+	return !s.disabled, nil
+}
+
+func (s fakeKWalletStore) networkWallet(context.Context) (string, error) {
+	return "kdewallet", nil
+}
+
+func (s fakeKWalletStore) open(context.Context, string, string) (int, error) {
+	return s.handle, nil
+}
+
+func (s fakeKWalletStore) close(context.Context, int) error { return nil }
+
+func (s fakeKWalletStore) hasEntry(_ context.Context, _ int, folder, key, _ string) (bool, error) {
+	_, ok := s.entries[folder+"/"+key]
+	return ok, nil
+}
+
+func (s fakeKWalletStore) readPassword(_ context.Context, _ int, folder, key, _ string) (string, error) {
+	return s.entries[folder+"/"+key], nil
 }
 
 func TestLabelMatches(t *testing.T) {
