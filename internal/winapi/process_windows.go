@@ -4,20 +4,14 @@ package winapi
 
 import (
 	"fmt"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
 var (
 	procVirtualAllocEx        = Kernel32.NewProc("VirtualAllocEx")
-	procVirtualProtectEx      = Kernel32.NewProc("VirtualProtectEx")
 	procFlushInstructionCache = Kernel32.NewProc("FlushInstructionCache")
 	procCreateRemoteThread    = Kernel32.NewProc("CreateRemoteThread")
-
-	// K32EnumProcesses is kernel32's copy of psapi!EnumProcesses (Windows 7+), so no psapi.dll handle is needed.
-	procK32EnumProcesses          = Kernel32.NewProc("K32EnumProcesses")
-	procQueryFullProcessImageName = Kernel32.NewProc("QueryFullProcessImageNameW")
 )
 
 // These procs are never called here: the injector passes their addresses to the loader in the target process.
@@ -34,15 +28,6 @@ func VirtualAllocEx(proc windows.Handle, size uintptr, flAllocType, flProtect ui
 		uintptr(proc), 0, size,
 		uintptr(flAllocType), uintptr(flProtect),
 	)
-}
-
-func VirtualProtectEx(proc windows.Handle, addr, size uintptr, flNewProtect uint32) (uint32, error) {
-	var oldProtect uint32
-	_, err := CallBoolErr(procVirtualProtectEx,
-		uintptr(proc), addr, size,
-		uintptr(flNewProtect), uintptr(unsafe.Pointer(&oldProtect)),
-	)
-	return oldProtect, err
 }
 
 // FlushInstructionCache is required after writing code: amd64 happens to be coherent, but the API contract is not.
@@ -76,13 +61,8 @@ func EnumProcesses() ([]uint32, error) {
 	for {
 		pids := make([]uint32, size)
 		var bytesReturned uint32
-		r, _, err := procK32EnumProcesses.Call(
-			uintptr(unsafe.Pointer(&pids[0])),
-			uintptr(size*4),
-			uintptr(unsafe.Pointer(&bytesReturned)),
-		)
-		if r == 0 {
-			return nil, fmt.Errorf("K32EnumProcesses: %w", err)
+		if err := windows.EnumProcesses(pids, &bytesReturned); err != nil {
+			return nil, fmt.Errorf("EnumProcesses: %w", err)
 		}
 		n := int(bytesReturned / 4)
 		// A completely filled buffer means we may have truncated — grow and retry.
@@ -100,14 +80,8 @@ func EnumProcesses() ([]uint32, error) {
 func QueryFullProcessImageName(h windows.Handle) (string, error) {
 	buf := make([]uint16, windows.MAX_PATH)
 	size := uint32(len(buf))
-	r, _, err := procQueryFullProcessImageName.Call(
-		uintptr(h),
-		0,
-		uintptr(unsafe.Pointer(&buf[0])),
-		uintptr(unsafe.Pointer(&size)),
-	)
-	if r == 0 {
-		return "", fmt.Errorf("QueryFullProcessImageNameW: %w", err)
+	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err != nil {
+		return "", fmt.Errorf("QueryFullProcessImageName: %w", err)
 	}
 	return windows.UTF16ToString(buf[:size]), nil
 }
