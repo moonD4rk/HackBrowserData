@@ -16,15 +16,17 @@ import (
 
 // DumpKeysFlags are dumpkeys' command-line values as cobra parsed them.
 type DumpKeysFlags struct {
-	Browser    string
-	OutputPath string
+	Browser     string
+	ProfilePath string
+	OutputPath  string
 }
 
 type DumpKeysOptions struct {
-	Browsers   []browser.Browser
-	HomeDir    string
-	OutputPath string     // "" writes the key file to stdout
-	Owner      *sudo.User // who ran sudo and is given the key file; nil outside sudo
+	Browsers    []browser.Browser
+	ProfilePath string // -p, for the one browser in Browsers; "" when not given
+	HomeDir     string
+	OutputPath  string     // "" writes the key file to stdout
+	Owner       *sudo.User // who ran sudo and is given the key file; nil outside sudo
 	// KeychainPasswordFunc is set by the caller once ValidateDumpKeys passes. It runs when the macOS login keychain first
 	// opens; "" leaves it locked. Other systems ignore it.
 	KeychainPasswordFunc keychain.PasswordFunc
@@ -32,6 +34,10 @@ type DumpKeysOptions struct {
 
 func ValidateDumpKeys(flags DumpKeysFlags) (DumpKeysOptions, error) {
 	browsers, err := parseBrowsers(flags.Browser)
+	if err != nil {
+		return DumpKeysOptions{}, err
+	}
+	profilePath, err := parseProfilePath(browsers, flags.ProfilePath)
 	if err != nil {
 		return DumpKeysOptions{}, err
 	}
@@ -44,7 +50,9 @@ func ValidateDumpKeys(flags DumpKeysFlags) (DumpKeysOptions, error) {
 	if err != nil {
 		return DumpKeysOptions{}, err
 	}
-	return DumpKeysOptions{Browsers: browsers, HomeDir: home, OutputPath: flags.OutputPath, Owner: sudo.Invoker()}, nil
+	return DumpKeysOptions{
+		Browsers: browsers, ProfilePath: profilePath, HomeDir: home, OutputPath: flags.OutputPath, Owner: sudo.Invoker(),
+	}, nil
 }
 
 // KeyFileSummary is what DumpKeys reports about the key file it wrote.
@@ -57,7 +65,7 @@ type KeyFileSummary struct {
 // DumpKeys writes the key file to options.OutputPath, or to stdout when it is "". A run that is stopped, or that has no
 // vault to export, writes nothing, so it never leaves an empty keys.json behind.
 func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (Discovery, KeyFileSummary, error) {
-	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir})
+	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir, ProfilePath: options.ProfilePath})
 	if len(discovery.Dirs) == 0 {
 		return discovery, KeyFileSummary{}, nil
 	}

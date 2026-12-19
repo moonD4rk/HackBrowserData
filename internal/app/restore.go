@@ -111,20 +111,31 @@ func removeUnzipped(unzipped string) {
 	}
 }
 
-// selectVaults keeps the vaults of the browser -b names, or every vault when it names none.
-func selectVaults(vaults []masterkey.Vault, browserName string) ([]masterkey.Vault, error) {
-	name := strings.ToLower(strings.TrimSpace(browserName))
-	if name == "" || name == allBrowsers {
+// selectVaults keeps the vaults of the browsers -b names, or every vault when it names none.
+func selectVaults(vaults []masterkey.Vault, value string) ([]masterkey.Vault, error) {
+	if isAllBrowsers(value) {
 		return vaults, nil
 	}
+	names := splitNames(value)
+	if len(names) == 0 {
+		return nil, &FlagError{Err: errors.New("no browsers specified")}
+	}
+	named := make(map[string]bool, len(names))
+	for _, name := range names {
+		named[name] = true
+	}
 	var selected []masterkey.Vault
+	found := make(map[string]bool, len(names))
 	for _, vault := range vaults {
-		if strings.EqualFold(vault.Browser, name) {
+		if name := strings.ToLower(vault.Browser); named[name] {
 			selected = append(selected, vault)
+			found[name] = true
 		}
 	}
-	if len(selected) == 0 {
-		return nil, fmt.Errorf("no vault for browser %q in keys (have: %s)", name, vaultBrowserNames(vaults))
+	for _, name := range names {
+		if !found[name] {
+			return nil, fmt.Errorf("no vault for browser %q in keys (have: %s)", name, vaultBrowserNames(vaults))
+		}
 	}
 	return selected, nil
 }

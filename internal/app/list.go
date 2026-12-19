@@ -8,18 +8,44 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
-// List finds every browser of this OS. With detail it also counts each profile's records, running every category with
-// no key and the keychain locked, so counting never prompts.
-func List(ctx context.Context, detail bool) (Discovery, Summary, error) {
+// ListFlags are list's command-line values as cobra parsed them.
+type ListFlags struct {
+	Browser     string
+	ProfilePath string
+	Detail      bool
+}
+
+type ListOptions struct {
+	Browsers    []browser.Browser
+	ProfilePath string // -p, for the one browser in Browsers; "" when not given
+	HomeDir     string
+	Detail      bool
+}
+
+func ValidateList(flags ListFlags) (ListOptions, error) {
+	browsers, err := parseBrowsers(flags.Browser)
+	if err != nil {
+		return ListOptions{}, err
+	}
+	profilePath, err := parseProfilePath(browsers, flags.ProfilePath)
+	if err != nil {
+		return ListOptions{}, err
+	}
 	home, err := homeDir()
 	if err != nil {
-		return Discovery{}, Summary{}, err
+		return ListOptions{}, err
 	}
-	discovery := discover(ctx, browser.Supported(), browser.DiscoverOptions{HomeDir: home})
-	if !detail || len(discovery.Dirs) == 0 {
+	return ListOptions{Browsers: browsers, ProfilePath: profilePath, HomeDir: home, Detail: flags.Detail}, nil
+}
+
+// List finds the browsers it is asked for. With Detail it also counts each profile's records, running every category
+// with no key and the keychain locked, so counting never prompts.
+func List(ctx context.Context, options ListOptions) (Discovery, Summary, error) {
+	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir, ProfilePath: options.ProfilePath})
+	if !options.Detail || len(discovery.Dirs) == 0 {
 		return discovery, Summary{}, nil
 	}
-	loginKeychain := newLoginKeychain(home, noPassword)
+	loginKeychain := newLoginKeychain(options.HomeDir, noPassword)
 	counter := runner{keySource: noKeys{}, loginKeychain: loginKeychain, writer: discard{}}
 	summary := counter.run(ctx, discovery, category.All())
 	if summary.Err != nil {

@@ -29,7 +29,7 @@ func newRestoreCommand() *cobra.Command {
 	command.Flags().StringVar(&flags.KeyFile, "keys", "", "keys file from dumpkeys (use - for stdin)")
 	command.Flags().StringVar(&flags.DataDir, "data-dir", "", "copied profile data dir (archive layout, or one browser's User Data with -b)")
 	command.Flags().StringVar(&flags.DataZip, "data-zip", "", "zip produced by the archive command (alternative to --data-dir)")
-	command.Flags().StringVarP(&flags.Browser, "browser", "b", "", "restore only this browser (optional; must match a vault in --keys)")
+	command.Flags().StringVarP(&flags.Browser, "browser", "b", "", "restore only these browsers (comma-separated), each a vault in --keys")
 	command.Flags().StringVarP(&flags.Categories, "category", "c", "all", "data categories (comma-separated): all|"+categoryNames())
 	addOutputFlags(command, &flags.Output)
 

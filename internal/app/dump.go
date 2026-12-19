@@ -2,13 +2,10 @@ package app
 
 import (
 	"context"
-	"fmt"
-	"os"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/keychain"
-	"github.com/moond4rk/hackbrowserdata/internal/log"
 )
 
 // DumpFlags are dump's command-line values as cobra parsed them.
@@ -54,25 +51,6 @@ func ValidateDump(flags DumpFlags) (DumpOptions, error) {
 		return DumpOptions{}, err
 	}
 	return DumpOptions{Browsers: browsers, ProfilePath: profilePath, HomeDir: home, Categories: categories, Output: output}, nil
-}
-
-// parseProfilePath keeps -p only for one browser; with -b all it is ignored, as it always was, but now said.
-func parseProfilePath(browsers []browser.Browser, path string) (string, error) {
-	if path == "" {
-		return "", nil
-	}
-	if len(browsers) != 1 {
-		log.Warnf("-p needs a specific -b; ignoring %s", path)
-		return "", nil
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", fmt.Errorf("profile path: %w", err)
-	}
-	if !info.IsDir() {
-		return "", fmt.Errorf("profile path %s: not a directory", path)
-	}
-	return path, nil
 }
 
 // Dump exports what it finds on this machine, retrieving each dir's master keys here. A Discovery without dirs means

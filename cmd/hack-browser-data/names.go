@@ -9,7 +9,7 @@ import (
 )
 
 func browserNames() string {
-	return strings.Join(browser.Names(), "|")
+	return strings.Join(browser.Names(), ",")
 }
 
 func categoryNames() string {

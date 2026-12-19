@@ -60,6 +60,22 @@ func TestValidateRestore_RejectsBadInput(t *testing.T) {
 	assert.Equal(t, "chrome", options.Vaults[0].Browser)
 }
 
+func TestValidateRestore_SelectsAListOfBrowsers(t *testing.T) {
+	keys := keysFile(t, testVault("chrome"), testVault("edge"), testVault("brave"))
+	flags := RestoreFlags{KeyFile: keys, DataDir: t.TempDir(), Categories: "all", Output: OutputFlags{Format: "json", Dir: t.TempDir()}}
+
+	flags.Browser = "Brave, chrome"
+	options, err := ValidateRestore(flags, nil)
+	require.NoError(t, err)
+	require.Len(t, options.Vaults, 2)
+	assert.Equal(t, "chrome", options.Vaults[0].Browser, "the key file's order")
+	assert.Equal(t, "brave", options.Vaults[1].Browser)
+
+	flags.Browser = "chrome,opera"
+	_, err = ValidateRestore(flags, nil)
+	require.Error(t, err, "a browser the key file lacks is not skipped")
+}
+
 func TestValidateRestore_ReadsKeysFromTheGivenStdin(t *testing.T) {
 	keys, err := os.ReadFile(keysFile(t, testVault("chrome"), testVault("edge")))
 	require.NoError(t, err)
