@@ -4,49 +4,29 @@ package chromium
 
 import (
 	"fmt"
-	"syscall"
 	"testing"
 	"unsafe"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/windows"
 
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
 func encryptWithDPAPI(plaintext []byte) ([]byte, error) {
-	crypt32 := syscall.NewLazyDLL("Crypt32.dll")
-	kernel32 := syscall.NewLazyDLL("Kernel32.dll")
-	protectDataProc := crypt32.NewProc("CryptProtectData")
-	localFreeProc := kernel32.NewProc("LocalFree")
-
-	var inBlob struct {
-		cbData uint32
-		pbData *byte
-	}
-	inBlob.cbData = uint32(len(plaintext))
+	inBlob := &windows.DataBlob{Size: uint32(len(plaintext))}
 	if len(plaintext) > 0 {
-		inBlob.pbData = &plaintext[0]
+		inBlob.Data = &plaintext[0]
 	}
-
-	var outBlob struct {
-		cbData uint32
-		pbData *byte
+	var outBlob windows.DataBlob
+	if err := windows.CryptProtectData(inBlob, nil, nil, 0, nil, 0, &outBlob); err != nil {
+		return nil, fmt.Errorf("CryptProtectData: %w", err)
 	}
+	defer windows.LocalFree(windows.Handle(unsafe.Pointer(outBlob.Data)))
 
-	returned, _, err := protectDataProc.Call(
-		uintptr(unsafe.Pointer(&inBlob)),
-		0, 0, 0, 0, 0,
-		uintptr(unsafe.Pointer(&outBlob)),
-	)
-	if returned == 0 {
-		return nil, fmt.Errorf("CryptProtectData failed: %w", err)
-	}
-	defer localFreeProc.Call(uintptr(unsafe.Pointer(outBlob.pbData)))
-
-	size := int(outBlob.cbData)
-	result := make([]byte, size)
-	copy(result, (*[1 << 30]byte)(unsafe.Pointer(outBlob.pbData))[:size])
+	result := make([]byte, outBlob.Size)
+	copy(result, unsafe.Slice(outBlob.Data, outBlob.Size))
 	return result, nil
 }
 
