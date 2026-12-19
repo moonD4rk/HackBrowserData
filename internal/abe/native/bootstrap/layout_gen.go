@@ -1,7 +1,6 @@
 //go:build ignore
 
-// Code generation entry for scratch layout constants shared between the
-// C payload and the Go injector. Regenerate with `make gen-layout`.
+// cgo -godefs turns this file into layout.go; run make gen-layout after changing bootstrap_layout.h.
 
 package bootstrap
 

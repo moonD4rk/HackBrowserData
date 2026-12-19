@@ -61,7 +61,6 @@ static void DoExtractKey(BYTE *imageBase)
         SysStringByteLen(r.plain) == BOOTSTRAP_KEY_LEN) {
         publish_key(imageBase, (const BYTE *)r.plain);
     } else if (r.errCode == ABE_ERR_OK && r.plain != NULL) {
-        // COM call succeeded but returned wrong length.
         publish_error(imageBase, ABE_ERR_KEY_LEN, r.hr, 0);
     } else {
         publish_error(imageBase, r.errCode, r.hr, r.comErr);

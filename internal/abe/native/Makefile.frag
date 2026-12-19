@@ -18,9 +18,7 @@ ABE_C_SRCS = $(ABE_SRC_DIR)/abe_extractor.c \
 ABE_HDRS = $(ABE_SRC_DIR)/bootstrap.h \
            $(ABE_SRC_DIR)/bootstrap_layout.h
 
-# Detect cmd.exe vs POSIX sh. OS=Windows_NT is set under MSYS2/Git Bash too,
-# but those use sh — so shell detection is what matters for recipe syntax.
-# cmd echoes the quotes back; POSIX sh strips them.
+# Detect cmd.exe by its echo keeping the quotes; OS=Windows_NT is also set under MSYS2 and Git Bash, which run sh.
 ifeq ($(shell echo "x"),"x")
 WIN_CMD_SHELL := 1
 endif
@@ -52,18 +50,13 @@ payload-verify: $(ABE_BIN)
 payload-clean:
 	rm -f $(ABE_BIN_DIR)/abe_extractor_*.bin $(ABE_BIN_DIR)/abe_extractor*.lib
 
-# Scratch-layout codegen. The C header bootstrap_layout.h is the single
-# source of truth; the Go constants in internal/abe/native/bootstrap
-# are derived from it via cgo -godefs. We pin CC to zig for reproducible
-# output across macOS / Linux / Windows hosts.
+# layout.go comes from bootstrap_layout.h via cgo -godefs; CC is pinned to zig so every host generates the same file.
 ABE_LAYOUT_PKG = $(ABE_SRC_DIR)/bootstrap
 ABE_LAYOUT_GO  = $(ABE_LAYOUT_PKG)/layout.go
 
 .PHONY: gen-layout gen-layout-verify
 
-# Split into two stages so a cgo failure doesn't silently produce an empty
-# layout.go via `gofmt` on empty stdin. Write cgo output to a temp file first;
-# only if that step succeeds do we format and publish.
+# Two stages, so a cgo failure cannot leave an empty layout.go behind via gofmt on empty input.
 gen-layout:
 	cd $(ABE_LAYOUT_PKG) && \
 	  CC="$(ZIG) cc" $(GO) tool cgo -godefs layout_gen.go > layout.go.tmp && \

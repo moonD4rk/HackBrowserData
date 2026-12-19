@@ -11,10 +11,7 @@ import (
 )
 
 const (
-	// systemExtendedHandleInformation is the information class for
-	// NtQuerySystemInformation that returns SYSTEM_HANDLE_INFORMATION_EX.
-	// This is the 64-bit safe version (class 64) — UniqueProcessId is
-	// ULONG_PTR instead of USHORT, avoiding PID truncation on 64-bit Windows.
+	// systemExtendedHandleInformation is class 64, whose entries carry full-width PIDs instead of a truncating USHORT.
 	systemExtendedHandleInformation = 64
 
 	statusInfoLengthMismatch = 0xC0000004
@@ -22,7 +19,6 @@ const (
 	fileMapRead  = 0x0004
 	pageReadonly = 0x02
 
-	// FileTypeDisk is the GetFileType return value for a normal disk file.
 	FileTypeDisk uint32 = 0x0001
 
 	maxHandleBufferSize = 256 * 1024 * 1024
@@ -39,19 +35,7 @@ var (
 	procGetFileSizeEx             = Kernel32.NewProc("GetFileSizeEx")
 )
 
-// SystemHandleEntry mirrors SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX, the extended
-// entry returned by SystemExtendedHandleInformation (class 64).
-//
-// Layout on 64-bit Windows (40 bytes):
-//
-//	PVOID      Object;
-//	ULONG_PTR  UniqueProcessId;
-//	ULONG_PTR  HandleValue;
-//	ULONG      GrantedAccess;
-//	USHORT     CreatorBackTraceIndex;
-//	USHORT     ObjectTypeIndex;
-//	ULONG      HandleAttributes;
-//	ULONG      Reserved;
+// SystemHandleEntry mirrors SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX, 40 bytes on 64-bit Windows.
 type SystemHandleEntry struct {
 	Object                uintptr
 	UniqueProcessID       uintptr
@@ -63,10 +47,6 @@ type SystemHandleEntry struct {
 	Reserved              uint32
 }
 
-// QuerySystemHandles enumerates all open handles system-wide via
-// NtQuerySystemInformation(SystemExtendedHandleInformation). The buffer
-// size grows on STATUS_INFO_LENGTH_MISMATCH until it succeeds or exceeds
-// the safety cap.
 func QuerySystemHandles() ([]SystemHandleEntry, error) {
 	bufSize := uint32(initialHandleBuffer)
 
@@ -116,13 +96,11 @@ func QuerySystemHandles() ([]SystemHandleEntry, error) {
 	}
 }
 
-// GetFileType returns the Windows FileType for h (e.g., FileTypeDisk).
 func GetFileType(h windows.Handle) uint32 {
 	t, _, _ := procGetFileType.Call(uintptr(h))
 	return uint32(t)
 }
 
-// GetFileSizeEx returns the size of the file referenced by h.
 func GetFileSizeEx(h windows.Handle) (int64, error) {
 	var sz int64
 	r, _, err := procGetFileSizeEx.Call(uintptr(h), uintptr(unsafe.Pointer(&sz)))
@@ -132,10 +110,7 @@ func GetFileSizeEx(h windows.Handle) (int64, error) {
 	return sz, nil
 }
 
-// ExpandEnvString is the Go-friendly wrapper around
-// kernel32!ExpandEnvironmentStringsW. Use it when you need to resolve
-// Windows-style %VAR% placeholders — Go's stdlib os.ExpandEnv only
-// recognizes Unix-style $VAR / ${VAR} and leaves %VAR% untouched.
+// ExpandEnvString expands Windows %VAR% placeholders, which os.ExpandEnv leaves untouched.
 func ExpandEnvString(s string) (string, error) {
 	src, err := windows.UTF16PtrFromString(s)
 	if err != nil {
@@ -148,7 +123,6 @@ func ExpandEnvString(s string) (string, error) {
 		return "", fmt.Errorf("ExpandEnvironmentStringsW: %w", err)
 	}
 	if int(n) > len(buf) {
-		// Buffer was too small — retry with exact size.
 		buf = make([]uint16, n)
 		n, err = windows.ExpandEnvironmentStrings(src, &buf[0], uint32(len(buf)))
 		if n == 0 {
@@ -158,8 +132,6 @@ func ExpandEnvString(s string) (string, error) {
 	return windows.UTF16ToString(buf[:n]), nil
 }
 
-// GetFinalPathName returns the normalized file path for h, with the
-// \\?\ prefix stripped.
 func GetFinalPathName(h windows.Handle) (string, error) {
 	size := 512
 	for {
@@ -182,10 +154,7 @@ func GetFinalPathName(h windows.Handle) (string, error) {
 	}
 }
 
-// MapFile creates a read-only file mapping over h, copies the first
-// size bytes into a Go-owned slice, and releases the mapping. Reads go
-// through the OS kernel's file cache, which includes SQLite WAL data
-// that has not yet been checkpointed into the main file.
+// MapFile copies size bytes of h out of a read-only view, so the result stays valid after the view is unmapped.
 func MapFile(h windows.Handle, size int) ([]byte, error) {
 	mapping, _, err := procCreateFileMappingW.Call(
 		uintptr(h),
@@ -206,9 +175,7 @@ func MapFile(h windows.Handle, size int) ([]byte, error) {
 	}
 	defer procUnmapViewOfFile.Call(viewPtr)
 
-	// viewPtr is a valid pointer from MapViewOfFile syscall.
-	// go vet flags this as "possible misuse of unsafe.Pointer" but it's
-	// correct usage for Windows memory-mapped I/O.
+	// viewPtr comes from MapViewOfFile, so vet's unsafe.Pointer warning is a false positive here.
 	data := make([]byte, size)
 	copy(data, (*[1 << 30]byte)(unsafe.Pointer(viewPtr))[:size]) //nolint:govet
 	return data, nil

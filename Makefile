@@ -9,8 +9,7 @@ include internal/abe/native/Makefile.frag
 build:
 	$(GO) build -o $(GOEXE) ./cmd/hack-browser-data
 
-# Make sets these in the recipe environment on both POSIX and native Windows
-# GNU Make, so we do not need a cmd.exe vs sh branch for build-windows.
+# Make exports these to the recipe on POSIX and native Windows alike, so build-windows needs no shell branch.
 build-windows: export GOOS := windows
 build-windows: export GOARCH := amd64
 build-windows: export CGO_ENABLED := 0

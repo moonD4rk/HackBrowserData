@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// kernel32Path is always present on a Windows host and its export table
-// is stable across versions — an ideal fixture for PE-parsing tests.
+// kernel32Path is on every Windows host with a stable export table, so it serves as a real PE fixture.
 const kernel32Path = `C:\Windows\System32\kernel32.dll`
 
 func readKernel32(t *testing.T) []byte {
@@ -47,10 +46,7 @@ func TestDetectPEArch_EmptyInput(t *testing.T) {
 	}
 }
 
-// TestFindExportFileOffset_KnownExports walks a handful of kernel32 exports
-// that Bootstrap also relies on via its remote parameter block. Passing
-// here means both the export-table walker and the RVA→file-offset converter
-// work against a real Windows PE — not just against fixtures we control.
+// TestFindExportFileOffset_KnownExports runs the export walker on a real PE, not only on fixtures we built.
 func TestFindExportFileOffset_KnownExports(t *testing.T) {
 	data := readKernel32(t)
 

@@ -10,8 +10,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/winapi"
 )
 
-// The C payload reads BootstrapParams by field offset while Go writes it as a flat byte
-// slice, so this pins the encoding to the cgo-generated offsets rather than to field order.
+// TestEncodeBootstrapParams pins the encoding to the generated offsets, which the C side reads, not to field order.
 func TestEncodeBootstrapParams(t *testing.T) {
 	const scratchBase = 0xDEADBEEF000
 
@@ -81,8 +80,7 @@ func TestPutBootstrapParamBounds(t *testing.T) {
 	}
 }
 
-// Every field must land inside the struct and none may overlap — a stale offset constant
-// would otherwise corrupt a neighboring pointer instead of failing loudly.
+// TestBootstrapParamOffsetsAreDisjoint fails loudly where a stale offset would silently overwrite a neighbor.
 func TestBootstrapParamOffsetsAreDisjoint(t *testing.T) {
 	offsets := []int{
 		bootstrap.ParamScratchBase,

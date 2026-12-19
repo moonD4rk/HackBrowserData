@@ -1,11 +1,6 @@
 //go:build windows
 
-// Package winapi centralizes low-level Windows API access used across
-// HackBrowserData. It exposes typed wrappers around specific syscalls
-// that golang.org/x/sys/windows does not cover, plus shared LazyDLL
-// handles and a small error-handling helper.
-//
-// Callers: abe/injector, masterkey.
+// Package winapi holds the Windows calls golang.org/x/sys/windows lacks and the helpers built on them.
 package winapi
 
 import (
@@ -16,9 +11,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Package-level LazyDLL handles. Declaring them once here avoids the
-// NewLazySystemDLL boilerplate previously spread across injector,
-// filemanager, and crypto.
 var (
 	Kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	Ntdll    = windows.NewLazySystemDLL("ntdll.dll")
@@ -26,12 +18,7 @@ var (
 	User32   = windows.NewLazySystemDLL("user32.dll")
 )
 
-// CallBoolErr wraps the common "r1 == 0 means failure" Win32 convention.
-// Win32 GetLastError often returns ERROR_SUCCESS (errno 0) even on failure,
-// so we distinguish the "no-errno" case explicitly to avoid emitting a
-// misleading "operation completed successfully" message. errors.As is
-// used instead of a type assertion so the check stays correct if
-// x/sys/windows ever wraps the underlying errno.
+// CallBoolErr treats r1 == 0 as failure and names a missing errno, whose own text says "completed successfully".
 func CallBoolErr(p *windows.LazyProc, args ...uintptr) (uintptr, error) {
 	r, _, callErr := p.Call(args...)
 	if r == 0 {

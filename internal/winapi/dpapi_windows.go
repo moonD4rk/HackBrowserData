@@ -9,7 +9,7 @@ import (
 	"unsafe"
 )
 
-// errBadKeyState is NTE_BAD_KEY_STATE: the DPAPI key of the user in this session is not the one that protected the data.
+// errBadKeyState is NTE_BAD_KEY_STATE: this session's DPAPI key is not the one that protected the data.
 const errBadKeyState = syscall.Errno(0x8009000B)
 
 var (
@@ -36,9 +36,7 @@ func (b *dataBlob) bytes() []byte {
 	return d
 }
 
-// DecryptDPAPI decrypts a DPAPI-protected blob using the current user's
-// master key. It is the Windows counterpart to macOS/Linux os_crypt
-// fallbacks and is called by masterkey.
+// DecryptDPAPI decrypts with the current user's DPAPI key, so it needs that user's logon session.
 func DecryptDPAPI(ciphertext []byte) ([]byte, error) {
 	var out dataBlob
 	r, _, err := procCryptUnprotectData.Call(
