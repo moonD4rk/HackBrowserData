@@ -36,11 +36,11 @@ func TestFormatABEError(t *testing.T) {
 			result: scratchResult{
 				Marker:  0xff,
 				Status:  0x00,
-				ErrCode: bootstrap.ErrBrowserUnknown,
+				ErrCode: bootstrap.ErrIdsParse,
 				HResult: 0x12345678,
 			},
 			wants: []string{
-				"err=browser not in com_iid table",
+				"err=HBD_ABE_IDS malformed (base64 or length)",
 				"hr=0x12345678",
 			},
 		},

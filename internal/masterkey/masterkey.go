@@ -40,7 +40,7 @@ type Locator struct {
 	PortalAppID         string // Linux: the XDG portal app id whose v12 secret decrypts this dir; "" = no v12
 	Executable          string
 	ExecutableFallbacks []string
-	ABE                 ABEKind
+	ABE                 *ABEElevator  // Windows ABE identity; nil leaves a browser on DPAPI alone
 	Keychain            LoginKeychain // macOS: the run's login keychain; nil elsewhere
 }
 
@@ -49,15 +49,14 @@ type LoginKeychain interface {
 	GenericPassword(ctx context.Context, account string) ([]byte, error)
 }
 
-// ABEKind is the payload's elevation-service dialect; the zero ABENone leaves a browser on DPAPI alone.
-type ABEKind int
-
-const (
-	ABENone ABEKind = iota
-	ABEChromeBase
-	ABEEdge
-	ABEAvast
-)
+// ABEElevator names a Chromium fork's elevation-service COM object: the class to
+// create, its IElevator IIDs, and the vtable slot of DecryptData. The Go browser
+// table is the sole source of these; the payload is handed them and never guesses.
+type ABEElevator struct {
+	CLSID string   // elevation service CLSID, braced, e.g. "{708860E0-F641-4611-8895-7D867DD3675B}"
+	IIDs  []string // IElevator IIDs, braced; newest first, as the payload tries them
+	Slot  uint8    // DecryptData's vtable index: Chrome/Brave/CocCoc 5, Edge 8, Avast 13
+}
 
 // Retrieval keeps the keys that worked beside Err, since one version failing never discards another.
 type Retrieval struct {

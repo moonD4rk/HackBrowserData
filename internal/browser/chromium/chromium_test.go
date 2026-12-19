@@ -146,9 +146,14 @@ func TestDiscover_ProfilePathAtAFlatUserDataDir(t *testing.T) {
 }
 
 func TestKeyLocator(t *testing.T) {
+	elevator := &masterkey.ABEElevator{
+		CLSID: "{708860E0-F641-4611-8895-7D867DD3675B}",
+		IIDs:  []string{"{1BF5208B-295F-4992-B5F4-3A9BB6494838}", "{463ABECF-410D-407F-8AF5-0DF35A005CC8}"},
+		Slot:  5,
+	}
 	platform := browser.Platform{
 		SecretLabel: "Test Safe Storage", Executable: "chrome.exe",
-		ExecutableFallbacks: []string{`%ProgramFiles%\Google\Chrome\Application\chrome.exe`}, ABE: masterkey.ABEChromeBase,
+		ExecutableFallbacks: []string{`%ProgramFiles%\Google\Chrome\Application\chrome.exe`}, ABE: elevator,
 	}
 	dir := browser.UserDataDir{ID: "chrome", Browser: browser.Browser{Name: "chrome", Base: browser.Chromium, Darwin: platform, Linux: platform, Windows: platform}}
 
@@ -159,7 +164,7 @@ func TestKeyLocator(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, masterkey.Locator{
 		LocalState: localStatePath, SecretLabel: "Test Safe Storage", Executable: "chrome.exe",
-		ExecutableFallbacks: platform.ExecutableFallbacks, ABE: masterkey.ABEChromeBase,
+		ExecutableFallbacks: platform.ExecutableFallbacks, ABE: elevator,
 	}, locator)
 
 	locator, err = KeyLocator(dir, snapshotOf(t, nil))

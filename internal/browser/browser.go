@@ -35,7 +35,7 @@ type Platform struct {
 	PortalAppID         string   // Linux: the app id whose XDG portal secret decrypts v12 values; "" = none
 	Executable          string   // Windows: the program the ABE payload is injected into
 	ExecutableFallbacks []string // Windows: program paths tried when the registry has no App Paths entry
-	ABE                 masterkey.ABEKind
+	ABE                 *masterkey.ABEElevator
 }
 
 // Supported returns the browsers of the running OS, in table order.

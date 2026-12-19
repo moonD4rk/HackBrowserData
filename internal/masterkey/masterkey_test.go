@@ -116,7 +116,7 @@ func TestRetrieveAll_NotApplicableIsSilent(t *testing.T) {
 
 func TestRetrieveAll_PassesTheLocator(t *testing.T) {
 	retriever := &fakeRetriever{version: V10, key: v10Key}
-	locator := Locator{LocalState: "/tmp/Local State", SecretLabel: "Chrome", Executable: "chrome.exe", ABE: ABEChromeBase}
+	locator := Locator{LocalState: "/tmp/Local State", SecretLabel: "Chrome", Executable: "chrome.exe", ABE: &ABEElevator{CLSID: "{708860E0-F641-4611-8895-7D867DD3675B}", IIDs: []string{"{1BF5208B-295F-4992-B5F4-3A9BB6494838}"}, Slot: 5}}
 	retrieval := retrieveAll(context.Background(), locator, []keyRetriever{retriever})
 	require.NoError(t, retrieval.Err)
 	assert.Equal(t, locator, retriever.gotLoc)

@@ -11,14 +11,14 @@ import (
 // abeErrNames maps the payload's ABE_ERR_* category byte (written into
 // the scratch region at extract_err_code) to a human-readable cause.
 var abeErrNames = map[byte]string{
-	bootstrap.ErrBasename:       "basename extraction failed",
-	bootstrap.ErrBrowserUnknown: "browser not in com_iid table",
-	bootstrap.ErrEnvMissing:     "HBD_ABE_ENC_B64 env var missing or oversized",
-	bootstrap.ErrBase64:         "base64 decode failed",
-	bootstrap.ErrBstrAlloc:      "SysAllocStringByteLen failed",
-	bootstrap.ErrComCreate:      "CoCreateInstance failed (no usable IElevator)",
-	bootstrap.ErrDecryptData:    "IElevator.DecryptData failed",
-	bootstrap.ErrKeyLen:         "key length mismatch (want 32)",
+	bootstrap.ErrIdsMissing:  "HBD_ABE_IDS env var missing or oversized",
+	bootstrap.ErrIdsParse:    "HBD_ABE_IDS malformed (base64 or length)",
+	bootstrap.ErrEnvMissing:  "HBD_ABE_ENC_B64 env var missing or oversized",
+	bootstrap.ErrBase64:      "base64 decode failed",
+	bootstrap.ErrBstrAlloc:   "SysAllocStringByteLen failed",
+	bootstrap.ErrComCreate:   "CoCreateInstance failed (no usable IElevator)",
+	bootstrap.ErrDecryptData: "IElevator.DecryptData failed",
+	bootstrap.ErrKeyLen:      "key length mismatch (want 32)",
 }
 
 // hresultNames covers HRESULT values we've actually observed or expect to

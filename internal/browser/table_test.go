@@ -1,16 +1,12 @@
 package browser
 
 import (
-	"os"
 	"path"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
 // TestTableOrderPerOS pins discovery order, which is output order: reordering the table reorders every output file.
@@ -27,7 +23,7 @@ func TestTableOrderPerOS(t *testing.T) {
 		"windows": {
 			"chrome", "edge", "edge-beta", "edge-dev", "edge-canary", "chromium", "chrome-beta", "chrome-dev", "chrome-canary",
 			"opera", "opera-gx", "vought", "vivaldi", "coccoc", "brave", "brave-beta", "brave-nightly", "yandex",
-			"360x", "360", "qq", "dc", "sogou", "arc", "duckduckgo", "firefox",
+			"360x", "360", "qq", "dc", "sogou", "arc", "duckduckgo", "avast", "firefox",
 		},
 	}
 	for goos, platform := range platformOf {
@@ -52,7 +48,7 @@ func TestTableRows(t *testing.T) {
 		}
 
 		windows := browser.Windows
-		if windows.ABE == masterkey.ABENone {
+		if windows.ABE == nil {
 			assert.Emptyf(t, windows.Executable, "%s: an executable is only used by ABE", browser.Name)
 			assert.Emptyf(t, windows.ExecutableFallbacks, "%s: executable fallbacks are only used by ABE", browser.Name)
 			continue
@@ -66,35 +62,19 @@ func TestTableRows(t *testing.T) {
 	}
 }
 
-// TestABERowsMatchPayloadTable needs a C row for every Go ABE row, since the payload finds a browser by its executable.
-func TestABERowsMatchPayloadTable(t *testing.T) {
-	comIIDTable, err := os.ReadFile("../abe/native/com_iid.c")
-	require.NoError(t, err)
-
-	kinds := map[string]masterkey.ABEKind{
-		"BROWSER_CHROME_BASE": masterkey.ABEChromeBase,
-		"BROWSER_EDGE":        masterkey.ABEEdge,
-		"BROWSER_AVAST":       masterkey.ABEAvast,
-	}
-	payload := make(map[string]masterkey.ABEKind)
-	for _, match := range regexp.MustCompile(`"([^"]+\.exe)",\s*(BROWSER_\w+)`).FindAllStringSubmatch(string(comIIDTable), -1) {
-		kind, ok := kinds[match[2]]
-		require.Truef(t, ok, "unknown payload browser kind %s", match[2])
-		exe := strings.ToLower(match[1])
-		if _, duplicate := payload[exe]; !duplicate {
-			payload[exe] = kind
-		}
-	}
-	require.NotEmpty(t, payload, "no rows parsed from com_iid.c")
-
+// TestABEElevatorIdentities catches a malformed GUID or slot here, since on Windows it only shows as a failed decrypt.
+func TestABEElevatorIdentities(t *testing.T) {
+	guid := regexp.MustCompile(`^\{[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}\}$`)
 	for _, browser := range browsers {
-		platform := browser.Windows
-		if platform.ABE == masterkey.ABENone {
+		elevator := browser.Windows.ABE
+		if elevator == nil {
 			continue
 		}
-		kind, ok := payload[strings.ToLower(platform.Executable)]
-		if assert.Truef(t, ok, "%s: com_iid.c has no row for %s", browser.Name, platform.Executable) {
-			assert.Equalf(t, platform.ABE, kind, "%s: com_iid.c dispatches %s as another ABE kind", browser.Name, platform.Executable)
+		assert.Truef(t, guid.MatchString(elevator.CLSID), "%s: malformed CLSID %q", browser.Name, elevator.CLSID)
+		assert.NotEmptyf(t, elevator.IIDs, "%s: no elevator IIDs", browser.Name)
+		for _, iid := range elevator.IIDs {
+			assert.Truef(t, guid.MatchString(iid), "%s: malformed IID %q", browser.Name, iid)
 		}
+		assert.Containsf(t, []uint8{5, 8, 13}, elevator.Slot, "%s: unexpected DecryptData slot %d", browser.Name, elevator.Slot)
 	}
 }
