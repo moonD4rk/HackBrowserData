@@ -1,5 +1,6 @@
 name: Question
 description: How to use the tool, or how something works
+labels: ["question"]
 body:
   - type: markdown
     attributes:
