@@ -1,28 +1,33 @@
 name: Feature Request
-description: Suggest an idea for this project
+description: Something the tool cannot do yet
 labels: ["enhancement"]
 body:
-  - type: textarea
-    id: description
+  - type: markdown
     attributes:
-      label: Feature Description
-      description: A clear and concise description of the feature.
+      value: |
+        Describe the problem, not the implementation, and give the issue a sentence for a title. A maintainer replies here with whether and how it fits; code for a feature is welcome only after that reply (see [Before You Write Code](https://github.com/moonD4rk/HackBrowserData/blob/main/CONTRIBUTING.md#before-you-write-code)).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: "What you are trying to do, and what stops you today. Include the OS and the browser when they matter."
     validations:
       required: true
 
   - type: textarea
-    id: motivation
+    id: expected
     attributes:
-      label: Why is this feature needed?
-      description: Describe the problem this feature would solve or the use case it enables.
+      label: What Should Happen
+      description: "The behavior you expect, seen from the command line: the command, the flag or the output."
     validations:
       required: true
 
   - type: textarea
-    id: proposed-solution
+    id: context
     attributes:
-      label: Proposed Solution
-      description: If you have an idea for how this could be implemented, describe it here.
+      label: Additional Context
+      description: "Links, references or related issues."
     validations:
       required: false
 
@@ -31,5 +36,5 @@ body:
     attributes:
       label: Checklist
       options:
-        - label: I have checked the [existing issues](https://github.com/moonD4rk/HackBrowserData/issues) for similar requests.
+        - label: I searched the [existing issues](https://github.com/moonD4rk/HackBrowserData/issues) and found no request for this.
           required: true

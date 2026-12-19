@@ -1,11 +1,22 @@
 name: Bug Report
-description: Report a bug to help us improve
+description: Something does not work on your system
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug! Please fill out the information below.
+        A report we can act on has three things: the version, the system, and the `-v` output of the command that failed. Give the issue a sentence for a title that states the symptom.
+
+        Never paste or attach exported data: the result files hold your cookies and passwords, and the JSON that `dumpkeys` prints holds your master keys. The `-v` log lines are safe to share once you have removed anything personal, such as your user name in a path.
+
+  - type: textarea
+    id: version
+    attributes:
+      label: HackBrowserData Version
+      description: "Paste the output of `hack-browser-data version`, or name the release or commit if the binary does not start."
+      render: shell
+    validations:
+      required: true
 
   - type: dropdown
     id: os
@@ -22,49 +33,36 @@ body:
     id: os-version
     attributes:
       label: OS Version
-      placeholder: "e.g. Windows 10 22H2, macOS 14.5, Ubuntu 24.04"
+      description: "On Linux, add the desktop and how the browser was installed."
+      placeholder: "e.g. Windows 11 24H2, macOS 15.2, Ubuntu 24.04 (GNOME, Chrome from .deb)"
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and Version
+      description: "From `chrome://version` or `about:support`. Write `none` if the bug involves no browser."
+      placeholder: "e.g. Chrome 135.0.7049.96, Firefox 144.0"
     validations:
       required: true
 
   - type: dropdown
-    id: browser
+    id: privileges
     attributes:
-      label: Browser
+      label: Run As
       options:
-        - Chrome
-        - Chrome Beta
-        - Chromium
-        - Edge
-        - Brave
-        - Opera
-        - OperaGX
-        - Vivaldi
-        - Yandex
-        - CocCoc
-        - Arc
-        - QQ
-        - 360 ChromeX
-        - 360 Chrome
-        - DC Browser
-        - Sogou Explorer
-        - Firefox
-        - Other
+        - Normal user
+        - Administrator or root (sudo)
     validations:
-      required: false
+      required: true
 
   - type: input
-    id: browser-version
+    id: command
     attributes:
-      label: Browser Version
-      placeholder: "e.g. Chrome 135.0.7049.96, Firefox 144.0"
-    validations:
-      required: false
-
-  - type: textarea
-    id: description
-    attributes:
-      label: Bug Description
-      description: A clear and concise description of what the bug is.
+      label: Command
+      description: "The exact command you ran."
+      placeholder: "e.g. hack-browser-data dump -b chrome -c cookie -v"
     validations:
       required: true
 
@@ -72,25 +70,27 @@ body:
     id: log-output
     attributes:
       label: Log Output
-      description: Run `hack-browser-data -v` and paste the output here.
+      description: "The output of that command with `-v`; leave out the keys that `dumpkeys` prints. Write `none` if it prints nothing."
       render: shell
     validations:
-      required: false
+      required: true
 
   - type: textarea
-    id: expected
+    id: description
     attributes:
-      label: Expected vs Actual Behavior
-      description: What you expected to happen and what actually happened.
+      label: What Happened
+      description: "What you expected, and what happened instead. Describe values, never paste them."
     validations:
-      required: false
+      required: true
 
   - type: checkboxes
     id: checklist
     attributes:
       label: Checklist
       options:
-        - label: I have checked the [existing issues](https://github.com/moonD4rk/HackBrowserData/issues) for similar reports.
+        - label: I searched the [existing issues](https://github.com/moonD4rk/HackBrowserData/issues) and found no report of this.
           required: true
-        - label: I ran `hack-browser-data` with administrator/root privileges.
-          required: false
+        - label: This happened on the system described above, and the log comes from that run.
+          required: true
+        - label: The report holds no cookie values, passwords or keys.
+          required: true

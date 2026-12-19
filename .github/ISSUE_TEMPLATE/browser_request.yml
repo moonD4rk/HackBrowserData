@@ -1,12 +1,25 @@
 name: Browser Support Request
-description: Request support for a new browser
-labels: ["enhancement", "browser"]
+description: Request support for a browser the tool does not find
+labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Adding a browser needs facts from a real install, and the profile paths matter most: `chrome://version` shows them as Profile Path, `about:support` as Profile Folder. Give the issue a sentence for a title.
+
   - type: input
     id: browser-name
     attributes:
-      label: Browser Name
-      placeholder: "e.g. Waterfox, Floorp, Whale"
+      label: Browser Name and Version
+      placeholder: "e.g. Waterfox 6.5.3, Whale 4.30"
+    validations:
+      required: true
+
+  - type: input
+    id: download
+    attributes:
+      label: Download Link
+      placeholder: "https://"
     validations:
       required: true
 
@@ -25,6 +38,7 @@ body:
     id: platform
     attributes:
       label: Platform
+      description: "The platforms you have it installed on."
       multiple: true
       options:
         - Windows
@@ -33,19 +47,34 @@ body:
     validations:
       required: true
 
-  - type: input
+  - type: textarea
     id: data-dir
     attributes:
       label: User Data Directory
-      description: The browser's profile/data directory path. You can usually find this at `chrome://version` or `about:support`.
-      placeholder: "e.g. ~/Library/Application Support/BrowserName/"
+      description: "The full profile path, one line per platform. Replace your user name with `<user>`."
+      placeholder: |
+        Windows: C:\Users\<user>\AppData\Local\BrowserName\User Data\Default
+        macOS: /Users/<user>/Library/Application Support/BrowserName/Default
+        Linux: /home/<user>/.config/browsername/Default
+      render: text
     validations:
-      required: false
+      required: true
+
+  - type: dropdown
+    id: can-test
+    attributes:
+      label: Testing
+      description: "We cannot install every browser, so support is verified by someone who has it."
+      options:
+        - I can run a test build and report the result
+        - I cannot test
+    validations:
+      required: true
 
   - type: textarea
     id: additional
     attributes:
       label: Additional Context
-      description: Any other information about this browser (download link, encryption differences, etc.)
+      description: "Anything else known about the browser, such as how it differs from Chrome or Firefox."
     validations:
       required: false
