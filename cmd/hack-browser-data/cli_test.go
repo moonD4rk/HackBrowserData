@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -130,6 +131,27 @@ func TestProfilePath(t *testing.T) {
 	assert.Contains(t, screen, "No Chrome profile data found in ")
 }
 
+// TestJSONSummary pins the summary a script reads: stdout holds the JSON document and nothing else.
+func TestJSONSummary(t *testing.T) {
+	home := t.TempDir()
+	setHome(t, home)
+
+	summary, err := runStdout("dump", "--json", "-d", filepath.Join(t.TempDir(), "results"))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"results": [], "browser_failures": [], "files": []}`, summary, "nothing found is still a document")
+
+	browsertest.WriteFirefoxUserDataDir(t, userDataDirOf(t, home, "firefox"))
+	outputDir := filepath.Join(t.TempDir(), "results")
+	summary, err = runStdout("dump", "--json", "-d", outputDir)
+	require.NoError(t, err)
+	golden.Assert(t, "dump-summary.golden", strings.ReplaceAll(unescapeBackslashes(summary), outputDir, "<results>"))
+}
+
+// unescapeBackslashes undoes the JSON escaping of a Windows path, so a path placeholder still matches it.
+func unescapeBackslashes(document string) string {
+	return strings.ReplaceAll(document, `\\`, `\`)
+}
+
 // TestNothingToExport pins one answer from both cross-host commands when the browsers found hold no Chromium data.
 func TestNothingToExport(t *testing.T) {
 	home := t.TempDir()
@@ -185,6 +207,17 @@ func runRoot(args ...string) (*cobra.Command, string, error) {
 	root.SetArgs(args)
 	err := root.Execute()
 	return root, strings.ReplaceAll(screen.String(), browserNames(), browsersPlaceholder), err
+}
+
+// runStdout returns only what a run wrote to stdout, which is all a script reading --json sees.
+func runStdout(args ...string) (string, error) {
+	var stdout bytes.Buffer
+	root := newRootCommand()
+	root.SetOut(&stdout)
+	root.SetErr(io.Discard)
+	root.SetArgs(args)
+	err := root.Execute()
+	return stdout.String(), err
 }
 
 func commandLine(args []string) string {

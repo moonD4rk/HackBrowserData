@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/moond4rk/hackbrowserdata/internal/app"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
@@ -39,8 +36,8 @@ func restoreFixture(t *testing.T) (keys, dataZip string) {
 func TestRunRestore_FromADataZip(t *testing.T) {
 	keys, dataZip := restoreFixture(t)
 	out := t.TempDir()
-	flags := app.RestoreFlags{KeyFile: keys, DataZip: dataZip, Categories: "cookie", Output: app.OutputFlags{Format: "json", Dir: out}}
-	require.NoError(t, runRestore(context.Background(), io.Discard, flags))
+	_, _, err := runRoot("restore", "--keys", keys, "--data-zip", dataZip, "-c", "cookie", "-d", out)
+	require.NoError(t, err)
 	cookies, err := os.ReadFile(filepath.Join(out, "cookie.json"))
 	require.NoError(t, err)
 	assert.Contains(t, string(cookies), `"value": "theme=dark"`)
@@ -51,6 +48,6 @@ func TestRunRestore_FailsWhenItsOutputCannotBeWritten(t *testing.T) {
 	keys, dataZip := restoreFixture(t)
 	out := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(out, "cookie.json"), 0o700))
-	flags := app.RestoreFlags{KeyFile: keys, DataZip: dataZip, Categories: "cookie", Output: app.OutputFlags{Format: "json", Dir: out}}
-	require.Error(t, runRestore(context.Background(), io.Discard, flags))
+	_, _, err := runRoot("restore", "--keys", keys, "--data-zip", dataZip, "-c", "cookie", "-d", out)
+	require.Error(t, err)
 }

@@ -1,0 +1,180 @@
+{
+  "results": [
+    {
+      "browser": "firefox",
+      "profile": "abcd1234.default-release",
+      "category": "creditcard",
+      "outcome": "unsupported",
+      "records": 0,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "abcd1234.default-release",
+      "category": "sessionstorage",
+      "outcome": "unsupported",
+      "records": 0,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "wxyz5678.work",
+      "category": "creditcard",
+      "outcome": "unsupported",
+      "records": 0,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "wxyz5678.work",
+      "category": "sessionstorage",
+      "outcome": "unsupported",
+      "records": 0,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "abcd1234.default-release",
+      "category": "password",
+      "outcome": "ok",
+      "records": 3,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "abcd1234.default-release",
+      "category": "cookie",
+      "outcome": "ok",
+      "records": 4,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "abcd1234.default-release",
+      "category": "bookmark",
+      "outcome": "ok",
+      "records": 4,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "abcd1234.default-release",
+      "category": "history",
+      "outcome": "ok",
+      "records": 9,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "abcd1234.default-release",
+      "category": "download",
+      "outcome": "ok",
+      "records": 3,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "abcd1234.default-release",
+      "category": "extension",
+      "outcome": "ok",
+      "records": 2,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "abcd1234.default-release",
+      "category": "localstorage",
+      "outcome": "ok",
+      "records": 3,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "wxyz5678.work",
+      "category": "password",
+      "outcome": "ok",
+      "records": 3,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "wxyz5678.work",
+      "category": "cookie",
+      "outcome": "ok",
+      "records": 4,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "wxyz5678.work",
+      "category": "bookmark",
+      "outcome": "ok",
+      "records": 4,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "wxyz5678.work",
+      "category": "history",
+      "outcome": "ok",
+      "records": 9,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "wxyz5678.work",
+      "category": "download",
+      "outcome": "ok",
+      "records": 3,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "wxyz5678.work",
+      "category": "extension",
+      "outcome": "ok",
+      "records": 2,
+      "not_recovered": 0
+    },
+    {
+      "browser": "firefox",
+      "profile": "wxyz5678.work",
+      "category": "localstorage",
+      "outcome": "ok",
+      "records": 3,
+      "not_recovered": 0
+    }
+  ],
+  "browser_failures": [],
+  "output_dir": "<results>",
+  "files": [
+    {
+      "name": "password.json",
+      "records": 6
+    },
+    {
+      "name": "cookie.json",
+      "records": 8
+    },
+    {
+      "name": "bookmark.json",
+      "records": 8
+    },
+    {
+      "name": "history.json",
+      "records": 18
+    },
+    {
+      "name": "download.json",
+      "records": 6
+    },
+    {
+      "name": "extension.json",
+      "records": 4
+    },
+    {
+      "name": "localstorage.json",
+      "records": 6
+    }
+  ]
+}

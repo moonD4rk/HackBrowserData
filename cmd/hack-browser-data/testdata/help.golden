@@ -25,6 +25,7 @@ Flags:
       --firefox-pw-stdin        read the Firefox primary password from the first line of stdin
   -f, --format string           output format: csv|json|cookie-editor (default "json")
   -h, --help                    help for hack-browser-data
+      --json                    print the run summary as JSON on stdout, not as a table
       --keychain-pw string      macOS keychain password (visible in ps and shell history)
       --keychain-pw-stdin       read the macOS keychain password from the first line of stdin
       --max-storage-value int   max storage value chars, 0=unlimited (default 2048)
@@ -46,6 +47,7 @@ Examples:
   hack-browser-data dump -b chrome -p "/path/to/User Data/Profile 1"
   hack-browser-data dump -f cookie-editor
   hack-browser-data dump --zip
+  hack-browser-data dump --json > summary.json
 
 Flags:
   -b, --browser string          target browsers (comma-separated): all|<browsers> (default "all")
@@ -55,6 +57,7 @@ Flags:
       --firefox-pw-stdin        read the Firefox primary password from the first line of stdin
   -f, --format string           output format: csv|json|cookie-editor (default "json")
   -h, --help                    help for dump
+      --json                    print the run summary as JSON on stdout, not as a table
       --keychain-pw string      macOS keychain password (visible in ps and shell history)
       --keychain-pw-stdin       read the macOS keychain password from the first line of stdin
       --max-storage-value int   max storage value chars, 0=unlimited (default 2048)
@@ -122,6 +125,7 @@ Flags:
   -d, --dir string              output directory (default "results")
   -f, --format string           output format: csv|json|cookie-editor (default "json")
   -h, --help                    help for restore
+      --json                    print the run summary as JSON on stdout, not as a table
       --keys string             keys file from dumpkeys (use - for stdin)
       --max-storage-value int   max storage value chars, 0=unlimited (default 2048)
       --zip                     compress output to zip
@@ -138,11 +142,13 @@ Examples:
   hack-browser-data list
   hack-browser-data list --detail
   hack-browser-data list -b chrome,firefox
+  hack-browser-data list --detail --json
 
 Flags:
   -b, --browser string        target browsers (comma-separated): all|<browsers> (default "all")
       --detail                show per-category entry counts
   -h, --help                  help for list
+      --json                  print the list as JSON, not as a table
   -p, --profile-path string   profile dir of the one browser in -b, from chrome://version or about:profiles
 
 Global Flags:

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"context"
-	"io"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -12,7 +10,10 @@ import (
 )
 
 func newRestoreCommand() *cobra.Command {
-	var flags app.RestoreFlags
+	var (
+		flags  app.RestoreFlags
+		asJSON bool
+	)
 
 	command := &cobra.Command{
 		Use:   "restore",
@@ -22,7 +23,7 @@ func newRestoreCommand() *cobra.Command {
   hack-browser-data restore --keys keys.json --data-dir ./chrome-userdata -b chrome
   ssh origin "hack-browser-data dumpkeys" | hack-browser-data restore --keys - --data-zip data.zip`,
 		RunE: func(command *cobra.Command, args []string) error {
-			return runRestore(command.Context(), command.ErrOrStderr(), flags)
+			return runRestore(command, flags, asJSON)
 		},
 	}
 
@@ -32,6 +33,7 @@ func newRestoreCommand() *cobra.Command {
 	command.Flags().StringVarP(&flags.Browser, "browser", "b", "", "restore only these browsers (comma-separated), each a vault in --keys")
 	command.Flags().StringVarP(&flags.Categories, "category", "c", "all", "data categories (comma-separated): all|"+categoryNames())
 	addOutputFlags(command, &flags.Output)
+	command.Flags().BoolVar(&asJSON, "json", false, "print the run summary as JSON on stdout, not as a table")
 
 	_ = command.MarkFlagRequired("keys")
 	command.MarkFlagsMutuallyExclusive("data-dir", "data-zip")
@@ -39,7 +41,8 @@ func newRestoreCommand() *cobra.Command {
 	return command
 }
 
-func runRestore(ctx context.Context, stderr io.Writer, flags app.RestoreFlags) error {
+func runRestore(command *cobra.Command, flags app.RestoreFlags, asJSON bool) error {
+	ctx, stdout, stderr := command.Context(), command.OutOrStdout(), command.ErrOrStderr()
 	options, err := app.ValidateRestore(flags, os.Stdin)
 	if err != nil {
 		return err
@@ -49,14 +52,13 @@ func runRestore(ctx context.Context, stderr io.Writer, flags app.RestoreFlags) e
 		return err
 	}
 	if len(discovery.Dirs) == 0 {
-		printFailures(stderr, discovery.DirFailures, nil)
+		if err := reportEmptyRun(stdout, stderr, asJSON, discovery.DirFailures); err != nil {
+			return err
+		}
 		log.Warnf("no browsers to restore from the supplied keys and data")
 		return nil
 	}
 	warnRootOwned(summary.OwnerErr)
 	printExportedFiles(stderr, summary.Exported)
-	if ctx.Err() == nil {
-		printSummary(stderr, summary)
-	}
-	return summary.Err
+	return reportRun(ctx, stdout, stderr, asJSON, summary)
 }
