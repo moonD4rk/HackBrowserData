@@ -9,22 +9,18 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Call-style procs used by the typed wrappers below.
 var (
 	procVirtualAllocEx        = Kernel32.NewProc("VirtualAllocEx")
 	procVirtualProtectEx      = Kernel32.NewProc("VirtualProtectEx")
 	procFlushInstructionCache = Kernel32.NewProc("FlushInstructionCache")
 	procCreateRemoteThread    = Kernel32.NewProc("CreateRemoteThread")
 
-	// K32EnumProcesses is the kernel32-embedded twin of psapi!EnumProcesses
-	// introduced in Windows 7 — using it lets us skip the psapi.dll handle.
+	// K32EnumProcesses is kernel32's copy of psapi!EnumProcesses (Windows 7+), so no psapi.dll handle is needed.
 	procK32EnumProcesses          = Kernel32.NewProc("K32EnumProcesses")
 	procQueryFullProcessImageName = Kernel32.NewProc("QueryFullProcessImageNameW")
 )
 
-// Address-style procs. The injector reads their raw addresses via .Addr()
-// and passes them to the reflective loader in its remote parameter block.
-// We never Call these from our own process.
+// These procs are never called here: the injector passes their addresses to the loader in the target process.
 var (
 	procLoadLibraryA   = Kernel32.NewProc("LoadLibraryA")
 	procGetProcAddress = Kernel32.NewProc("GetProcAddress")
@@ -33,9 +29,6 @@ var (
 	procNtFlushIC      = Ntdll.NewProc("NtFlushInstructionCache")
 )
 
-// VirtualAllocEx wraps kernel32!VirtualAllocEx. Returns the allocated
-// base address in the target process, or an error surfacing Win32
-// errno-0 explicitly via CallBoolErr.
 func VirtualAllocEx(proc windows.Handle, size uintptr, flAllocType, flProtect uint32) (uintptr, error) {
 	return CallBoolErr(procVirtualAllocEx,
 		uintptr(proc), 0, size,
@@ -43,8 +36,6 @@ func VirtualAllocEx(proc windows.Handle, size uintptr, flAllocType, flProtect ui
 	)
 }
 
-// VirtualProtectEx wraps kernel32!VirtualProtectEx and returns the previous
-// protection for the region.
 func VirtualProtectEx(proc windows.Handle, addr, size uintptr, flNewProtect uint32) (uint32, error) {
 	var oldProtect uint32
 	_, err := CallBoolErr(procVirtualProtectEx,
@@ -54,16 +45,13 @@ func VirtualProtectEx(proc windows.Handle, addr, size uintptr, flNewProtect uint
 	return oldProtect, err
 }
 
-// FlushInstructionCache wraps kernel32!FlushInstructionCache. Windows requires this after
-// writing bytes that are about to be executed as code; pass addr=0, size=0 to flush the
-// whole process. amd64 caches happen to be coherent, but the API contract is not.
+// FlushInstructionCache is required after writing code: amd64 happens to be coherent, but the API contract is not.
 func FlushInstructionCache(proc windows.Handle, addr, size uintptr) error {
 	_, err := CallBoolErr(procFlushInstructionCache, uintptr(proc), addr, size)
 	return err
 }
 
-// CreateRemoteThread wraps kernel32!CreateRemoteThread. Returns the new
-// thread's handle, which the caller must CloseHandle.
+// CreateRemoteThread returns a thread handle the caller must close.
 func CreateRemoteThread(proc windows.Handle, startAddr, param uintptr) (windows.Handle, error) {
 	h, err := CallBoolErr(procCreateRemoteThread,
 		uintptr(proc), 0, 0,
@@ -75,9 +63,7 @@ func CreateRemoteThread(proc windows.Handle, startAddr, param uintptr) (windows.
 	return windows.Handle(h), nil
 }
 
-// Addr* functions expose raw function pointers for the reflective loader's
-// BootstrapParams block. KnownDlls + session-consistent ASLR guarantees these
-// addresses are valid in every process spawned in the same boot session.
+// Addr* addresses are valid in the target too: KnownDlls load at the same base in every process of a boot session.
 
 func AddrLoadLibraryA() uintptr            { return procLoadLibraryA.Addr() }
 func AddrGetProcAddress() uintptr          { return procGetProcAddress.Addr() }
@@ -85,10 +71,6 @@ func AddrVirtualAlloc() uintptr            { return procVirtualAlloc.Addr() }
 func AddrVirtualProtect() uintptr          { return procVirtualProtect.Addr() }
 func AddrNtFlushInstructionCache() uintptr { return procNtFlushIC.Addr() }
 
-// EnumProcesses returns all PIDs currently visible to the caller. Backed
-// by kernel32!K32EnumProcesses (available on Windows 7+), so we do not
-// need a separate psapi.dll handle. The buffer doubles on overflow up to
-// a 1M-entry safety cap.
 func EnumProcesses() ([]uint32, error) {
 	size := uint32(1024)
 	for {
@@ -114,9 +96,7 @@ func EnumProcesses() ([]uint32, error) {
 	}
 }
 
-// QueryFullProcessImageName returns the full file-system path of the
-// executable backing the given process handle. Open the handle with
-// PROCESS_QUERY_LIMITED_INFORMATION (available to non-admin callers).
+// QueryFullProcessImageName needs only PROCESS_QUERY_LIMITED_INFORMATION, which non-admin callers can get.
 func QueryFullProcessImageName(h windows.Handle) (string, error) {
 	buf := make([]uint16, windows.MAX_PATH)
 	size := uint32(len(buf))

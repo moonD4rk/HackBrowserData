@@ -9,8 +9,7 @@ var (
 
 const swHide = 0
 
-// HideConsoleWindow hides the console window attached to the current
-// process. Returns true if the window was previously visible.
+// HideConsoleWindow hides the process's console window and reports whether it was visible.
 func HideConsoleWindow() bool {
 	hwnd, _, _ := procGetConsoleWindow.Call()
 	if hwnd == 0 {

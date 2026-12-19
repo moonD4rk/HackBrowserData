@@ -13,17 +13,9 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// ErrExecutableNotFound is returned when a browser's executable cannot be
-// located via registry App Paths or any install-location fallback.
 var ErrExecutableNotFound = errors.New("browser executable not found")
 
-// ExecutablePath resolves a browser's .exe, its own install locations first: an executable name such as browser.exe is
-// shared by more than one vendor, so App Paths or a running process may name another vendor's program.
-//  1. Hard-coded install fallbacks — the vendor's own directories.
-//  2. Registry App Paths in HKLM, then HKCU — installs elsewhere.
-//  3. Running-process probe — scan EnumProcesses for a match by exe name
-//     and return the owner's QueryFullProcessImageName. Picks up portable
-//     builds and non-standard installs that never wrote to App Paths.
+// ExecutablePath tries the vendor's install locations first, since vendors share names such as browser.exe.
 func ExecutablePath(exeName string, fallbacks []string) (string, error) {
 	return executablePath(exeName, fallbacks, appPathsLookup, runningProcessPath)
 }
@@ -36,11 +28,6 @@ func executablePath(exeName string, fallbacks []string, lookupAppPath func(strin
 	}
 
 	for _, candidate := range fallbacks {
-		// Use ExpandEnvString (kernel32!ExpandEnvironmentStringsW)
-		// rather than os.ExpandEnv: Go stdlib only understands Unix-style
-		// $VAR / ${VAR} and leaves Windows-style %VAR% untouched, which
-		// would make every fallback path fail to resolve. Verified on
-		// Windows 10 19044 + Go 1.20.14.
 		expanded, err := ExpandEnvString(candidate)
 		if err != nil {
 			continue
@@ -65,9 +52,7 @@ func executablePath(exeName string, fallbacks []string, lookupAppPath func(strin
 		ErrExecutableNotFound, exeName)
 }
 
-// runningProcessPath scans live processes for one whose image filename
-// matches exeName (case-insensitive) and returns the full path on the
-// first hit. Errors are swallowed — this is the last, best-effort probe.
+// runningProcessPath is a best-effort last probe for portable installs missing from App Paths, so it ignores errors.
 func runningProcessPath(exeName string) string {
 	pids, err := EnumProcesses()
 	if err != nil {
@@ -86,8 +71,7 @@ func runningProcessPath(exeName string) string {
 		if err != nil || path == "" {
 			continue
 		}
-		// Match the leaf filename only — a substring match against the full
-		// path would accept "chrome_proxy.exe" when we asked for "chrome.exe".
+		// Compare the leaf only: a substring match on the path would take chrome_proxy.exe for chrome.exe.
 		if strings.EqualFold(filepath.Base(path), exeName) {
 			return path
 		}

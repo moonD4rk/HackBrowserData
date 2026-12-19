@@ -4,13 +4,9 @@
 #include <stdint.h>
 #include <stddef.h>
 
-// BootstrapScratch describes the IPC contract between the C payload running
-// inside the target browser process (chrome.exe, msedge.exe, brave.exe, etc.)
-// and the Go injector in our own process. The injector allocates this as a
-// standalone RW block in the target process and passes its address to Bootstrap.
-//
-// This header is deliberately free of <windows.h> so cgo -godefs can read it
-// on macOS / Linux to regenerate the Go-side constants.
+// This header avoids <windows.h> so cgo -godefs can read it on macOS and Linux to regenerate the Go constants.
+
+// BootstrapScratch is the RW block in the target process through which the payload reports to the Go injector.
 
 typedef struct __attribute__((packed)) BootstrapScratch {
     uint8_t  dos_header_prefix[0x28];  // 0x00..0x27
@@ -36,9 +32,7 @@ typedef struct __attribute__((packed)) BootstrapParams {
     uintptr_t NtFlushInstructionCache;
 } BootstrapParams;
 
-// Byte offsets derived from the struct. These are the ONLY place raw numeric
-// offsets appear; every C and Go consumer uses these names (or the Go-side
-// constants generated from them via cgo -godefs).
+// C and Go read every offset through these names (Go via cgo -godefs), so only the struct fixes the layout.
 #define BOOTSTRAP_MARKER_OFFSET             offsetof(struct BootstrapScratch, marker)
 #define BOOTSTRAP_KEY_STATUS_OFFSET         offsetof(struct BootstrapScratch, key_status)
 #define BOOTSTRAP_KEY_STATUS_READY          0x01
@@ -48,8 +42,7 @@ typedef struct __attribute__((packed)) BootstrapParams {
 #define BOOTSTRAP_KEY_OFFSET                offsetof(struct BootstrapScratch, key)
 #define BOOTSTRAP_KEY_LEN                   32
 
-// The Go injector serializes BootstrapParams by hand, so every field offset is generated
-// here too — adding or reordering a field then changes layout.go and breaks gen-layout-verify.
+// The Go injector writes BootstrapParams by hand, so its offsets are generated too and checked by gen-layout-verify.
 #define BOOTSTRAP_PARAMS_SIZE               sizeof(struct BootstrapParams)
 #define BOOTSTRAP_PARAM_SCRATCH_BASE        offsetof(struct BootstrapParams, scratch_base)
 #define BOOTSTRAP_PARAM_LOAD_LIBRARY_A      offsetof(struct BootstrapParams, LoadLibraryA)
@@ -71,9 +64,7 @@ typedef struct __attribute__((packed)) BootstrapParams {
 #define BOOTSTRAP_MARK_ERR_IMPORTS     0xE3
 #define BOOTSTRAP_MARK_ERR_ALLOC       0xE4
 
-// Failure categories written by abe_extractor.c. Complements hresult: many
-// failures (env missing, malformed identity) have no COM HRESULT, so they need
-// a separate category code. 0 = no error / success.
+// Failure categories abe_extractor.c writes, since many failures (env missing, bad identity) have no HRESULT.
 #define ABE_ERR_OK                     0x00
 #define ABE_ERR_IDS_MISSING            0x01  // HBD_ABE_IDS missing or oversized
 #define ABE_ERR_IDS_PARSE              0x02  // HBD_ABE_IDS not valid base64 or wrong length
@@ -84,7 +75,6 @@ typedef struct __attribute__((packed)) BootstrapParams {
 #define ABE_ERR_DECRYPT_DATA           0x07  // IElevator.DecryptData returned failure HRESULT
 #define ABE_ERR_KEY_LEN                0x08  // DecryptData succeeded but wrong length
 
-// Compile-time layout verification. Any drift here = build break.
 _Static_assert(sizeof(void *) == 8, "BootstrapScratch layout assumes 64-bit");
 _Static_assert(offsetof(struct BootstrapScratch, marker)           == 0x28, "marker offset");
 _Static_assert(offsetof(struct BootstrapScratch, key_status)       == 0x29, "key_status offset");

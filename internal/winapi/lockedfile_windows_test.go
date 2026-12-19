@@ -35,14 +35,11 @@ func TestReadLockedFile_WriteThenRead(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "modified.db")
 
-	// Write initial data
 	require.NoError(t, os.WriteFile(src, []byte("initial"), 0o644))
 
-	// Open exclusively and write more data through the handle
 	handle := openExclusive(t, src)
 	defer syscall.CloseHandle(handle)
 
-	// Seek to end and write additional data
 	_, seekErr := syscall.Seek(handle, 0, 2) // SEEK_END
 	require.NoError(t, seekErr)
 	additional := []byte(" + appended data")
@@ -53,7 +50,6 @@ func TestReadLockedFile_WriteThenRead(t *testing.T) {
 	flushErr := syscall.FlushFileBuffers(handle)
 	require.NoError(t, flushErr)
 
-	// ReadLockedFile should read the full content including appended data
 	data, err := ReadLockedFile(src)
 	require.NoError(t, err)
 	assert.Equal(t, "initial + appended data", string(data),
@@ -85,8 +81,7 @@ func TestReadLockedFile_FileNotFound(t *testing.T) {
 	require.Error(t, err)
 }
 
-// openExclusive opens a file with exclusive lock (dwShareMode=0),
-// simulating Chrome's PRAGMA locking_mode=EXCLUSIVE behavior.
+// openExclusive uses share mode 0, which locks the file the way Chrome's locking_mode=EXCLUSIVE does.
 func openExclusive(t *testing.T, path string) syscall.Handle {
 	t.Helper()
 	srcPtr, err := syscall.UTF16PtrFromString(path)
