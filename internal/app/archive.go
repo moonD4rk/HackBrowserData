@@ -14,13 +14,15 @@ import (
 
 // ArchiveFlags are archive's command-line values as cobra parsed them.
 type ArchiveFlags struct {
-	Browser    string
-	Categories string
-	OutputPath string
+	Browser     string
+	ProfilePath string
+	Categories  string
+	OutputPath  string
 }
 
 type ArchiveOptions struct {
 	Browsers    []browser.Browser
+	ProfilePath string // -p, for the one browser in Browsers; "" when not given
 	HomeDir     string
 	Categories  []category.Category
 	ArchivePath string
@@ -30,6 +32,10 @@ type ArchiveOptions struct {
 // ValidateArchive takes no keychain password: an archive copies files and reads no secret.
 func ValidateArchive(flags ArchiveFlags) (ArchiveOptions, error) {
 	browsers, err := parseBrowsers(flags.Browser)
+	if err != nil {
+		return ArchiveOptions{}, err
+	}
+	profilePath, err := parseProfilePath(browsers, flags.ProfilePath)
 	if err != nil {
 		return ArchiveOptions{}, err
 	}
@@ -45,7 +51,8 @@ func ValidateArchive(flags ArchiveFlags) (ArchiveOptions, error) {
 		return ArchiveOptions{}, err
 	}
 	return ArchiveOptions{
-		Browsers: browsers, HomeDir: home, Categories: categories, ArchivePath: flags.OutputPath, Owner: sudo.Invoker(),
+		Browsers: browsers, ProfilePath: profilePath, HomeDir: home, Categories: categories,
+		ArchivePath: flags.OutputPath, Owner: sudo.Invoker(),
 	}, nil
 }
 
@@ -58,7 +65,7 @@ type ArchiveSummary struct {
 
 // Archive writes nothing when its Discovery has no dirs, or when none of their files could be captured.
 func Archive(ctx context.Context, options ArchiveOptions) (Discovery, ArchiveSummary, error) {
-	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir})
+	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir, ProfilePath: options.ProfilePath})
 	if len(discovery.Dirs) == 0 {
 		return discovery, ArchiveSummary{}, nil
 	}

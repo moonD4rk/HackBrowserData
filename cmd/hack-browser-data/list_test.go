@@ -43,16 +43,20 @@ func TestListGoldenSafari(t *testing.T) {
 // assertListGoldens compares with the fixture's paths as placeholders, so one golden serves every OS.
 func assertListGoldens(t *testing.T, prefix string, paths *strings.Replacer) {
 	t.Helper()
-	for _, detail := range []bool{false, true} {
+	for _, variant := range []struct {
+		name string
+		args []string
+	}{
+		{name: prefix + ".golden"},
+		{name: prefix + "-detail.golden", args: []string{"--detail"}},
+		{name: prefix + "-json.golden", args: []string{"--json"}},
+		{name: prefix + "-detail-json.golden", args: []string{"--detail", "--json"}},
+	} {
 		var out bytes.Buffer
 		command := newListCommand()
 		command.SetOut(&out)
-		name, args := prefix+".golden", []string{}
-		if detail {
-			name, args = prefix+"-detail.golden", []string{"--detail"}
-		}
-		runCmd(t, command, args...)
-		golden.Assert(t, name, paths.Replace(out.String()))
+		runCmd(t, command, variant.args...)
+		golden.Assert(t, variant.name, paths.Replace(unescapeBackslashes(out.String())))
 	}
 }
 

@@ -72,20 +72,69 @@ func homeDir() (string, error) {
 
 const allBrowsers = "all"
 
-// parseBrowsers accepts all or one of this OS's browser names; a name from another OS's table has nothing to find here.
+// parseBrowsers accepts all or a comma-separated list of this OS's browser names; a name from another OS's table has
+// nothing to find here. The browsers come back in table order, each once, because that is the output's order.
 func parseBrowsers(value string) ([]browser.Browser, error) {
-	name := strings.ToLower(strings.TrimSpace(value))
-	if name == "" || name == allBrowsers {
+	if isAllBrowsers(value) {
 		return browser.Supported(), nil
 	}
+	names := splitNames(value)
+	if len(names) == 0 {
+		return nil, &FlagError{Err: errors.New("no browsers specified")}
+	}
+	named := make(map[string]bool, len(names))
+	for _, name := range names {
+		named[name] = true
+	}
+	var browsers []browser.Browser
 	for _, supportedBrowser := range browser.Supported() {
-		if supportedBrowser.Name == name {
-			return []browser.Browser{supportedBrowser}, nil
+		if named[supportedBrowser.Name] {
+			browsers = append(browsers, supportedBrowser)
+			delete(named, supportedBrowser.Name)
 		}
 	}
-	return nil, &FlagError{
-		Err: fmt.Errorf("unknown browser %q, available: %s|%s", value, allBrowsers, strings.Join(browser.Names(), "|")),
+	for _, name := range names {
+		if named[name] {
+			return nil, &FlagError{
+				Err: fmt.Errorf("unknown browser %q, available: %s|%s", name, allBrowsers, strings.Join(browser.Names(), ",")),
+			}
+		}
 	}
+	return browsers, nil
+}
+
+// isAllBrowsers treats an empty -b as all, which is what leaving the flag out means.
+func isAllBrowsers(value string) bool {
+	value = strings.TrimSpace(value)
+	return value == "" || strings.EqualFold(value, allBrowsers)
+}
+
+func splitNames(value string) []string {
+	var names []string
+	for _, name := range strings.Split(value, ",") {
+		if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// parseProfilePath takes -p for exactly one browser: one directory cannot be the data of several.
+func parseProfilePath(browsers []browser.Browser, path string) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+	if len(browsers) != 1 {
+		return "", &FlagError{Err: errors.New("-p needs -b to name exactly one browser")}
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("profile path: %w", err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("profile path %s: not a directory", path)
+	}
+	return path, nil
 }
 
 // parseCategories keeps a repeated category once, or its records would be exported twice.

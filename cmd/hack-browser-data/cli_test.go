@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -39,17 +40,25 @@ func TestUsageErrorsGolden(t *testing.T) {
 	for _, args := range [][]string{
 		{"-b", "nosuch"},
 		{"dump", "-b", "nosuch"},
+		{"dump", "-b", "chrome,nosuch"},
+		{"dump", "-b", ","},
+		{"dump", "-p", "nosuch"},
+		{"dump", "-b", "chrome,firefox", "-p", "nosuch"},
 		{"dump", "-c", "nosuch"},
 		{"dump", "-f", "xml"},
 		{"dump", "--max-storage-value", "-1"},
 		{"dump", "--keychain-pw", "secret", "--keychain-pw-stdin"},
 		{"dumpkeys", "-b", "nosuch"},
+		{"dumpkeys", "-p", "nosuch"},
 		{"archive", "-c", "nosuch"},
+		{"archive", "-p", "nosuch"},
 		{"restore"},
 		{"restore", "--keys", "keys.json"},
 		{"restore", "--keys", "keys.json", "--data-dir", "data", "--data-zip", "data.zip"},
 		{"restore", "--keys", "keys.json", "--data-dir", "nosuch"},
 		{"list", "--nosuch"},
+		{"list", "-b", "nosuch"},
+		{"list", "-p", "nosuch"},
 		{"nosuch"},
 	} {
 		root, screen, err := runRoot(args...)
@@ -100,6 +109,47 @@ func TestNothingFound(t *testing.T) {
 		assert.NoFileExists(t, keyPath)
 		assert.Empty(t, screen)
 	})
+}
+
+// TestProfilePath guards -p on the commands that lacked it: an install the table does not know could not be archived.
+func TestProfilePath(t *testing.T) {
+	setHome(t, t.TempDir())
+	custom := filepath.Join(t.TempDir(), "User Data")
+	browsertest.WriteChromiumUserDataDir(t, custom, "chrome")
+
+	_, screen, err := runRoot("list", "-b", "chrome", "-p", custom)
+	require.NoError(t, err)
+	assert.Contains(t, screen, filepath.Join(custom, "Default"))
+
+	archivePath := filepath.Join(t.TempDir(), "browser-data.zip")
+	_, _, err = runRoot("archive", "-b", "chrome", "-p", custom, "-o", archivePath)
+	require.NoError(t, err)
+	assert.FileExists(t, archivePath)
+
+	_, screen, err = runRoot("list", "-b", "chrome", "-p", t.TempDir())
+	require.NoError(t, err)
+	assert.Contains(t, screen, "No Chrome profile data found in ")
+}
+
+// TestJSONSummary pins the summary a script reads: stdout holds the JSON document and nothing else.
+func TestJSONSummary(t *testing.T) {
+	home := t.TempDir()
+	setHome(t, home)
+
+	summary, err := runStdout("dump", "--json", "-d", filepath.Join(t.TempDir(), "results"))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"results": [], "browser_failures": [], "files": []}`, summary, "nothing found is still a document")
+
+	browsertest.WriteFirefoxUserDataDir(t, userDataDirOf(t, home, "firefox"))
+	outputDir := filepath.Join(t.TempDir(), "results")
+	summary, err = runStdout("dump", "--json", "-d", outputDir)
+	require.NoError(t, err)
+	golden.Assert(t, "dump-summary.golden", strings.ReplaceAll(unescapeBackslashes(summary), outputDir, "<results>"))
+}
+
+// unescapeBackslashes undoes the JSON escaping of a Windows path, so a path placeholder still matches it.
+func unescapeBackslashes(document string) string {
+	return strings.ReplaceAll(document, `\\`, `\`)
 }
 
 // TestNothingToExport pins one answer from both cross-host commands when the browsers found hold no Chromium data.
@@ -157,6 +207,17 @@ func runRoot(args ...string) (*cobra.Command, string, error) {
 	root.SetArgs(args)
 	err := root.Execute()
 	return root, strings.ReplaceAll(screen.String(), browserNames(), browsersPlaceholder), err
+}
+
+// runStdout returns only what a run wrote to stdout, which is all a script reading --json sees.
+func runStdout(args ...string) (string, error) {
+	var stdout bytes.Buffer
+	root := newRootCommand()
+	root.SetOut(&stdout)
+	root.SetErr(io.Discard)
+	root.SetArgs(args)
+	err := root.Execute()
+	return stdout.String(), err
 }
 
 func commandLine(args []string) string {
