@@ -62,7 +62,7 @@ func TestTableRows(t *testing.T) {
 	}
 }
 
-// TestABEElevatorIdentities catches a malformed GUID or slot here, since on Windows it only shows as a failed decrypt.
+// TestABEElevatorIdentities catches a malformed identity here, since on Windows it only shows as a failed decrypt.
 func TestABEElevatorIdentities(t *testing.T) {
 	guid := regexp.MustCompile(`^\{[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}\}$`)
 	for _, browser := range browsers {
@@ -72,6 +72,7 @@ func TestABEElevatorIdentities(t *testing.T) {
 		}
 		assert.Truef(t, guid.MatchString(elevator.CLSID), "%s: malformed CLSID %q", browser.Name, elevator.CLSID)
 		assert.NotEmptyf(t, elevator.IIDs, "%s: no elevator IIDs", browser.Name)
+		assert.LessOrEqualf(t, len(elevator.IIDs), 4, "%s: more IIDs than the payload's MAX_IIDS (4)", browser.Name)
 		for _, iid := range elevator.IIDs {
 			assert.Truef(t, guid.MatchString(iid), "%s: malformed IID %q", browser.Name, iid)
 		}

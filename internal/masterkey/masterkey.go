@@ -49,12 +49,10 @@ type LoginKeychain interface {
 	GenericPassword(ctx context.Context, account string) ([]byte, error)
 }
 
-// ABEElevator names a Chromium fork's elevation-service COM object: the class to
-// create, its IElevator IIDs, and the vtable slot of DecryptData. The Go browser
-// table is the sole source of these; the payload is handed them and never guesses.
+// ABEElevator identifies a fork's elevation service for the payload, which cannot tell channels apart by exe name.
 type ABEElevator struct {
-	CLSID string   // elevation service CLSID, braced, e.g. "{708860E0-F641-4611-8895-7D867DD3675B}"
-	IIDs  []string // IElevator IIDs, braced; newest first, as the payload tries them
+	CLSID string   // braced, e.g. "{708860E0-F641-4611-8895-7D867DD3675B}"
+	IIDs  []string // braced, newest first: the payload keeps the first one the service still answers
 	Slot  uint8    // DecryptData's vtable index: Chrome/Brave/CocCoc 5, Edge 8, Avast 13
 }
 

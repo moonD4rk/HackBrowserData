@@ -108,8 +108,7 @@ func loadEncryptedKey(localStatePath string) ([]byte, error) {
 	return decoded[len(appbPrefix):], nil
 }
 
-// packElevator serializes an ABEElevator into the HBD_ABE_IDS blob the payload
-// reads: slot, IID count, the CLSID, then each IID as a 16-byte GUID.
+// packElevator writes the HBD_ABE_IDS blob that ParseElevator in abe_extractor.c reads: slot, count, CLSID, IIDs.
 func packElevator(e *ABEElevator) ([]byte, error) {
 	clsid, err := windows.GUIDFromString(e.CLSID)
 	if err != nil {
@@ -130,8 +129,7 @@ func packElevator(e *ABEElevator) ([]byte, error) {
 	return blob, nil
 }
 
-// guidBytes lays a GUID out as the 16 bytes it occupies in memory, so the payload
-// rebuilds it with a plain copy.
+// guidBytes uses the in-memory GUID layout, so the payload copies it straight into a GUID.
 func guidBytes(g windows.GUID) []byte {
 	b := make([]byte, 16)
 	binary.LittleEndian.PutUint32(b[0:], g.Data1)
