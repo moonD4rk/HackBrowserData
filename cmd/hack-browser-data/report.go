@@ -9,6 +9,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/moond4rk/hackbrowserdata/internal/app"
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/export"
 	"github.com/moond4rk/hackbrowserdata/internal/log"
@@ -51,6 +52,14 @@ func warnRootOwned(err error) {
 	if err != nil {
 		log.Warnf("%v; the output stays owned by root", err)
 	}
+}
+
+// nothingFound names the -p directory when one was given, because then nowhere else was looked in.
+func nothingFound(browsers []browser.Browser, profilePath string) string {
+	if profilePath != "" {
+		return fmt.Sprintf("no %s profile data found in %s", browsers[0].DisplayName, profilePath)
+	}
+	return "no browsers found"
 }
 
 // printFailures lists what a run could not read in the summary's own rows, and prints nothing when it read everything.

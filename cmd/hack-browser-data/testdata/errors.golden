@@ -6,6 +6,22 @@ $ hack-browser-data dump -b nosuch
 Error: unknown browser "nosuch", available: all|<browsers>
 <usage: hack-browser-data dump>
 
+$ hack-browser-data dump -b chrome,nosuch
+Error: unknown browser "nosuch", available: all|<browsers>
+<usage: hack-browser-data dump>
+
+$ hack-browser-data dump -b ,
+Error: no browsers specified
+<usage: hack-browser-data dump>
+
+$ hack-browser-data dump -p nosuch
+Error: -p needs -b to name exactly one browser
+<usage: hack-browser-data dump>
+
+$ hack-browser-data dump -b chrome,firefox -p nosuch
+Error: -p needs -b to name exactly one browser
+<usage: hack-browser-data dump>
+
 $ hack-browser-data dump -c nosuch
 Error: unknown category: "nosuch", available: all|password,cookie,bookmark,history,download,creditcard,extension,localstorage,sessionstorage
 <usage: hack-browser-data dump>
@@ -26,8 +42,16 @@ $ hack-browser-data dumpkeys -b nosuch
 Error: unknown browser "nosuch", available: all|<browsers>
 <usage: hack-browser-data dumpkeys>
 
+$ hack-browser-data dumpkeys -p nosuch
+Error: -p needs -b to name exactly one browser
+<usage: hack-browser-data dumpkeys>
+
 $ hack-browser-data archive -c nosuch
 Error: unknown category: "nosuch", available: all|password,cookie,bookmark,history,download,creditcard,extension,localstorage,sessionstorage
+<usage: hack-browser-data archive>
+
+$ hack-browser-data archive -p nosuch
+Error: -p needs -b to name exactly one browser
 <usage: hack-browser-data archive>
 
 $ hack-browser-data restore
@@ -47,6 +71,14 @@ Error: data dir "nosuch" does not exist
 
 $ hack-browser-data list --nosuch
 Error: unknown flag: --nosuch
+<usage: hack-browser-data list>
+
+$ hack-browser-data list -b nosuch
+Error: unknown browser "nosuch", available: all|<browsers>
+<usage: hack-browser-data list>
+
+$ hack-browser-data list -p nosuch
+Error: -p needs -b to name exactly one browser
 <usage: hack-browser-data list>
 
 $ hack-browser-data nosuch

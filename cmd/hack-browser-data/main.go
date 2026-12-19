@@ -51,9 +51,11 @@ GitHub: https://github.com/moonD4rk/HackBrowserData`,
 	for _, command := range root.Commands() {
 		silenceWhenStopped(command)
 		hideUsageUnlessFlagError(command)
+		printBoolFlagsPlainly(command)
 	}
 	silenceWhenStopped(root)
 	hideUsageUnlessFlagError(root)
+	printBoolFlagsPlainly(root)
 	return root
 }
 

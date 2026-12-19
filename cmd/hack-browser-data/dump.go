@@ -23,7 +23,8 @@ func newDumpCommand() *cobra.Command {
 		Short: "Extract and decrypt browser data (default command)",
 		Example: `  hack-browser-data dump
   hack-browser-data dump -b chrome -c password,cookie
-  hack-browser-data dump -b chrome -f json -d output
+  hack-browser-data dump -b chrome,edge -f json -d output
+  hack-browser-data dump -b chrome -p "/path/to/User Data/Profile 1"
   hack-browser-data dump -f cookie-editor
   hack-browser-data dump --zip`,
 		RunE: func(command *cobra.Command, args []string) error {
@@ -31,9 +32,8 @@ func newDumpCommand() *cobra.Command {
 		},
 	}
 
-	command.Flags().StringVarP(&flags.Browser, "browser", "b", "all", "target browser: all|"+browserNames())
+	addBrowserFlags(command, &flags.Browser, &flags.ProfilePath)
 	command.Flags().StringVarP(&flags.Categories, "category", "c", "all", "data categories (comma-separated): all|"+categoryNames())
-	command.Flags().StringVarP(&flags.ProfilePath, "profile-path", "p", "", "custom profile dir path, get with chrome://version")
 	addOutputFlags(command, &flags.Output)
 	addPasswordFlags(command, &keychainFlags, "keychain-pw", "macOS keychain password")
 	addPasswordFlags(command, &firefoxFlags, "firefox-pw", "Firefox primary password")
@@ -57,11 +57,7 @@ func runDump(ctx context.Context, stderr io.Writer, flags app.DumpFlags, keychai
 	}
 	if len(discovery.Dirs) == 0 {
 		printFailures(stderr, discovery.DirFailures, nil)
-		if options.ProfilePath != "" {
-			log.Warnf("no %s profile data found in %s", options.Browsers[0].DisplayName, options.ProfilePath)
-		} else {
-			log.Warnf("no browsers found")
-		}
+		log.Warnf("%s", nothingFound(options.Browsers, options.ProfilePath))
 		return nil
 	}
 	// A stopped run says nothing of the keychain: the stop itself may be what left it locked.

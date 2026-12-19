@@ -28,7 +28,7 @@ func newArchiveCommand() *cobra.Command {
 			}
 			printFailures(command.ErrOrStderr(), discovery.DirFailures, summary.Skipped)
 			if len(discovery.Dirs) == 0 {
-				log.Warnf("no browsers found")
+				log.Warnf("%s", nothingFound(options.Browsers, options.ProfilePath))
 				return nil
 			}
 			if summary.Entries == 0 {
@@ -40,7 +40,7 @@ func newArchiveCommand() *cobra.Command {
 		},
 	}
 
-	command.Flags().StringVarP(&flags.Browser, "browser", "b", "all", "target browser: all|"+browserNames())
+	addBrowserFlags(command, &flags.Browser, &flags.ProfilePath)
 	command.Flags().StringVarP(&flags.Categories, "category", "c", "all", "data categories (comma-separated): all|"+categoryNames())
 	command.Flags().StringVarP(&flags.OutputPath, "output", "o", "browser-data.zip", "output archive of decryption-relevant browser files")
 

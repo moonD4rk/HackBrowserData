@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -29,6 +30,12 @@ func TestValidateDump(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, browser.Supported(), options.Browsers)
 	assert.Equal(t, category.All(), options.Categories)
+
+	options, err = ValidateDump(DumpFlags{Browser: "firefox, Chrome,firefox", Categories: "all", Output: OutputFlags{Format: "json"}})
+	require.NoError(t, err)
+	require.Len(t, options.Browsers, 2, "a repeated browser runs once")
+	assert.Equal(t, "chrome", options.Browsers[0].Name, "table order, which is output order")
+	assert.Equal(t, "firefox", options.Browsers[1].Name)
 }
 
 func TestValidateDump_RejectsBadInput(t *testing.T) {
@@ -40,6 +47,8 @@ func TestValidateDump_RejectsBadInput(t *testing.T) {
 		"no category":          {Categories: " , ", Output: OutputFlags{Format: "json"}},
 		"unknown format":       {Categories: "all", Output: OutputFlags{Format: "xml"}},
 		"unknown browser":      {Browser: "bogus", Categories: "all", Output: OutputFlags{Format: "json"}},
+		"unknown in a list":    {Browser: "chrome,bogus", Categories: "all", Output: OutputFlags{Format: "json"}},
+		"no browser":           {Browser: " , ", Categories: "all", Output: OutputFlags{Format: "json"}},
 		"another OS's browser": {Browser: otherOSBrowser(t), Categories: "all", Output: OutputFlags{Format: "json"}},
 		"-d below a file":      {Categories: "all", Output: OutputFlags{Format: "json", Dir: filepath.Join(file, "out")}},
 		"-d is a file":         {Categories: "all", Output: OutputFlags{Format: "json", Dir: file}},
@@ -85,9 +94,36 @@ func TestValidateDump_RejectsAnOutputDirThatCannotBeCreated(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// TestValidateDump_IgnoresProfilePathForAllBrowsers keeps -p without a named browser ignored, as before; it is reported.
-func TestValidateDump_IgnoresProfilePathForAllBrowsers(t *testing.T) {
-	options, err := ValidateDump(DumpFlags{Browser: "all", Categories: "all", Output: OutputFlags{Format: "json"}, ProfilePath: filepath.Join(t.TempDir(), "missing")})
-	require.NoError(t, err)
-	assert.Empty(t, options.ProfilePath)
+// TestValidate_ProfilePathNeedsOneBrowser: one directory is one browser's data, so -p with all or a list is refused
+// by every command that takes it, where it used to be dropped with a warning and every browser scanned.
+func TestValidate_ProfilePathNeedsOneBrowser(t *testing.T) {
+	profilePath := t.TempDir()
+	output := OutputFlags{Format: "json", Dir: t.TempDir()}
+	archivePath := filepath.Join(t.TempDir(), "browser-data.zip")
+	for _, testCase := range []struct {
+		browsers string
+		accepted bool
+	}{
+		{browsers: "chrome", accepted: true},
+		{browsers: "all"},
+		{browsers: ""},
+		{browsers: "chrome,firefox"},
+	} {
+		var kept []string
+		dump, dumpErr := ValidateDump(DumpFlags{Browser: testCase.browsers, ProfilePath: profilePath, Categories: "all", Output: output})
+		dumpKeys, dumpKeysErr := ValidateDumpKeys(DumpKeysFlags{Browser: testCase.browsers, ProfilePath: profilePath})
+		archive, archiveErr := ValidateArchive(ArchiveFlags{
+			Browser: testCase.browsers, ProfilePath: profilePath, Categories: "all", OutputPath: archivePath,
+		})
+		list, listErr := ValidateList(ListFlags{Browser: testCase.browsers, ProfilePath: profilePath})
+		for name, err := range map[string]error{"dump": dumpErr, "dumpkeys": dumpKeysErr, "archive": archiveErr, "list": listErr} {
+			var flagErr *FlagError
+			assert.Equal(t, testCase.accepted, err == nil, "%s -b %q", name, testCase.browsers)
+			assert.Equal(t, !testCase.accepted, errors.As(err, &flagErr), "%s -b %q", name, testCase.browsers)
+		}
+		if testCase.accepted {
+			kept = []string{dump.ProfilePath, dumpKeys.ProfilePath, archive.ProfilePath, list.ProfilePath}
+			assert.Equal(t, []string{profilePath, profilePath, profilePath, profilePath}, kept)
+		}
+	}
 }

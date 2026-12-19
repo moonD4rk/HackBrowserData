@@ -39,17 +39,25 @@ func TestUsageErrorsGolden(t *testing.T) {
 	for _, args := range [][]string{
 		{"-b", "nosuch"},
 		{"dump", "-b", "nosuch"},
+		{"dump", "-b", "chrome,nosuch"},
+		{"dump", "-b", ","},
+		{"dump", "-p", "nosuch"},
+		{"dump", "-b", "chrome,firefox", "-p", "nosuch"},
 		{"dump", "-c", "nosuch"},
 		{"dump", "-f", "xml"},
 		{"dump", "--max-storage-value", "-1"},
 		{"dump", "--keychain-pw", "secret", "--keychain-pw-stdin"},
 		{"dumpkeys", "-b", "nosuch"},
+		{"dumpkeys", "-p", "nosuch"},
 		{"archive", "-c", "nosuch"},
+		{"archive", "-p", "nosuch"},
 		{"restore"},
 		{"restore", "--keys", "keys.json"},
 		{"restore", "--keys", "keys.json", "--data-dir", "data", "--data-zip", "data.zip"},
 		{"restore", "--keys", "keys.json", "--data-dir", "nosuch"},
 		{"list", "--nosuch"},
+		{"list", "-b", "nosuch"},
+		{"list", "-p", "nosuch"},
 		{"nosuch"},
 	} {
 		root, screen, err := runRoot(args...)
@@ -100,6 +108,26 @@ func TestNothingFound(t *testing.T) {
 		assert.NoFileExists(t, keyPath)
 		assert.Empty(t, screen)
 	})
+}
+
+// TestProfilePath guards -p on the commands that lacked it: an install the table does not know could not be archived.
+func TestProfilePath(t *testing.T) {
+	setHome(t, t.TempDir())
+	custom := filepath.Join(t.TempDir(), "User Data")
+	browsertest.WriteChromiumUserDataDir(t, custom, "chrome")
+
+	_, screen, err := runRoot("list", "-b", "chrome", "-p", custom)
+	require.NoError(t, err)
+	assert.Contains(t, screen, filepath.Join(custom, "Default"))
+
+	archivePath := filepath.Join(t.TempDir(), "browser-data.zip")
+	_, _, err = runRoot("archive", "-b", "chrome", "-p", custom, "-o", archivePath)
+	require.NoError(t, err)
+	assert.FileExists(t, archivePath)
+
+	_, screen, err = runRoot("list", "-b", "chrome", "-p", t.TempDir())
+	require.NoError(t, err)
+	assert.Contains(t, screen, "No Chrome profile data found in ")
 }
 
 // TestNothingToExport pins one answer from both cross-host commands when the browsers found hold no Chromium data.

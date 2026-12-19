@@ -8,12 +8,32 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/moond4rk/hackbrowserdata/internal/golden"
 )
 
 func TestFlagSurface(t *testing.T) {
 	golden.Assert(t, "flags.golden", flagSurface(newRootCommand()))
+}
+
+// TestBoolFlagsNeedNoValue guards plainBool: hiding a flag's boolean nature from the help must not hide it from parsing.
+func TestBoolFlagsNeedNoValue(t *testing.T) {
+	for _, command := range sortedCommands(newRootCommand()) {
+		for _, flag := range sortedFlags(command.Flags()) {
+			if flag.Value.Type() != "bool" {
+				continue
+			}
+			for _, testCase := range []struct{ argument, want string }{
+				{argument: "--" + flag.Name, want: "true"},
+				{argument: "--" + flag.Name + "=false", want: "false"},
+			} {
+				require.NoError(t, command.ParseFlags([]string{testCase.argument}), "%s %s", command.CommandPath(), testCase.argument)
+				assert.Equal(t, testCase.want, flag.Value.String(), "%s %s", command.CommandPath(), testCase.argument)
+			}
+		}
+	}
 }
 
 func flagSurface(root *cobra.Command) string {

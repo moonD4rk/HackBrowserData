@@ -33,7 +33,7 @@ func newDumpKeysCommand() *cobra.Command {
 			}
 			printFailures(command.ErrOrStderr(), discovery.DirFailures, nil)
 			if len(discovery.Dirs) == 0 {
-				log.Warnf("no browsers found")
+				log.Warnf("%s", nothingFound(options.Browsers, options.ProfilePath))
 				return nil
 			}
 			if summary.KeychainErr != nil {
@@ -48,7 +48,7 @@ func newDumpKeysCommand() *cobra.Command {
 		},
 	}
 
-	command.Flags().StringVarP(&flags.Browser, "browser", "b", "all", "target browser: all|"+browserNames())
+	addBrowserFlags(command, &flags.Browser, &flags.ProfilePath)
 	command.Flags().StringVarP(&flags.OutputPath, "output", "o", "", "output file (default: stdout)")
 	addPasswordFlags(command, &keychainFlags, "keychain-pw", "macOS keychain password")
 
