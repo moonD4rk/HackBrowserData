@@ -18,6 +18,7 @@ const (
 	ComErrOffset         = C.BOOTSTRAP_COMERR_OFFSET
 	KeyOffset            = C.BOOTSTRAP_KEY_OFFSET
 	KeyLen               = C.BOOTSTRAP_KEY_LEN
+	ScratchSize          = C.BOOTSTRAP_SCRATCH_SIZE
 
 	ParamsSize          = C.BOOTSTRAP_PARAMS_SIZE
 	ParamScratchBase    = C.BOOTSTRAP_PARAM_SCRATCH_BASE

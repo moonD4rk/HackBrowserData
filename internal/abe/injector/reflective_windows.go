@@ -182,10 +182,9 @@ func writeRemotePayload(proc windows.Handle, payload []byte) (uintptr, error) {
 }
 
 func allocateScratch(proc windows.Handle) (uintptr, error) {
-	// Scratch gets its own RW block so the payload image can stay execute-only; it keeps the old offsets.
-	const scratchSize = bootstrap.KeyOffset + bootstrap.KeyLen
+	// Scratch gets its own RW block so the payload image can stay execute-only.
 	remoteBase, err := winapi.VirtualAllocEx(proc,
-		uintptr(scratchSize),
+		uintptr(bootstrap.ScratchSize),
 		uint32(windows.MEM_COMMIT|windows.MEM_RESERVE),
 		uint32(windows.PAGE_READWRITE),
 	)
@@ -287,7 +286,7 @@ func runAndWait(proc windows.Handle, remoteBase uintptr, loaderRVA uint32, param
 
 // readScratch errs only when our own read fails; a failure the payload reports comes back in the result.
 func readScratch(proc windows.Handle, remoteBase uintptr) (scratchResult, error) {
-	buf := make([]byte, bootstrap.KeyOffset+bootstrap.KeyLen)
+	buf := make([]byte, bootstrap.ScratchSize)
 	var n uintptr
 	if err := windows.ReadProcessMemory(proc, remoteBase, &buf[0], uintptr(len(buf)), &n); err != nil {
 		return scratchResult{}, fmt.Errorf("read scratch: %w", err)

@@ -41,6 +41,7 @@ typedef struct __attribute__((packed)) BootstrapParams {
 #define BOOTSTRAP_COMERR_OFFSET             offsetof(struct BootstrapScratch, com_err)
 #define BOOTSTRAP_KEY_OFFSET                offsetof(struct BootstrapScratch, key)
 #define BOOTSTRAP_KEY_LEN                   32
+#define BOOTSTRAP_SCRATCH_SIZE              sizeof(struct BootstrapScratch)
 
 // The Go injector writes BootstrapParams by hand, so its offsets are generated too and checked by gen-layout-verify.
 #define BOOTSTRAP_PARAMS_SIZE               sizeof(struct BootstrapParams)
@@ -81,6 +82,7 @@ _Static_assert(offsetof(struct BootstrapScratch, hresult)          == 0x2C, "hre
 _Static_assert(offsetof(struct BootstrapScratch, com_err)          == 0x30, "com_err offset");
 _Static_assert(offsetof(struct BootstrapScratch, key)              == 0x40, "key offset");
 _Static_assert(sizeof(((struct BootstrapScratch *)0)->key)         == 32, "key length");
+_Static_assert(sizeof(struct BootstrapScratch)                     == 0x60, "scratch size");
 _Static_assert(sizeof(struct BootstrapParams)                      == 48, "bootstrap params size");
 
 #endif // HBD_ABE_BOOTSTRAP_LAYOUT_H

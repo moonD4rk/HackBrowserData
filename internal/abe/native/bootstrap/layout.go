@@ -12,6 +12,7 @@ const (
 	ComErrOffset         = 0x30
 	KeyOffset            = 0x40
 	KeyLen               = 0x20
+	ScratchSize          = 0x60
 
 	ParamsSize          = 0x30
 	ParamScratchBase    = 0x0
