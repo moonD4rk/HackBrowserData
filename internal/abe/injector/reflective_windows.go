@@ -76,7 +76,7 @@ func (r *Reflective) Inject(exePath string, payload []byte, env map[string]strin
 		return nil, err
 	}
 
-	if err := runAndWait(pi.Process, remoteBase, loaderRVA, paramsBase, r.wait()); err != nil {
+	if err := runAndWait(pi.Process, remoteBase, scratchBase, loaderRVA, paramsBase, r.wait()); err != nil {
 		return nil, err
 	}
 
@@ -255,7 +255,7 @@ func writeBootstrapParams(proc windows.Handle, scratchBase uintptr) (uintptr, er
 // stillActive is STILL_ACTIVE, the exit code GetExitCodeProcess reports for a process that is still running.
 const stillActive uint32 = 259
 
-func runAndWait(proc windows.Handle, remoteBase uintptr, loaderRVA uint32, param uintptr, wait time.Duration) error {
+func runAndWait(proc windows.Handle, remoteBase, scratchBase uintptr, loaderRVA uint32, param uintptr, wait time.Duration) error {
 	entry := remoteBase + uintptr(loaderRVA)
 	hThread, err := winapi.CreateRemoteThread(proc, entry, param)
 	if err != nil {
@@ -279,7 +279,12 @@ func runAndWait(proc windows.Handle, remoteBase uintptr, loaderRVA uint32, param
 	case windows.WAIT_OBJECT_0:
 		return nil
 	case uint32(windows.WAIT_TIMEOUT):
-		return fmt.Errorf("injector: remote Bootstrap thread timed out after %s", wait)
+		// The thread is still live, so the marker tells which Bootstrap step it is stuck on.
+		marker := "unavailable"
+		if res, readErr := readScratch(proc, scratchBase); readErr == nil {
+			marker = fmt.Sprintf("0x%02x", res.Marker)
+		}
+		return fmt.Errorf("injector: remote Bootstrap thread timed out after %s (last marker %s)", wait, marker)
 	default:
 		return fmt.Errorf("injector: remote Bootstrap thread wait returned 0x%x", state)
 	}
