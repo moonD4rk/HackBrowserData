@@ -1,0 +1,215 @@
+{
+  "browsers": [
+    {
+      "browser": "safari",
+      "name": "Safari",
+      "path": "<library>",
+      "profiles": [
+        {
+          "name": "default",
+          "path": "<library>/Safari"
+        },
+        {
+          "name": "Work",
+          "path": "<library>/Containers/com.apple.Safari/Data/Library/Safari/Profiles/5604E6F5-02ED-4E40-8249-63DE7BC986C8"
+        },
+        {
+          "name": "profile-9a1b2c3d",
+          "path": "<library>/Containers/com.apple.Safari/Data/Library/Safari/Profiles/9A1B2C3D-4E5F-4A6B-8C7D-0E1F2A3B4C5D"
+        }
+      ]
+    }
+  ],
+  "browser_failures": [],
+  "counts": [
+    {
+      "browser": "safari",
+      "profile": "default",
+      "category": "creditcard",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "default",
+      "category": "sessionstorage",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "Work",
+      "category": "password",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "Work",
+      "category": "bookmark",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "Work",
+      "category": "creditcard",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "Work",
+      "category": "extension",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "Work",
+      "category": "sessionstorage",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "profile-9a1b2c3d",
+      "category": "password",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "profile-9a1b2c3d",
+      "category": "cookie",
+      "outcome": "absent",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "profile-9a1b2c3d",
+      "category": "bookmark",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "profile-9a1b2c3d",
+      "category": "creditcard",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "profile-9a1b2c3d",
+      "category": "extension",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "profile-9a1b2c3d",
+      "category": "localstorage",
+      "outcome": "absent",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "profile-9a1b2c3d",
+      "category": "sessionstorage",
+      "outcome": "unsupported",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "default",
+      "category": "password",
+      "outcome": "absent",
+      "records": 0
+    },
+    {
+      "browser": "safari",
+      "profile": "default",
+      "category": "cookie",
+      "outcome": "ok",
+      "records": 4
+    },
+    {
+      "browser": "safari",
+      "profile": "default",
+      "category": "bookmark",
+      "outcome": "ok",
+      "records": 6
+    },
+    {
+      "browser": "safari",
+      "profile": "default",
+      "category": "history",
+      "outcome": "ok",
+      "records": 4
+    },
+    {
+      "browser": "safari",
+      "profile": "default",
+      "category": "download",
+      "outcome": "ok",
+      "records": 2
+    },
+    {
+      "browser": "safari",
+      "profile": "default",
+      "category": "extension",
+      "outcome": "ok",
+      "records": 4
+    },
+    {
+      "browser": "safari",
+      "profile": "default",
+      "category": "localstorage",
+      "outcome": "ok",
+      "records": 4
+    },
+    {
+      "browser": "safari",
+      "profile": "Work",
+      "category": "cookie",
+      "outcome": "ok",
+      "records": 2
+    },
+    {
+      "browser": "safari",
+      "profile": "Work",
+      "category": "history",
+      "outcome": "ok",
+      "records": 2
+    },
+    {
+      "browser": "safari",
+      "profile": "Work",
+      "category": "download",
+      "outcome": "ok",
+      "records": 1
+    },
+    {
+      "browser": "safari",
+      "profile": "Work",
+      "category": "localstorage",
+      "outcome": "ok",
+      "records": 1
+    },
+    {
+      "browser": "safari",
+      "profile": "profile-9a1b2c3d",
+      "category": "history",
+      "outcome": "ok",
+      "records": 1
+    },
+    {
+      "browser": "safari",
+      "profile": "profile-9a1b2c3d",
+      "category": "download",
+      "outcome": "ok",
+      "records": 0
+    }
+  ]
+}

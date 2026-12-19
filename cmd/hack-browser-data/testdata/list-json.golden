@@ -1,0 +1,50 @@
+{
+  "browsers": [
+    {
+      "browser": "chrome",
+      "name": "Chrome",
+      "path": "<chrome>",
+      "profiles": [
+        {
+          "name": "Default",
+          "path": "<chrome>/Default"
+        },
+        {
+          "name": "Profile 1",
+          "path": "<chrome>/Profile 1"
+        }
+      ]
+    },
+    {
+      "browser": "edge",
+      "name": "Microsoft Edge",
+      "path": "<edge>",
+      "profiles": [
+        {
+          "name": "Default",
+          "path": "<edge>/Default"
+        },
+        {
+          "name": "Profile 1",
+          "path": "<edge>/Profile 1"
+        }
+      ]
+    },
+    {
+      "browser": "firefox",
+      "name": "Firefox",
+      "path": "<firefox>",
+      "profiles": [
+        {
+          "name": "abcd1234.default-release",
+          "path": "<firefox>/abcd1234.default-release"
+        },
+        {
+          "name": "wxyz5678.work",
+          "path": "<firefox>/wxyz5678.work"
+        }
+      ]
+    }
+  ],
+  "browser_failures": []
+}

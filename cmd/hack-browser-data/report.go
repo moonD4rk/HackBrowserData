@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -14,6 +15,29 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/export"
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 )
+
+// reportEmptyRun reports a run that found nothing to read, which leaves only the browsers that could not be read to show.
+func reportEmptyRun(stdout, stderr io.Writer, asJSON bool, dirFailures []app.DirFailure) error {
+	if asJSON {
+		return writeJSON(stdout, newSummaryJSON(app.Summary{DirFailures: dirFailures}))
+	}
+	printFailures(stderr, dirFailures, nil)
+	return nil
+}
+
+// reportRun reports a run that read at least one browser. A stopped run prints no summary: what it holds is incomplete.
+func reportRun(ctx context.Context, stdout, stderr io.Writer, asJSON bool, summary app.Summary) error {
+	if ctx.Err() == nil {
+		if asJSON {
+			if err := writeJSON(stdout, newSummaryJSON(summary)); err != nil {
+				return err
+			}
+		} else {
+			printSummary(stderr, summary)
+		}
+	}
+	return summary.Err
+}
 
 // printSummary is not part of the output, so failing to print it never fails the run.
 func printSummary(stderr io.Writer, summary app.Summary) {
@@ -97,10 +121,10 @@ func printProfiles(out io.Writer, discovery app.Discovery) error {
 }
 
 // recordCount keeps 0 for a category that was read and holds nothing; the other outcomes have no count to show.
-func recordCount(result app.Result) string {
-	switch result.Outcome {
-	case app.OutcomeOK, app.OutcomePartial:
-		return strconv.Itoa(result.Records)
+func recordCount(count app.RecordCount) string {
+	switch count.Outcome {
+	case app.OutcomeOK:
+		return strconv.Itoa(count.Records)
 	case app.OutcomeUnsupported:
 		return "n/a"
 	case app.OutcomeError:
@@ -110,10 +134,10 @@ func recordCount(result app.Result) string {
 	}
 }
 
-func printRecordCounts(out io.Writer, discovery app.Discovery, summary app.Summary) error {
-	results := make(map[app.Extraction]app.Result, len(summary.Results))
-	for _, result := range summary.Results {
-		results[result.Extraction] = result
+func printRecordCounts(out io.Writer, discovery app.Discovery, counts []app.RecordCount) error {
+	counted := make(map[app.Extraction]app.RecordCount, len(counts))
+	for _, count := range counts {
+		counted[count.Extraction] = count
 	}
 
 	table := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
@@ -126,7 +150,7 @@ func printRecordCounts(out io.Writer, discovery app.Discovery, summary app.Summa
 		for _, profile := range dir.Profiles {
 			fmt.Fprintf(table, "%s\t%s", dir.Browser.DisplayName, profile.Name)
 			for _, dataCategory := range category.All() {
-				fmt.Fprintf(table, "\t%s", recordCount(results[app.Extraction{DirID: dir.ID, Profile: profile, Category: dataCategory}]))
+				fmt.Fprintf(table, "\t%s", recordCount(counted[app.Extraction{DirID: dir.ID, Profile: profile, Category: dataCategory}]))
 			}
 			fmt.Fprintln(table)
 		}
