@@ -33,13 +33,13 @@ const (
 	MarkErrImports   = 0xe3
 	MarkErrAlloc     = 0xe4
 
-	ErrOk             = 0x0
-	ErrBasename       = 0x1
-	ErrBrowserUnknown = 0x2
-	ErrEnvMissing     = 0x3
-	ErrBase64         = 0x4
-	ErrBstrAlloc      = 0x5
-	ErrComCreate      = 0x6
-	ErrDecryptData    = 0x7
-	ErrKeyLen         = 0x8
+	ErrOk          = 0x0
+	ErrIdsMissing  = 0x1
+	ErrIdsParse    = 0x2
+	ErrEnvMissing  = 0x3
+	ErrBase64      = 0x4
+	ErrBstrAlloc   = 0x5
+	ErrComCreate   = 0x6
+	ErrDecryptData = 0x7
+	ErrKeyLen      = 0x8
 )

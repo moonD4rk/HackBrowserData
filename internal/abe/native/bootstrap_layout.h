@@ -72,15 +72,15 @@ typedef struct __attribute__((packed)) BootstrapParams {
 #define BOOTSTRAP_MARK_ERR_ALLOC       0xE4
 
 // Failure categories written by abe_extractor.c. Complements hresult: many
-// failures (env missing, unknown browser) have no COM HRESULT, so they need
+// failures (env missing, malformed identity) have no COM HRESULT, so they need
 // a separate category code. 0 = no error / success.
 #define ABE_ERR_OK                     0x00
-#define ABE_ERR_BASENAME               0x01  // GetOwnExeBasename failed
-#define ABE_ERR_BROWSER_UNKNOWN        0x02  // exe not in com_iid table
+#define ABE_ERR_IDS_MISSING            0x01  // HBD_ABE_IDS missing or oversized
+#define ABE_ERR_IDS_PARSE              0x02  // HBD_ABE_IDS not valid base64 or wrong length
 #define ABE_ERR_ENV_MISSING            0x03  // HBD_ABE_ENC_B64 missing or oversized
 #define ABE_ERR_BASE64                 0x04  // CryptStringToBinaryA failed
 #define ABE_ERR_BSTR_ALLOC             0x05  // SysAllocStringByteLen returned NULL
-#define ABE_ERR_COM_CREATE             0x06  // CoCreateInstance failed both v1 and v2
+#define ABE_ERR_COM_CREATE             0x06  // CoCreateInstance failed for every IID
 #define ABE_ERR_DECRYPT_DATA           0x07  // IElevator.DecryptData returned failure HRESULT
 #define ABE_ERR_KEY_LEN                0x08  // DecryptData succeeded but wrong length
 
