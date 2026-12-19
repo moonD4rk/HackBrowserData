@@ -20,9 +20,13 @@ func TestTableOrderPerOS(t *testing.T) {
 			"chrome", "edge", "chromium", "chrome-beta", "opera", "opera-gx", "vivaldi", "coccoc", "brave", "yandex", "arc",
 			"firefox", "safari",
 		},
-		"linux": {"chrome", "edge", "chromium", "chrome-beta", "opera", "vivaldi", "brave", "firefox"},
+		"linux": {
+			"chrome", "edge", "edge-beta", "edge-dev", "chromium", "chrome-beta", "chrome-dev", "chrome-canary", "opera", "vivaldi",
+			"brave", "brave-beta", "brave-nightly", "yandex", "firefox", "zen",
+		},
 		"windows": {
-			"chrome", "edge", "chromium", "chrome-beta", "opera", "opera-gx", "vought", "vivaldi", "coccoc", "brave", "yandex",
+			"chrome", "edge", "edge-beta", "edge-dev", "edge-canary", "chromium", "chrome-beta", "chrome-dev", "chrome-canary",
+			"opera", "opera-gx", "vought", "vivaldi", "coccoc", "brave", "brave-beta", "brave-nightly", "yandex",
 			"360x", "360", "qq", "dc", "sogou", "arc", "duckduckgo", "firefox",
 		},
 	}

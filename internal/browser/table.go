@@ -2,6 +2,9 @@ package browser
 
 import "github.com/moond4rk/hackbrowserdata/internal/masterkey"
 
+// chromiumSafeStorage is the Linux Secret Service label that forks without a label of their own keep.
+const chromiumSafeStorage = "Chromium Safe Storage"
+
 // browsers is in discovery order, which is also the order records reach the output files.
 var browsers = []Browser{
 	{
@@ -44,7 +47,7 @@ var browsers = []Browser{
 				".config/microsoft-edge",
 				".var/app/com.microsoft.Edge/config/microsoft-edge",
 			},
-			SecretLabel: "Chromium Safe Storage",
+			SecretLabel: chromiumSafeStorage,
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge/User Data"},
@@ -54,6 +57,51 @@ var browsers = []Browser{
 				`%ProgramFiles%\Microsoft\Edge\Application\msedge.exe`,
 			},
 			ABE: masterkey.ABEEdge,
+		},
+	},
+	{
+		Name:        "edge-beta",
+		DisplayName: "Microsoft Edge Beta",
+		Base:        Chromium,
+		Linux: Platform{
+			UserDataDirPaths: []string{".config/microsoft-edge-beta"},
+			SecretLabel:      chromiumSafeStorage,
+		},
+		Windows: Platform{
+			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge Beta/User Data"},
+			Executable:       "msedge.exe",
+			ExecutableFallbacks: []string{
+				`%ProgramFiles(x86)%\Microsoft\Edge Beta\Application\msedge.exe`,
+				`%ProgramFiles%\Microsoft\Edge Beta\Application\msedge.exe`,
+			},
+			ABE: masterkey.ABEEdge,
+		},
+	},
+	{
+		Name:        "edge-dev",
+		DisplayName: "Microsoft Edge Dev",
+		Base:        Chromium,
+		Linux: Platform{
+			UserDataDirPaths: []string{".config/microsoft-edge-dev"},
+			SecretLabel:      chromiumSafeStorage,
+		},
+		Windows: Platform{
+			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge Dev/User Data"},
+			Executable:       "msedge.exe",
+			ExecutableFallbacks: []string{
+				`%ProgramFiles(x86)%\Microsoft\Edge Dev\Application\msedge.exe`,
+				`%ProgramFiles%\Microsoft\Edge Dev\Application\msedge.exe`,
+			},
+			ABE: masterkey.ABEEdge,
+		},
+	},
+	{
+		Name:        "edge-canary",
+		DisplayName: "Microsoft Edge Canary",
+		Base:        Chromium,
+		// Canary installs per user, without an elevation service, so its values are never app-bound.
+		Windows: Platform{
+			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge SxS/User Data"},
 		},
 	},
 	{
@@ -71,7 +119,7 @@ var browsers = []Browser{
 				".var/app/org.chromium.Chromium/config/chromium",
 				".var/app/io.github.ungoogled_software.ungoogled_chromium/config/chromium",
 			},
-			SecretLabel: "Chromium Safe Storage",
+			SecretLabel: chromiumSafeStorage,
 			PortalAppID: "org.chromium.Chromium",
 		},
 		Windows: Platform{
@@ -103,6 +151,40 @@ var browsers = []Browser{
 		},
 	},
 	{
+		Name:        "chrome-dev",
+		DisplayName: "Chrome Dev",
+		Base:        Chromium,
+		Linux: Platform{
+			UserDataDirPaths: []string{".config/google-chrome-unstable"},
+			SecretLabel:      "Chrome Safe Storage",
+			PortalAppID:      "com.google.Chrome.unstable",
+		},
+		Windows: Platform{
+			UserDataDirPaths: []string{"AppData/Local/Google/Chrome Dev/User Data"},
+			Executable:       "chrome.exe",
+			ExecutableFallbacks: []string{
+				`%ProgramFiles%\Google\Chrome Dev\Application\chrome.exe`,
+				`%ProgramFiles(x86)%\Google\Chrome Dev\Application\chrome.exe`,
+				`%LocalAppData%\Google\Chrome Dev\Application\chrome.exe`,
+			},
+			ABE: masterkey.ABEChromeBase,
+		},
+	},
+	{
+		Name:        "chrome-canary",
+		DisplayName: "Chrome Canary",
+		Base:        Chromium,
+		Linux: Platform{
+			UserDataDirPaths: []string{".config/google-chrome-canary"},
+			SecretLabel:      "Chrome Safe Storage",
+			PortalAppID:      "com.google.Chrome.canary",
+		},
+		// Canary installs per user, without an elevation service, so its values are never app-bound.
+		Windows: Platform{
+			UserDataDirPaths: []string{"AppData/Local/Google/Chrome SxS/User Data"},
+		},
+	},
+	{
 		Name:        "opera",
 		DisplayName: "Opera",
 		Base:        Chromium,
@@ -116,7 +198,7 @@ var browsers = []Browser{
 				"snap/opera/current/.config/opera",
 				".var/app/com.opera.Opera/config/opera",
 			},
-			SecretLabel: "Chromium Safe Storage",
+			SecretLabel: chromiumSafeStorage,
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Roaming/Opera Software/Opera Stable"},
@@ -209,12 +291,54 @@ var browsers = []Browser{
 		},
 	},
 	{
+		Name:        "brave-beta",
+		DisplayName: "Brave Beta",
+		Base:        Chromium,
+		Linux: Platform{
+			UserDataDirPaths: []string{".config/BraveSoftware/Brave-Browser-Beta"},
+			SecretLabel:      "Brave Safe Storage",
+		},
+		Windows: Platform{
+			UserDataDirPaths: []string{"AppData/Local/BraveSoftware/Brave-Browser-Beta/User Data"},
+			Executable:       "brave.exe",
+			ExecutableFallbacks: []string{
+				`%ProgramFiles%\BraveSoftware\Brave-Browser-Beta\Application\brave.exe`,
+				`%ProgramFiles(x86)%\BraveSoftware\Brave-Browser-Beta\Application\brave.exe`,
+				`%LocalAppData%\BraveSoftware\Brave-Browser-Beta\Application\brave.exe`,
+			},
+			ABE: masterkey.ABEChromeBase,
+		},
+	},
+	{
+		Name:        "brave-nightly",
+		DisplayName: "Brave Nightly",
+		Base:        Chromium,
+		Linux: Platform{
+			UserDataDirPaths: []string{".config/BraveSoftware/Brave-Browser-Nightly"},
+			SecretLabel:      "Brave Safe Storage",
+		},
+		Windows: Platform{
+			UserDataDirPaths: []string{"AppData/Local/BraveSoftware/Brave-Browser-Nightly/User Data"},
+			Executable:       "brave.exe",
+			ExecutableFallbacks: []string{
+				`%ProgramFiles%\BraveSoftware\Brave-Browser-Nightly\Application\brave.exe`,
+				`%ProgramFiles(x86)%\BraveSoftware\Brave-Browser-Nightly\Application\brave.exe`,
+				`%LocalAppData%\BraveSoftware\Brave-Browser-Nightly\Application\brave.exe`,
+			},
+			ABE: masterkey.ABEChromeBase,
+		},
+	},
+	{
 		Name:        "yandex",
 		DisplayName: "Yandex",
 		Base:        Chromium,
 		Darwin: Platform{
 			UserDataDirPaths: []string{"Library/Application Support/Yandex/YandexBrowser"},
 			SecretLabel:      "Yandex",
+		},
+		Linux: Platform{
+			UserDataDirPaths: []string{".config/yandex-browser"},
+			SecretLabel:      chromiumSafeStorage,
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/Yandex/YandexBrowser/User Data"},
@@ -298,6 +422,17 @@ var browsers = []Browser{
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Roaming/Mozilla/Firefox/Profiles"},
+		},
+	},
+	{
+		Name:        "zen",
+		DisplayName: "Zen",
+		Base:        Firefox,
+		Linux: Platform{
+			UserDataDirPaths: []string{
+				".config/zen",
+				".var/app/app.zen_browser.zen/.zen",
+			},
 		},
 	},
 	{
