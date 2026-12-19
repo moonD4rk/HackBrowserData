@@ -12,6 +12,7 @@ const (
 	ComErrOffset         = 0x30
 	KeyOffset            = 0x40
 	KeyLen               = 0x20
+	ScratchSize          = 0x60
 
 	ParamsSize          = 0x30
 	ParamScratchBase    = 0x0
@@ -20,18 +21,6 @@ const (
 	ParamVirtualAlloc   = 0x18
 	ParamVirtualProtect = 0x20
 	ParamNtFlushIC      = 0x28
-
-	MarkMZFound      = 0x2
-	MarkImportsOK    = 0x5
-	MarkAllocOK      = 0x6
-	MarkCopied       = 0x7
-	MarkRelocated    = 0x8
-	MarkImportsFixed = 0x9
-	MarkPermissions  = 0xa
-	MarkCacheFlushed = 0xb
-	MarkDone         = 0xff
-	MarkErrImports   = 0xe3
-	MarkErrAlloc     = 0xe4
 
 	ErrOk          = 0x0
 	ErrIdsMissing  = 0x1

@@ -1,4 +1,4 @@
-//go:build windows && amd64 && abe_embed
+//go:build windows && abe_embed
 
 // Package payload embeds the ABE payload only under the abe_embed tag, so a plain go build needs no zig.
 package payload
