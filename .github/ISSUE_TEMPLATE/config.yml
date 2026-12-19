@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
+  - name: Antivirus flags the binary
+    url: https://github.com/moonD4rk/HackBrowserData#install
+    about: Security tools often flag this one. Read the note under Install before opening an issue.
   - name: Documentation
     url: https://github.com/moonD4rk/HackBrowserData/tree/main/rfcs
     about: Read the RFCs for architecture and encryption details.

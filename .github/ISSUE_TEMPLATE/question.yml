@@ -1,0 +1,32 @@
+name: Question
+description: How to use the tool, or how something works
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [README](https://github.com/moonD4rk/HackBrowserData#usage) covers the commands and their flags, so check it first. Give the issue a sentence for a title.
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: What Are You Trying to Do
+      description: "The goal, with the OS and the browser."
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What Have You Tried
+      description: "The command you ran and what it printed. Describe values, never paste them."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched the [existing issues](https://github.com/moonD4rk/HackBrowserData/issues) and found no answer.
+          required: true
