@@ -382,7 +382,7 @@ type kwalletStore interface {
 	isEnabled(ctx context.Context) (bool, error)
 	networkWallet(ctx context.Context) (string, error)
 	open(ctx context.Context, wallet, appID string) (int, error)
-	close(ctx context.Context, handle int) error
+	close(ctx context.Context, wallet string) error
 	hasEntry(ctx context.Context, handle int, folder, key, appID string) (bool, error)
 	readPassword(ctx context.Context, handle int, folder, key, appID string) (string, error)
 }
@@ -444,7 +444,7 @@ func readKWalletPassword(ctx context.Context, store kwalletStore, storage string
 	if handle < 0 {
 		return "", errKeyringLocked
 	}
-	defer store.close(ctx, handle) // a read-only walk closes what it opened; a close failure must not fail the lookup
+	defer store.close(ctx, wallet) // a read-only walk closes what it opened; a close failure must not fail the lookup
 	folder := kwalletFolder(storage)
 	has, err := store.hasEntry(ctx, handle, folder, storage, kwalletAppID)
 	if err != nil {
@@ -503,19 +503,18 @@ func (d kwalletDaemon) networkWallet(ctx context.Context) (string, error) {
 
 func (d kwalletDaemon) open(ctx context.Context, wallet, appID string) (int, error) {
 	var handle int32
-	if err := d.object.CallWithContext(ctx, kwalletInterface+".open", 0, wallet, int32(0), appID).Store(&handle); err != nil {
+	// wId is qlonglong on the wire: int32 makes real kwalletd reject the call as "No such method".
+	if err := d.object.CallWithContext(ctx, kwalletInterface+".open", 0, wallet, int64(0), appID).Store(&handle); err != nil {
 		return 0, fmt.Errorf("open wallet: %w", err)
 	}
 	return int(handle), nil
 }
 
-func (d kwalletDaemon) close(ctx context.Context, handle int) error {
+func (d kwalletDaemon) close(ctx context.Context, wallet string) error {
 	var returnCode int32
-	if err := d.object.CallWithContext(ctx, kwalletInterface+".close", 0, int32(handle), false).Store(&returnCode); err != nil {
+	// close(wallet, force) is the only close kwalletd5 has; kwalletd6 takes it too.
+	if err := d.object.CallWithContext(ctx, kwalletInterface+".close", 0, wallet, false).Store(&returnCode); err != nil {
 		return fmt.Errorf("close wallet: %w", err)
-	}
-	if returnCode != 0 {
-		return fmt.Errorf("close wallet: rc %d", returnCode)
 	}
 	return nil
 }

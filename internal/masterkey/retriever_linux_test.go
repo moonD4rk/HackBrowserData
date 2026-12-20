@@ -156,7 +156,7 @@ func (s fakeKWalletStore) open(context.Context, string, string) (int, error) {
 	return s.handle, nil
 }
 
-func (s fakeKWalletStore) close(context.Context, int) error { return nil }
+func (s fakeKWalletStore) close(context.Context, string) error { return nil }
 
 func (s fakeKWalletStore) hasEntry(_ context.Context, _ int, folder, key, _ string) (bool, error) {
 	_, ok := s.entries[folder+"/"+key]
