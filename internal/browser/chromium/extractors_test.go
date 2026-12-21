@@ -9,6 +9,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
+	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 )
@@ -99,7 +100,7 @@ func TestDecryptingExtractor_ReadsSourcesInOrder(t *testing.T) {
 	}))
 
 	var out browsertest.Collector
-	require.NoError(t, defaultExtractors[category.Password].extract(captured, nil, &out))
+	require.NoError(t, defaultExtractors[category.Password].extract(captured, noMasterKeys, &out))
 	got := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, got, 2)
 	assert.Equal(t, "local-user", got[0].Username)
@@ -114,7 +115,7 @@ func TestDecryptingExtractor_SkipsAbsentOptionalSource(t *testing.T) {
 	captured := defaultProfileSnapshot(snapshotOf(t, map[string]string{"Default/Login Data For Account": account}))
 
 	var out browsertest.Collector
-	require.NoError(t, defaultExtractors[category.Password].extract(captured, nil, &out))
+	require.NoError(t, defaultExtractors[category.Password].extract(captured, noMasterKeys, &out))
 	got := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, got, 1)
 	assert.Equal(t, record.StoreAccount, got[0].Store)
@@ -130,9 +131,11 @@ func TestDecryptingExtractor_BrokenSourceKeepsTheOthers(t *testing.T) {
 	}))
 
 	var out browsertest.Collector
-	require.Error(t, defaultExtractors[category.Password].extract(captured, nil, &out))
+	require.Error(t, defaultExtractors[category.Password].extract(captured, noMasterKeys, &out))
 	assert.Len(t, browsertest.Collected[record.Login](t, &out), 1)
 }
+
+func noMasterKeys() masterkey.Set { return nil }
 
 func defaultProfileSnapshot(dirSnapshot snapshot.Snapshot) browser.ProfileSnapshot {
 	return browser.NewProfileSnapshot(browser.UserDataDir{Browser: testBrowser("chrome")}, browser.Profile{Name: "Default", RelativePath: "Default"}, dirSnapshot)

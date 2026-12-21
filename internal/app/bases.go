@@ -10,7 +10,6 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/browser/safari"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
-	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 )
 
 // discoverBrowser, like every function in this file, dispatches on Base here because the base packages import browser.
@@ -42,27 +41,15 @@ func lookupSources(
 	}
 }
 
-// needsMasterKeys is false outside Chromium, the one base whose dir holds master keys.
-func needsMasterKeys(dir browser.UserDataDir, dirSnapshot snapshot.Snapshot, extractions []Extraction) bool {
-	if dir.Browser.Base != browser.Chromium {
-		return false
-	}
-	for _, extraction := range extractions {
-		if chromium.NeedsMasterKeys(browser.NewProfileSnapshot(dir, extraction.Profile, dirSnapshot), extraction.Category) {
-			return true
-		}
-	}
-	return false
-}
-
 // extract hands each base its own secret: Chromium the dir's master keys, Firefox the primary password, and Safari the
 // login keychain.
 func (r runner) extract(
-	ctx context.Context, captured browser.ProfileSnapshot, masterKeys masterkey.Set, dataCategory category.Category, out browser.Collector,
+	ctx context.Context, captured browser.ProfileSnapshot, masterKeysFunc func() masterkey.Set, dataCategory category.Category,
+	out browser.Collector,
 ) error {
 	switch captured.UserDataDir.Browser.Base {
 	case browser.Chromium:
-		return chromium.Extract(captured, masterKeys, dataCategory, out)
+		return chromium.Extract(captured, masterKeysFunc, dataCategory, out)
 	case browser.Firefox:
 		return firefox.Extract(captured, r.firefoxPrimaryPassword, dataCategory, out)
 	case browser.Safari:

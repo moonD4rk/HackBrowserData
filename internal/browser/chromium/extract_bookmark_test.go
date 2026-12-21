@@ -8,6 +8,7 @@ import (
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
+	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -91,9 +92,12 @@ func TestBookmarkExtractor_PrefersPlainBookmarks(t *testing.T) {
 		"Default/Bookmarks":           setupBookmarkJSON(t),
 		"Default/EncryptedBookmarks2": createTestJSON(t, "EncryptedBookmarks2", "v10 sealed with a key this test lacks"),
 	}))
-	assert.False(t, NeedsMasterKeys(captured, category.Bookmark))
+	keysNeverRetrieved := func() masterkey.Set {
+		t.Error("keys were retrieved")
+		return nil
+	}
 
 	var out browsertest.Collector
-	require.NoError(t, Extract(captured, nil, category.Bookmark, &out))
+	require.NoError(t, Extract(captured, keysNeverRetrieved, category.Bookmark, &out))
 	assert.Len(t, browsertest.Collected[record.Bookmark](t, &out), 3)
 }

@@ -32,7 +32,7 @@ func newExtensionExtractor(settingsKeys ...string) extractor {
 	sources := []browser.Source{securePreferences, preferences}
 	return extractor{
 		sources: sources,
-		extract: func(captured browser.ProfileSnapshot, _ masterkey.Set, out browser.Collector) error {
+		extract: func(captured browser.ProfileSnapshot, _ func() masterkey.Set, out browser.Collector) error {
 			for _, source := range sources {
 				path, err := captured.Path(source)
 				if errors.Is(err, fs.ErrNotExist) {

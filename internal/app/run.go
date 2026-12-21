@@ -90,39 +90,43 @@ func (r runner) runExtractions(ctx context.Context, dir browser.UserDataDir, cat
 	}
 	dirSnapshot := root.Snapshot(string(dir.ID))
 
-	var masterKeys masterkey.Set
-	if needsMasterKeys(dir, dirSnapshot, extractions) {
-		retrieval := r.keySource.MasterKeys(ctx, dir, dirSnapshot)
-		masterKeys = retrieval.Keys
-		if retrieval.Err != nil {
-			summary.DirFailures = []DirFailure{{DirID: dir.ID, Err: fmt.Errorf("master key retrieval: %w", retrieval.Err)}}
+	// Only an extraction that decrypts retrieves the dir's keys, once, so a run that reads plain files never prompts.
+	var retrieval *masterkey.Retrieval
+	masterKeysFunc := func() masterkey.Set {
+		if retrieval == nil {
+			retrieved := r.keySource.MasterKeys(ctx, dir, dirSnapshot)
+			retrieval = &retrieved
 		}
+		return retrieval.Keys
 	}
 	for _, extraction := range extractions {
 		if err := ctx.Err(); err != nil {
 			summary.Err = fmt.Errorf("run stopped: %w", err)
-			return summary
+			break
 		}
 		captured := browser.NewProfileSnapshot(dir, extraction.Profile, dirSnapshot)
-		result, err := r.runExtraction(ctx, extraction, captured, masterKeys)
+		result, err := r.runExtraction(ctx, extraction, captured, masterKeysFunc)
 		if err != nil {
 			summary.Results = append(summary.Results, Result{Extraction: extraction, Outcome: OutcomeError, Err: err})
 			summary.Err = err
-			return summary
+			break
 		}
 		summary.Results = append(summary.Results, result)
+	}
+	if retrieval != nil && retrieval.Err != nil {
+		summary.DirFailures = []DirFailure{{DirID: dir.ID, Err: fmt.Errorf("master key retrieval: %w", retrieval.Err)}}
 	}
 	return summary
 }
 
 // runExtraction exports the records emitted before an extraction failed, as they always were; its error stops the run.
 func (r runner) runExtraction(
-	ctx context.Context, extraction Extraction, captured browser.ProfileSnapshot, masterKeys masterkey.Set,
+	ctx context.Context, extraction Extraction, captured browser.ProfileSnapshot, masterKeysFunc func() masterkey.Set,
 ) (Result, error) {
 	recordCollector := &collector{
 		browserName: captured.UserDataDir.Browser.DisplayName, profileName: extraction.Profile.Name, maxStorageValue: r.maxStorageValue,
 	}
-	err := r.extract(ctx, captured, masterKeys, extraction.Category, recordCollector)
+	err := r.extract(ctx, captured, masterKeysFunc, extraction.Category, recordCollector)
 	if writeErr := r.writer.Write(extraction.Category, recordCollector.records); writeErr != nil {
 		return Result{}, writeErr
 	}

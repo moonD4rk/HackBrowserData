@@ -17,9 +17,8 @@ import (
 // newBookmarkExtractor prefers Bookmarks, which needs no key: Chromium writes both files until it drops the plain one.
 func newBookmarkExtractor() extractor {
 	return extractor{
-		sources:         append([]browser.Source{bookmarks, sealedBookmarks}, KeySources()...),
-		needsMasterKeys: hasOnlySealedBookmarks,
-		extract: func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error {
+		sources: append([]browser.Source{bookmarks, sealedBookmarks}, KeySources()...),
+		extract: func(captured browser.ProfileSnapshot, masterKeysFunc func() masterkey.Set, out browser.Collector) error {
 			path, err := captured.Path(bookmarks)
 			switch {
 			case err == nil:
@@ -31,14 +30,9 @@ func newBookmarkExtractor() extractor {
 			if err != nil {
 				return err
 			}
-			return extractSealedBookmarks(masterKeys, path, out)
+			return extractSealedBookmarks(masterKeysFunc(), path, out)
 		},
 	}
-}
-
-func hasOnlySealedBookmarks(captured browser.ProfileSnapshot) bool {
-	_, err := captured.Path(bookmarks)
-	return errors.Is(err, fs.ErrNotExist)
 }
 
 func extractBookmarks(path string, out browser.Collector) error {
