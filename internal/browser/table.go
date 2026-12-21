@@ -5,6 +5,13 @@ import "github.com/moond4rk/hackbrowserdata/internal/masterkey"
 // chromiumSafeStorage is the Linux Secret Service label that forks without a label of their own keep.
 const chromiumSafeStorage = "Chromium Safe Storage"
 
+// Every channel of a vendor reads its key from the same macOS keychain account.
+const (
+	chromeKeychainAccount = "Chrome"
+	edgeKeychainAccount   = "Microsoft Edge"
+	braveKeychainAccount  = "Brave"
+)
+
 // browsers is in discovery order, which is also the order records reach the output files.
 var browsers = []Browser{
 	{
@@ -13,7 +20,7 @@ var browsers = []Browser{
 		Base:        Chromium,
 		Darwin: Platform{
 			UserDataDirPaths: []string{"Library/Application Support/Google/Chrome"},
-			SecretLabel:      "Chrome",
+			SecretLabel:      chromeKeychainAccount,
 		},
 		Linux: Platform{
 			UserDataDirPaths: []string{
@@ -44,7 +51,7 @@ var browsers = []Browser{
 		Base:        Chromium,
 		Darwin: Platform{
 			UserDataDirPaths: []string{"Library/Application Support/Microsoft Edge"},
-			SecretLabel:      "Microsoft Edge",
+			SecretLabel:      edgeKeychainAccount,
 		},
 		Linux: Platform{
 			UserDataDirPaths: []string{
@@ -75,6 +82,10 @@ var browsers = []Browser{
 		Name:        "edge-beta",
 		DisplayName: "Microsoft Edge Beta",
 		Base:        Chromium,
+		Darwin: Platform{
+			UserDataDirPaths: []string{"Library/Application Support/Microsoft Edge Beta"},
+			SecretLabel:      edgeKeychainAccount,
+		},
 		Linux: Platform{
 			UserDataDirPaths: []string{".config/microsoft-edge-beta"},
 			SecretLabel:      chromiumSafeStorage,
@@ -101,6 +112,10 @@ var browsers = []Browser{
 		Name:        "edge-dev",
 		DisplayName: "Microsoft Edge Dev",
 		Base:        Chromium,
+		Darwin: Platform{
+			UserDataDirPaths: []string{"Library/Application Support/Microsoft Edge Dev"},
+			SecretLabel:      edgeKeychainAccount,
+		},
 		Linux: Platform{
 			UserDataDirPaths: []string{".config/microsoft-edge-dev"},
 			SecretLabel:      chromiumSafeStorage,
@@ -127,6 +142,10 @@ var browsers = []Browser{
 		Name:        "edge-canary",
 		DisplayName: "Microsoft Edge Canary",
 		Base:        Chromium,
+		Darwin: Platform{
+			UserDataDirPaths: []string{"Library/Application Support/Microsoft Edge Canary"},
+			SecretLabel:      edgeKeychainAccount,
+		},
 		// Canary installs per user, without an elevation service, so its values are never app-bound.
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge SxS/User Data"},
@@ -160,7 +179,7 @@ var browsers = []Browser{
 		Base:        Chromium,
 		Darwin: Platform{
 			UserDataDirPaths: []string{"Library/Application Support/Google/Chrome Beta"},
-			SecretLabel:      "Chrome",
+			SecretLabel:      chromeKeychainAccount,
 		},
 		Linux: Platform{
 			UserDataDirPaths: []string{".config/google-chrome-beta"},
@@ -186,6 +205,10 @@ var browsers = []Browser{
 		Name:        "chrome-dev",
 		DisplayName: "Chrome Dev",
 		Base:        Chromium,
+		Darwin: Platform{
+			UserDataDirPaths: []string{"Library/Application Support/Google/Chrome Dev"},
+			SecretLabel:      chromeKeychainAccount,
+		},
 		Linux: Platform{
 			UserDataDirPaths: []string{".config/google-chrome-unstable"},
 			SecretLabel:      "Chrome Safe Storage",
@@ -210,6 +233,10 @@ var browsers = []Browser{
 		Name:        "chrome-canary",
 		DisplayName: "Chrome Canary",
 		Base:        Chromium,
+		Darwin: Platform{
+			UserDataDirPaths: []string{"Library/Application Support/Google/Chrome Canary"},
+			SecretLabel:      chromeKeychainAccount,
+		},
 		Linux: Platform{
 			UserDataDirPaths: []string{".config/google-chrome-canary"},
 			SecretLabel:      "Chrome Safe Storage",
@@ -284,7 +311,7 @@ var browsers = []Browser{
 		DisplayName: "CocCoc",
 		Base:        Chromium,
 		Darwin: Platform{
-			UserDataDirPaths: []string{"Library/Application Support/Coccoc"},
+			UserDataDirPaths: []string{"Library/Application Support/CocCoc/Browser"},
 			SecretLabel:      "CocCoc",
 		},
 		Windows: Platform{
@@ -308,7 +335,7 @@ var browsers = []Browser{
 		Base:        Chromium,
 		Darwin: Platform{
 			UserDataDirPaths: []string{"Library/Application Support/BraveSoftware/Brave-Browser"},
-			SecretLabel:      "Brave",
+			SecretLabel:      braveKeychainAccount,
 		},
 		Linux: Platform{
 			UserDataDirPaths: []string{
@@ -338,6 +365,10 @@ var browsers = []Browser{
 		Name:        "brave-beta",
 		DisplayName: "Brave Beta",
 		Base:        Chromium,
+		Darwin: Platform{
+			UserDataDirPaths: []string{"Library/Application Support/BraveSoftware/Brave-Browser-Beta"},
+			SecretLabel:      braveKeychainAccount,
+		},
 		Linux: Platform{
 			UserDataDirPaths: []string{".config/BraveSoftware/Brave-Browser-Beta"},
 			SecretLabel:      "Brave Safe Storage",
@@ -361,6 +392,10 @@ var browsers = []Browser{
 		Name:        "brave-nightly",
 		DisplayName: "Brave Nightly",
 		Base:        Chromium,
+		Darwin: Platform{
+			UserDataDirPaths: []string{"Library/Application Support/BraveSoftware/Brave-Browser-Nightly"},
+			SecretLabel:      braveKeychainAccount,
+		},
 		Linux: Platform{
 			UserDataDirPaths: []string{".config/BraveSoftware/Brave-Browser-Nightly"},
 			SecretLabel:      "Brave Safe Storage",
@@ -460,6 +495,10 @@ var browsers = []Browser{
 		Name:        "avast",
 		DisplayName: "Avast Secure Browser",
 		Base:        Chromium,
+		Darwin: Platform{
+			UserDataDirPaths: []string{"Library/Application Support/AvastSecureBrowser/Browser"},
+			SecretLabel:      "Avast Secure Browser",
+		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/AVAST Software/Browser/User Data"},
 			Executable:       "avastbrowser.exe",
@@ -498,6 +537,9 @@ var browsers = []Browser{
 		Name:        "zen",
 		DisplayName: "Zen",
 		Base:        Firefox,
+		Darwin: Platform{
+			UserDataDirPaths: []string{"Library/Application Support/zen/Profiles"},
+		},
 		Linux: Platform{
 			UserDataDirPaths: []string{
 				".config/zen",

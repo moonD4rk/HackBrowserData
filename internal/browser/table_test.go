@@ -13,8 +13,9 @@ import (
 func TestTableOrderPerOS(t *testing.T) {
 	want := map[string][]string{
 		"darwin": {
-			"chrome", "edge", "chromium", "chrome-beta", "opera", "opera-gx", "vivaldi", "coccoc", "brave", "yandex", "arc",
-			"firefox", "safari",
+			"chrome", "edge", "edge-beta", "edge-dev", "edge-canary", "chromium", "chrome-beta", "chrome-dev", "chrome-canary",
+			"opera", "opera-gx", "vivaldi", "coccoc", "brave", "brave-beta", "brave-nightly", "yandex", "arc", "avast",
+			"firefox", "zen", "safari",
 		},
 		"linux": {
 			"chrome", "edge", "edge-beta", "edge-dev", "chromium", "chrome-beta", "chrome-dev", "chrome-canary", "opera", "vivaldi",
