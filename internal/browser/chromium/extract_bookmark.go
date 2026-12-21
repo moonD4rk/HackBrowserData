@@ -20,6 +20,7 @@ func extractBookmarks(masterKeys masterkey.Set, path string, out browser.Collect
 		return err
 	}
 	if filepath.Base(path) == sealedBookmarks.RelativePath {
+		// A keyless run, such as list's count, fails here every time: decrypting anyway could rarely pass garbage as the file.
 		if len(masterKeys) == 0 {
 			return fmt.Errorf("%s: %w", sealedBookmarks.RelativePath, ErrNoMasterKey)
 		}

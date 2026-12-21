@@ -61,9 +61,6 @@ func Extract(captured browser.ProfileSnapshot, masterKeys masterkey.Set, dataCat
 	return extractor.extract(captured, masterKeys, out)
 }
 
-// ErrNoMasterKey fails a file sealed whole in a run without keys, such as list's count, which learns nothing of it.
-var ErrNoMasterKey = errors.New("no master key")
-
 func dirExtractors(dir browser.UserDataDir) map[category.Category]extractor {
 	extractors := make(map[category.Category]extractor, len(defaultExtractors))
 	for dataCategory, extractor := range defaultExtractors {

@@ -228,6 +228,21 @@ func TestDecryptCBC_EmptyKeyFallback(t *testing.T) {
 	got, err := decryptCBC(wrongKey, ciphertext)
 	require.NoError(t, err)
 	assert.Equal(t, plaintext, got)
+
+	got, err = decryptValue(masterkey.Set{masterkey.V10: testAESKey}, ciphertext)
+	require.NoError(t, err, "a missing v11 key still leaves the empty password to try")
+	assert.Equal(t, plaintext, got)
+}
+
+// TestDecryptValue_MissingKeyNamesTheVersion covers a key set that lacks a version, once reported as an AES error.
+func TestDecryptValue_MissingKeyNamesTheVersion(t *testing.T) {
+	v10Only := masterkey.Set{masterkey.V10: testAESKey}
+	for _, version := range []masterkey.Version{masterkey.V11, masterkey.V12, masterkey.V20} {
+		sealed := append([]byte(version), bytes.Repeat([]byte{0x42}, 32)...)
+		_, err := decryptValue(v10Only, sealed)
+		require.ErrorIs(t, err, ErrNoMasterKey)
+		require.EqualError(t, err, "no master key for "+string(version))
+	}
 }
 
 func TestDecrypt_ShortCiphertext(t *testing.T) {

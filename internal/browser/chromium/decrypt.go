@@ -19,24 +19,31 @@ func decryptValue(masterKeys masterkey.Set, ciphertext []byte) ([]byte, error) {
 	}
 
 	version := detectVersion(ciphertext)
+	key := masterKeys[version]
+	var plaintext []byte
+	var err error
 	switch version {
 	case masterkey.V10:
 		// Key length tells which platform sealed v10: 32 bytes is GCM, 16 is CBC, so a key from another OS still works.
-		if len(masterKeys[masterkey.V10]) == 32 {
-			return decryptGCM(masterKeys[masterkey.V10], ciphertext)
+		if len(key) == 32 {
+			plaintext, err = decryptGCM(key, ciphertext)
+		} else {
+			plaintext, err = decryptCBC(key, ciphertext)
 		}
-		return decryptCBC(masterKeys[masterkey.V10], ciphertext)
 	case masterkey.V11:
-		return decryptCBC(masterKeys[masterkey.V11], ciphertext)
-	case masterkey.V12:
-		return decryptGCM(masterKeys[masterkey.V12], ciphertext)
-	case masterkey.V20:
-		return decryptGCM(masterKeys[masterkey.V20], ciphertext)
+		plaintext, err = decryptCBC(key, ciphertext)
+	case masterkey.V12, masterkey.V20:
+		plaintext, err = decryptGCM(key, ciphertext)
 	case unversioned:
 		return masterkey.DecryptDPAPI(ciphertext)
 	default:
 		return nil, fmt.Errorf("unsupported cipher version: %s", version)
 	}
+	// The key is tried even when missing, since decryptCBC still opens a value sealed with the empty password.
+	if err != nil && len(key) == 0 {
+		return nil, fmt.Errorf("%w for %s", ErrNoMasterKey, version)
+	}
+	return plaintext, err
 }
 
 const (
@@ -61,6 +68,9 @@ func detectVersion(ciphertext []byte) masterkey.Version {
 func isDigit(b byte) bool {
 	return '0' <= b && b <= '9'
 }
+
+// ErrNoMasterKey fails what a missing key leaves sealed; list's keyless count says nothing of a file it fails whole.
+var ErrNoMasterKey = errors.New("no master key")
 
 var errShortCiphertext = errors.New("ciphertext too short")
 
