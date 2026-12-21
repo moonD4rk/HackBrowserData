@@ -8,7 +8,7 @@
 
 # HackBrowserData
 
-**Decrypt and export passwords, cookies, history and more from 20 browsers on Windows, macOS and Linux.**
+**Decrypt and export passwords, cookies, history and more from 29 browsers on Windows, macOS and Linux.**
 
 [Website](https://hackbrowserdata.org) · [Docs](https://hackbrowserdata.org/getting-started/) · [Download](https://github.com/moonD4rk/HackBrowserData/releases/latest)
 
@@ -38,23 +38,33 @@ It can also decrypt data **across machines and operating systems**: export the m
 
 ## Supported Browsers
 
-> On macOS, some Chromium-based browsers **require a current user password** to decrypt.
+> On macOS, the login keychain holds the Chromium keys and Safari passwords. `hack-browser-data` unlocks it with the login password, which it asks for on a terminal or takes from `--keychain-pw` / `--keychain-pw-stdin`; without it, Chromium keys come through the macOS keychain prompt and Safari logins are exported without their passwords.
 >
-> Password decryption may fail on macOS 26.4 or later.
+> On macOS 26.4 or later the password alone no longer unlocks the login keychain: it also needs an entropy file that only root can read, and only with SIP disabled.
+>
+> On Linux, snap and Flatpak installs are found as well as native packages.
 
 | Browser        | Windows | macOS | Linux |
 |:---------------|:-------:|:-----:|:-----:|
 | Chrome         |   ✅²   |   ✅   |   ✅   |
 | Chrome Beta    |   ✅²   |   ✅   |   ✅   |
+| Chrome Dev     |   ✅²   |   ✅   |   ✅   |
+| Chrome Canary  |    ✅    |   ✅   |   ✅   |
 | Chromium       |    ✅    |   ✅   |   ✅   |
 | Edge           |   ✅²   |   ✅   |   ✅   |
+| Edge Beta      |   ✅²   |   ✅   |   ✅   |
+| Edge Dev       |   ✅²   |   ✅   |   ✅   |
+| Edge Canary    |    ✅    |   ✅   |   ✅   |
 | Brave          |   ✅²   |   ✅   |   ✅   |
+| Brave Beta     |   ✅²   |   ✅   |   ✅   |
+| Brave Nightly  |   ✅²   |   ✅   |   ✅   |
 | Opera          |    ✅    |   ✅   |   ✅   |
-| OperaGX        |    ✅    |   ✅   |   -   |
+| OperaGX        |    ✅    |   ✅   |   ✅   |
 | Vivaldi        |    ✅    |   ✅   |   ✅   |
-| Yandex         |    ✅    |   ✅   |   -   |
-| CocCoc         |   ✅²   |   ✅   |   -   |
+| Yandex         |    ✅    |   ✅   |   ✅   |
+| CocCoc         |   ✅²   |   ✅   |   ✅   |
 | Arc            |    ✅    |   ✅   |   -   |
+| Avast Secure Browser |   ✅²   |   ✅   |   -   |
 | DuckDuckGo³    |    ✅    |   -   |   -   |
 | Browser from Vought³ |    ✅    |   -   |   -   |
 | QQ³            |    ✅    |   -   |   -   |
@@ -63,19 +73,26 @@ It can also decrypt data **across machines and operating systems**: export the m
 | DC³            |    ✅    |   -   |   -   |
 | Sogou³         |    ✅    |   -   |   -   |
 | Firefox        |    ✅    |   ✅   |   ✅   |
+| Zen            |    ✅    |   ✅   |   ✅   |
 | Safari¹        |    -    |   ✅   |   -   |
 
 > ¹ Safari requires Full Disk Access; enable it in System Settings → Privacy & Security → Full Disk Access if extraction returns empty results.
 >
-> ² On Windows, decrypting Chromium 127+ cookies (Chrome / Chrome Beta / Edge / Brave / CocCoc) requires the App-Bound Encryption payload built via `make build-windows` — see [Building from source](#building-from-source) below.
+> ² On Windows these browsers protect cookies with App-Bound Encryption from Chromium 127 on. The `windows-64bit` release embeds the payload that decrypts them; the `windows-arm64` release and a plain `go build` leave it out — see [Building from source](#building-from-source) below.
 >
-> ³ These browsers ship only on Windows, but their data is **decryptable on any OS**: pull the files with `archive`, export the keys with `dumpkeys`, then decrypt on macOS or Linux with `restore` — see [Cross-host decryption](#cross-host-decryption).
+> ³ These browsers are found only on Windows, but their data is **decryptable on any OS**: pull the files with `archive`, export the keys with `dumpkeys`, then decrypt on macOS or Linux with `restore` — see [Cross-host decryption](#cross-host-decryption).
 
 ## Getting Started
 
 ### Install
 
 Installation of `HackBrowserData` is dead-simple, just download [the release for your system](https://github.com/moonD4rk/HackBrowserData/releases) and run the binary.
+
+On macOS and Linux it is also available from Homebrew:
+
+```bash
+brew install moond4rk/tap/hack-browser-data
+```
 
 > In some situations, this security tool will be treated as a virus by Windows Defender or other antivirus software and can not be executed. The code is all open source, you can modify and compile by yourself.
 
@@ -101,7 +118,7 @@ GOOS=linux GOARCH=amd64 go build ./cmd/hack-browser-data/
 
 #### Windows build with App-Bound Encryption (optional)
 
-Chrome / Chrome Beta / Edge / Brave / CocCoc 127+ protect cookies with App-Bound Encryption. Decrypting those cookies requires a small C payload — [Zig](https://ziglang.org/) (0.13+) is the recommended C toolchain (the Makefile calls `zig cc`). MinGW-w64 `gcc` can also build the sources manually if you bypass `make payload`.
+The browsers marked ² above protect cookies with App-Bound Encryption from Chromium 127 on. Decrypting those cookies requires a small C payload — [Zig](https://ziglang.org/) (0.17+) is the recommended C toolchain (the Makefile calls `zig cc`). MinGW-w64 `gcc` can also build the sources manually if you bypass `make payload`.
 
 ```bash
 # 1. Install Zig
@@ -141,17 +158,18 @@ Available Commands:
   version     Print version information
 
 Flags:
-  -b, --browser string          target browser: all|chrome|firefox|edge|... (default "all")
+  -b, --browser string          target browsers (comma-separated): all|chrome,edge,firefox,... (default "all")
   -c, --category string         data categories (comma-separated): all|password,cookie,... (default "all")
   -d, --dir string              output directory (default "results")
       --firefox-pw string       Firefox primary password (visible in ps and shell history)
       --firefox-pw-stdin        read the Firefox primary password from the first line of stdin
   -f, --format string           output format: csv|json|cookie-editor (default "json")
   -h, --help                    help for hack-browser-data
+      --json                    print the run summary as JSON on stdout, not as a table
       --keychain-pw string      macOS keychain password (visible in ps and shell history)
       --keychain-pw-stdin       read the macOS keychain password from the first line of stdin
       --max-storage-value int   max storage value chars, 0=unlimited (default 2048)
-  -p, --profile-path string     custom profile dir path, get with chrome://version
+  -p, --profile-path string     profile dir of the one browser in -b, from chrome://version or about:profiles
   -v, --verbose                 enable debug logging
       --zip                     compress output to zip
 
@@ -164,19 +182,22 @@ Running `hack-browser-data` without a subcommand defaults to `dump`.
 
 | Flag                  | Short | Default   | Description                                                                                                                                |
 |-----------------------|-------|-----------|--------------------------------------------------------------------------------------------------------------------------------------------|
-| `--browser`           | `-b`  | `all`     | Target browser (all\|chrome\|firefox\|edge\|...)                                                                                           |
+| `--browser`           | `-b`  | `all`     | Target browsers, comma-separated (`all` or `chrome,edge,...`)                                                                              |
 | `--category`          | `-c`  | `all`     | Data categories, comma-separated (all\|password\|cookie\|bookmark\|history\|download\|creditcard\|extension\|localstorage\|sessionstorage) |
 | `--format`            | `-f`  | `json`    | Output format (csv\|json\|cookie-editor)                                                                                                   |
 | `--dir`               | `-d`  | `results` | Output directory                                                                                                                           |
-| `--profile-path`      | `-p`  |           | Custom profile dir path, get with chrome://version                                                                                         |
+| `--profile-path`      | `-p`  |           | Profile dir of the one browser in `-b`, from chrome://version or about:profiles                                                            |
 | `--keychain-pw`       |       |           | macOS keychain password (visible in `ps` and shell history)                                                                                |
 | `--keychain-pw-stdin` |       |           | Read the macOS keychain password from the first line of stdin                                                                              |
 | `--firefox-pw`        |       |           | Firefox primary password (visible in `ps` and shell history)                                                                               |
 | `--firefox-pw-stdin`  |       |           | Read the Firefox primary password from the first line of stdin                                                                             |
 | `--max-storage-value` |       | `2048`    | Max characters kept per localStorage/sessionStorage value; `0` keeps all                                                                   |
 | `--zip`               |       | `false`   | Compress output to zip                                                                                                                     |
+| `--json`              |       | `false`   | Print the run summary as JSON on stdout, not as a table                                                                                    |
 
 > `--format cookie-editor` writes cookies as a JSON array matching the Cookie-Editor browser extension's import format; every other category is written exactly as the `json` format writes it.
+>
+> `-p` points at one browser's profile dir, so it needs exactly one browser in `-b`; every command that takes `-p` works this way.
 
 ### Cross-host decryption
 
@@ -207,7 +228,8 @@ Derives each Chromium installation's master keys on the origin host and writes t
 
 | Flag            | Short | Default  | Description                                     |
 |-----------------|-------|----------|-------------------------------------------------|
-| `--browser`     | `-b`  | `all`    | Target browser (all\|chrome\|edge\|...)         |
+| `--browser`     | `-b`  | `all`    | Target browsers, comma-separated (`all` or `chrome,edge,...`) |
+| `--profile-path` | `-p`  |          | Profile dir of the one browser in `-b`          |
 | `--output`      | `-o`  | *stdout* | Output file (written `0600`); stdout if omitted |
 | `--keychain-pw` |       |          | macOS keychain password (visible in `ps` / history) |
 | `--keychain-pw-stdin` | |        | Read the keychain password from stdin's first line |
@@ -218,7 +240,8 @@ Collects only the files a restore actually needs (cookies, login data, history, 
 
 | Flag         | Short | Default            | Description                             |
 |--------------|-------|--------------------|-----------------------------------------|
-| `--browser`  | `-b`  | `all`              | Target browser (all\|chrome\|edge\|...) |
+| `--browser`  | `-b`  | `all`              | Target browsers, comma-separated (`all` or `chrome,edge,...`) |
+| `--profile-path` | `-p`  |                    | Profile dir of the one browser in `-b`  |
 | `--category` | `-c`  | `all`              | Data categories, comma-separated        |
 | `--output`   | `-o`  | `browser-data.zip` | Output archive path                     |
 
@@ -236,12 +259,13 @@ Rebuilds each Chromium engine straight from `keys.json` and decrypts the supplie
 | `--keys`              |       | *required* | Keys file from `dumpkeys` (use `-` for stdin)                            |
 | `--data-zip`          |       |            | Zip from `archive` (mutually exclusive with `--data-dir`)                |
 | `--data-dir`          |       |            | Copied data dir (mutually exclusive with `--data-zip`)                   |
-| `--browser`           | `-b`  |            | Restore only this browser; must match a vault in `--keys`                |
+| `--browser`           | `-b`  |            | Restore only these browsers, comma-separated; each a vault in `--keys`   |
 | `--category`          | `-c`  | `all`      | Data categories, comma-separated                                         |
 | `--format`            | `-f`  | `json`     | Output format (csv\|json\|cookie-editor)                                 |
 | `--dir`               | `-d`  | `results`  | Output directory                                                         |
 | `--zip`               |       | `false`    | Compress output to zip                                                   |
 | `--max-storage-value` |       | `2048`     | Max characters kept per localStorage/sessionStorage value; `0` keeps all |
+| `--json`              |       | `false`    | Print the run summary as JSON on stdout, not as a table                  |
 
 #### Cross-host examples
 
@@ -256,9 +280,12 @@ hack-browser-data restore --keys keys.json --data-dir ./chrome-userdata -b chrom
 
 ### `list` - List detected browsers and profiles
 
-| Flag       | Default | Description                    |
-|------------|---------|--------------------------------|
-| `--detail` | `false` | Show per-category entry counts |
+| Flag             | Short | Default | Description                                                                     |
+|------------------|-------|---------|---------------------------------------------------------------------------------|
+| `--browser`      | `-b`  | `all`   | Target browsers, comma-separated (`all` or `chrome,edge,...`)                   |
+| `--profile-path` | `-p`  |         | Profile dir of the one browser in `-b`, from chrome://version or about:profiles |
+| `--detail`       |       | `false` | Show per-category entry counts                                                  |
+| `--json`         |       | `false` | Print the list as JSON, not as a table                                          |
 
 ### `version` - Print version information
 
@@ -281,6 +308,9 @@ hack-browser-data
 # Extract specific browser and categories
 hack-browser-data dump -b chrome -c password,cookie
 
+# Extract several browsers at once
+hack-browser-data dump -b chrome,edge,firefox
+
 # Export in CSV format to a custom directory (JSON is the default)
 hack-browser-data dump -b chrome -f csv -d output
 
@@ -289,6 +319,9 @@ hack-browser-data dump -f cookie-editor
 
 # Compress output to zip
 hack-browser-data dump --zip
+
+# Print the run summary as JSON for scripts
+hack-browser-data dump --json > summary.json
 
 # List detected browsers and profiles
 hack-browser-data list
