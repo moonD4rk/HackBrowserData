@@ -10,6 +10,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/browser/safari"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
+	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 )
 
 // discoverBrowser, like every function in this file, dispatches on Base here because the base packages import browser.
@@ -42,12 +43,12 @@ func lookupSources(
 }
 
 // needsMasterKeys is false outside Chromium, the one base whose dir holds master keys.
-func needsMasterKeys(dir browser.UserDataDir, extractions []Extraction) bool {
+func needsMasterKeys(dir browser.UserDataDir, dirSnapshot snapshot.Snapshot, extractions []Extraction) bool {
 	if dir.Browser.Base != browser.Chromium {
 		return false
 	}
 	for _, extraction := range extractions {
-		if chromium.NeedsMasterKeys(dir, extraction.Category) {
+		if chromium.NeedsMasterKeys(browser.NewProfileSnapshot(dir, extraction.Profile, dirSnapshot), extraction.Category) {
 			return true
 		}
 	}

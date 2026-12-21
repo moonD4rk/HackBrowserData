@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
+	"github.com/moond4rk/hackbrowserdata/internal/browser/chromium"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
@@ -63,15 +65,19 @@ func List(ctx context.Context, options ListOptions) (Discovery, []RecordCount, e
 	return discovery, newRecordCounts(summary.Results), nil
 }
 
-// newRecordCounts drops what a keyless run reports about decryption: every encrypted value fails in it by design.
+// newRecordCounts drops what a keyless run reports about decryption: every encrypted value fails in it by design, and a
+// file sealed whole has no count to give.
 func newRecordCounts(results []Result) []RecordCount {
-	counts := make([]RecordCount, len(results))
-	for i, result := range results {
+	counts := make([]RecordCount, 0, len(results))
+	for _, result := range results {
+		if errors.Is(result.Err, chromium.ErrNoMasterKey) {
+			continue
+		}
 		outcome := result.Outcome
 		if outcome == OutcomePartial {
 			outcome = OutcomeOK
 		}
-		counts[i] = RecordCount{Extraction: result.Extraction, Outcome: outcome, Records: result.Records, Err: result.Err}
+		counts = append(counts, RecordCount{Extraction: result.Extraction, Outcome: outcome, Records: result.Records, Err: result.Err})
 	}
 	return counts
 }

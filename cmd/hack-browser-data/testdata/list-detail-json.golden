@@ -128,13 +128,6 @@
     {
       "browser": "chrome",
       "profile": "Profile 1",
-      "category": "bookmark",
-      "outcome": "ok",
-      "records": 3
-    },
-    {
-      "browser": "chrome",
-      "profile": "Profile 1",
       "category": "history",
       "outcome": "ok",
       "records": 3
@@ -250,13 +243,6 @@
       "category": "cookie",
       "outcome": "ok",
       "records": 4
-    },
-    {
-      "browser": "edge",
-      "profile": "Profile 1",
-      "category": "bookmark",
-      "outcome": "ok",
-      "records": 3
     },
     {
       "browser": "edge",

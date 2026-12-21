@@ -35,13 +35,14 @@ var ChromiumUserDataDirs = []struct {
 }
 
 var ChromiumProfiles = []struct {
-	Dir           string
-	label         string
-	start         time.Time
-	accountLogins bool
+	Dir             string
+	label           string
+	start           time.Time
+	accountLogins   bool
+	sealedBookmarks bool // only EncryptedBookmarks2, as newer Chromium channels keep
 }{
 	{Dir: "Default", label: "home", start: time.Date(2024, 3, 1, 9, 0, 0, 0, time.UTC), accountLogins: true},
-	{Dir: "Profile 1", label: "work", start: time.Date(2024, 6, 1, 9, 0, 0, 0, time.UTC)},
+	{Dir: "Profile 1", label: "work", start: time.Date(2024, 6, 1, 9, 0, 0, 0, time.UTC), sealedBookmarks: true},
 }
 
 func WriteChromiumUserDataDirs(t *testing.T, root string) {
@@ -56,11 +57,12 @@ func WriteChromiumUserDataDir(t *testing.T, userDataDir, browserName string) {
 	writeFile(t, filepath.Join(userDataDir, "Local State"), "{}")
 	for _, fixtureProfile := range ChromiumProfiles {
 		site := fixtureProfile.label + "." + browserName + ".test"
-		writeChromiumProfile(t, filepath.Join(userDataDir, fixtureProfile.Dir), site, fixtureProfile.start, fixtureProfile.accountLogins)
+		writeChromiumProfile(t, filepath.Join(userDataDir, fixtureProfile.Dir), site, fixtureProfile.start,
+			fixtureProfile.accountLogins, fixtureProfile.sealedBookmarks)
 	}
 }
 
-func writeChromiumProfile(t *testing.T, dir, site string, start time.Time, accountLogins bool) {
+func writeChromiumProfile(t *testing.T, dir, site string, start time.Time, accountLogins, sealedBookmarks bool) {
 	t.Helper()
 	chromiumTimeAt := func(offset time.Duration) int64 { return chromiumMicros(start.Add(offset)) }
 	link := func(host, path string) string { return "https://" + host + "." + site + path }
@@ -109,8 +111,14 @@ func writeChromiumProfile(t *testing.T, dir, site string, start time.Time, accou
 			1048576, chromiumTimeAt(7*time.Hour), 0),
 	)
 
-	writeFile(t, filepath.Join(dir, "Bookmarks"),
-		fmt.Sprintf(chromiumBookmarksJSON, site, chromiumTimeAt(0), chromiumTimeAt(8*time.Hour), chromiumTimeAt(9*time.Hour), chromiumTimeAt(10*time.Hour)))
+	bookmarks := fmt.Sprintf(chromiumBookmarksJSON,
+		site, chromiumTimeAt(0), chromiumTimeAt(8*time.Hour), chromiumTimeAt(9*time.Hour), chromiumTimeAt(10*time.Hour))
+	if sealedBookmarks {
+		sealed := sealChromium(t, "v10", ChromiumKeys[masterkey.V10], bookmarks)
+		writeFile(t, filepath.Join(dir, "EncryptedBookmarks2"), string(sealed))
+	} else {
+		writeFile(t, filepath.Join(dir, "Bookmarks"), bookmarks)
+	}
 
 	writeSQLite(t, filepath.Join(dir, "Web Data"), chromiumCreditCardsSchema,
 		insertChromiumCreditCard("Alice Example", 4, 2031, sealV10("4111111111111111"), "Travel", "billing-home"),
@@ -142,12 +150,18 @@ func writeChromiumProfile(t *testing.T, dir, site string, start time.Time, accou
 	})
 }
 
+// sealChromiumValue returns the hex a SQL literal takes.
 func sealChromiumValue(t *testing.T, version string, key []byte, plaintext string) string {
+	t.Helper()
+	return hex.EncodeToString(sealChromium(t, version, key, plaintext))
+}
+
+func sealChromium(t *testing.T, version string, key []byte, plaintext string) []byte {
 	t.Helper()
 	nonce := []byte(version + "_nonce_12")
 	sealed, err := crypto.AESGCMEncrypt(key, nonce, []byte(plaintext))
 	require.NoError(t, err)
-	return hex.EncodeToString(append(append([]byte(version), nonce...), sealed...))
+	return append(append([]byte(version), nonce...), sealed...)
 }
 
 func chromiumMicros(timestamp time.Time) int64 {

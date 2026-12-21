@@ -91,7 +91,7 @@ func (r runner) runExtractions(ctx context.Context, dir browser.UserDataDir, cat
 	dirSnapshot := root.Snapshot(string(dir.ID))
 
 	var masterKeys masterkey.Set
-	if needsMasterKeys(dir, extractions) {
+	if needsMasterKeys(dir, dirSnapshot, extractions) {
 		retrieval := r.keySource.MasterKeys(ctx, dir, dirSnapshot)
 		masterKeys = retrieval.Keys
 		if retrieval.Err != nil {

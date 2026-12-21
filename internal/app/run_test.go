@@ -177,6 +177,17 @@ func TestRun_HistoryNeverRetrievesKeys(t *testing.T) {
 	run(t, keysNeverRetrieved(t), []category.Category{category.History, category.Download}, dir)
 }
 
+// TestRun_PlainBookmarksNeverRetrieveKeys keeps a bookmark-only run free of key prompts while Bookmarks is written.
+func TestRun_PlainBookmarksNeverRetrieveKeys(t *testing.T) {
+	path := t.TempDir()
+	touch(t, path, "Local State")
+	touch(t, path, "Default", "Bookmarks")
+	touch(t, path, "Default", "EncryptedBookmarks2")
+	dir := browser.UserDataDir{ID: "chrome", Browser: lookup(t, "chrome"), Path: path, Profiles: []browser.Profile{{Name: "Default", RelativePath: "Default"}}}
+
+	run(t, keysNeverRetrieved(t), []category.Category{category.Bookmark}, dir)
+}
+
 func TestRun_RemovesEachSnapshotBeforeTheNextDir(t *testing.T) {
 	var copied []string
 	checkingEarlierCopies := writerFunc(func(category.Category, []record.Record) error {

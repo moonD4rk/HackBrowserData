@@ -15,7 +15,8 @@ var (
 	loginData         = browser.Source{RelativePath: "Login Data", Optional: true}
 	accountLoginData  = browser.Source{RelativePath: "Login Data For Account", Optional: true} // the signed-in account's logins
 	cookies           = browser.Source{RelativePath: "Network/Cookies", Fallbacks: []string{"Cookies"}}
-	bookmarks         = browser.Source{RelativePath: "Bookmarks"}
+	bookmarks         = browser.Source{RelativePath: "Bookmarks", Optional: true}
+	sealedBookmarks   = browser.Source{RelativePath: "EncryptedBookmarks2", Optional: true}
 	history           = browser.Source{RelativePath: "History"}
 	webData           = browser.Source{RelativePath: "Web Data"}
 	securePreferences = browser.Source{RelativePath: "Secure Preferences"}
@@ -29,14 +30,14 @@ var (
 // extractor is how one category is read: the files it needs, and how it parses them with the dir's master keys.
 type extractor struct {
 	sources         []browser.Source
-	needsMasterKeys bool
+	needsMasterKeys func(captured browser.ProfileSnapshot) bool // nil for an extractor that never decrypts
 	extract         func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error
 }
 
 var defaultExtractors = map[category.Category]extractor{
 	category.Password:       newDecryptingExtractor(extractPasswords, loginData, accountLoginData),
 	category.Cookie:         newDecryptingExtractor(extractCookies, cookies),
-	category.Bookmark:       newPlainExtractor(extractBookmarks, bookmarks),
+	category.Bookmark:       newBookmarkExtractor(),
 	category.History:        newPlainExtractor(extractHistories, history),
 	category.Download:       newPlainExtractor(extractDownloads, history),
 	category.CreditCard:     newDecryptingExtractor(extractCreditCards, webData),
@@ -60,11 +61,15 @@ func Extract(captured browser.ProfileSnapshot, masterKeys masterkey.Set, dataCat
 	return extractor.extract(captured, masterKeys, out)
 }
 
-// NeedsMasterKeys reports whether dir seals dataCategory's values with its master keys, so a run that asks only for the
-// other categories never retrieves a key.
-func NeedsMasterKeys(dir browser.UserDataDir, dataCategory category.Category) bool {
-	return dirExtractors(dir)[dataCategory].needsMasterKeys
+// NeedsMasterKeys reports whether captured seals dataCategory's data with the dir's master keys, so a run that asks
+// only for the other categories never retrieves a key.
+func NeedsMasterKeys(captured browser.ProfileSnapshot, dataCategory category.Category) bool {
+	needsMasterKeys := dirExtractors(captured.UserDataDir)[dataCategory].needsMasterKeys
+	return needsMasterKeys != nil && needsMasterKeys(captured)
 }
+
+// ErrNoMasterKey fails a file sealed whole in a run without keys, such as list's count, which learns nothing of it.
+var ErrNoMasterKey = errors.New("no master key")
 
 func dirExtractors(dir browser.UserDataDir) map[category.Category]extractor {
 	extractors := make(map[category.Category]extractor, len(defaultExtractors))
@@ -87,7 +92,7 @@ func newDecryptingExtractor(extractFile func(masterkey.Set, string, browser.Coll
 	return extractor{
 		// The dir's master keys come from KeySources, so a decrypting extraction must find them in the snapshot too.
 		sources:         append(dataSources, KeySources()...),
-		needsMasterKeys: true,
+		needsMasterKeys: func(browser.ProfileSnapshot) bool { return true },
 		extract: func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error {
 			var errs []error
 			for _, source := range dataSources {
