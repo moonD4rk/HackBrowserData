@@ -18,13 +18,13 @@ func TestTableOrderPerOS(t *testing.T) {
 			"firefox", "zen", "safari",
 		},
 		"linux": {
-			"chrome", "edge", "edge-beta", "edge-dev", "chromium", "chrome-beta", "chrome-dev", "chrome-canary", "opera", "vivaldi",
-			"brave", "brave-beta", "brave-nightly", "yandex", "firefox", "zen",
+			"chrome", "edge", "edge-beta", "edge-dev", "edge-canary", "chromium", "chrome-beta", "chrome-dev", "chrome-canary",
+			"opera", "opera-gx", "vivaldi", "coccoc", "brave", "brave-beta", "brave-nightly", "yandex", "firefox", "zen",
 		},
 		"windows": {
 			"chrome", "edge", "edge-beta", "edge-dev", "edge-canary", "chromium", "chrome-beta", "chrome-dev", "chrome-canary",
 			"opera", "opera-gx", "vought", "vivaldi", "coccoc", "brave", "brave-beta", "brave-nightly", "yandex",
-			"360x", "360", "qq", "dc", "sogou", "arc", "duckduckgo", "avast", "firefox",
+			"360x", "360", "qq", "dc", "sogou", "arc", "duckduckgo", "avast", "firefox", "zen",
 		},
 	}
 	for goos, platform := range platformOf {

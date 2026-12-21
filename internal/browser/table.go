@@ -146,6 +146,10 @@ var browsers = []Browser{
 			UserDataDirPaths: []string{"Library/Application Support/Microsoft Edge Canary"},
 			SecretLabel:      edgeKeychainAccount,
 		},
+		Linux: Platform{
+			UserDataDirPaths: []string{".config/microsoft-edge-canary"},
+			SecretLabel:      chromiumSafeStorage,
+		},
 		// Canary installs per user, without an elevation service, so its values are never app-bound.
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge SxS/User Data"},
@@ -275,6 +279,10 @@ var browsers = []Browser{
 			UserDataDirPaths: []string{"Library/Application Support/com.operasoftware.OperaGX"},
 			SecretLabel:      "Opera",
 		},
+		Linux: Platform{
+			UserDataDirPaths: []string{".config/opera-gx"},
+			SecretLabel:      chromiumSafeStorage,
+		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Roaming/Opera Software/Opera GX Stable"},
 		},
@@ -313,6 +321,10 @@ var browsers = []Browser{
 		Darwin: Platform{
 			UserDataDirPaths: []string{"Library/Application Support/CocCoc/Browser"},
 			SecretLabel:      "CocCoc",
+		},
+		Linux: Platform{
+			UserDataDirPaths: []string{".config/coccoc-browser"},
+			SecretLabel:      chromiumSafeStorage,
 		},
 		Windows: Platform{
 			UserDataDirPaths: []string{"AppData/Local/CocCoc/Browser/User Data"},
@@ -545,6 +557,9 @@ var browsers = []Browser{
 				".config/zen",
 				".var/app/app.zen_browser.zen/.zen",
 			},
+		},
+		Windows: Platform{
+			UserDataDirPaths: []string{"AppData/Roaming/zen/Profiles"},
 		},
 	},
 	{
