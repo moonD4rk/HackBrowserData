@@ -14,15 +14,12 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
-// testPlaintextPayloadLen is 96 (blob) - 12 (nonce) - 16 (tag) = 68 bytes of payload before sealing.
-const testPlaintextPayloadLen = yandexIntermediateKeyBlobLength - gcmNonceSize - 16
-
 func TestDecryptYandexIntermediateKey_RoundTrip(t *testing.T) {
 	masterKey := bytes.Repeat([]byte{0x11}, 32)
 	dataKey := bytes.Repeat([]byte{0x22}, yandexDataKeyLength)
 	blob := append(buildYandexLocalEncryptorBlob(t, masterKey, dataKey), 0xFF, 0xFE) // trailing junk is ignored
 
-	got, err := decryptYandexIntermediateKey(masterKey, blob)
+	got, err := decryptYandexIntermediateKey(masterkey.Set{masterkey.V10: masterKey}, blob)
 	if err != nil {
 		t.Fatalf("DecryptYandexIntermediateKey: %v", err)
 	}
@@ -31,33 +28,45 @@ func TestDecryptYandexIntermediateKey_RoundTrip(t *testing.T) {
 	}
 }
 
-func TestDecryptYandexIntermediateKey_MissingMarker(t *testing.T) {
-	_, err := decryptYandexIntermediateKey(bytes.Repeat([]byte{0x11}, 32), []byte("no marker here"))
-	if !errors.Is(err, errYandexMarkerNotFound) {
-		t.Fatalf("expected errYandexMarkerNotFound, got %v", err)
+// TestDecryptYandexIntermediateKey_CBC unseals the key as Yandex seals it on macOS (v10) and Linux (v11).
+func TestDecryptYandexIntermediateKey_CBC(t *testing.T) {
+	v10Key := bytes.Repeat([]byte{0x10}, 16)
+	v11Key := bytes.Repeat([]byte{0x11}, 16)
+	masterKeys := masterkey.Set{masterkey.V10: v10Key, masterkey.V11: v11Key}
+	dataKey := bytes.Repeat([]byte{0x22}, yandexDataKeyLength)
+
+	for version, key := range map[masterkey.Version][]byte{masterkey.V10: v10Key, masterkey.V11: v11Key} {
+		t.Run(string(version), func(t *testing.T) {
+			blob := wrapYandexSealedKey(sealYandexKeyCBC(t, version, key, encodeYandexKey(dataKey)))
+			got, err := decryptYandexIntermediateKey(masterKeys, blob)
+			require.NoError(t, err)
+			assert.Equal(t, dataKey, got)
+		})
+	}
+}
+
+func TestDecryptYandexIntermediateKey_NoSealedKey(t *testing.T) {
+	_, err := decryptYandexIntermediateKey(masterkey.Set{masterkey.V10: bytes.Repeat([]byte{0x11}, 32)}, []byte("no sealed key here"))
+	if !errors.Is(err, errYandexSealedKeyNotFound) {
+		t.Fatalf("expected errYandexSealedKeyNotFound, got %v", err)
 	}
 }
 
 func TestDecryptYandexIntermediateKey_Truncated(t *testing.T) {
-	blob := append([]byte{0x00, 0x00}, localEncryptorPrefix...)
-	blob = append(blob, bytes.Repeat([]byte{0x55}, yandexIntermediateKeyBlobLength-1)...)
-	_, err := decryptYandexIntermediateKey(bytes.Repeat([]byte{0x11}, 32), blob)
-	if !errors.Is(err, errYandexBlobShort) {
-		t.Fatalf("expected errYandexBlobShort, got %v", err)
+	masterKey := bytes.Repeat([]byte{0x11}, 32)
+	blob := buildYandexLocalEncryptorBlob(t, masterKey, bytes.Repeat([]byte{0x22}, yandexDataKeyLength))
+	_, err := decryptYandexIntermediateKey(masterkey.Set{masterkey.V10: masterKey}, blob[:60])
+	if !errors.Is(err, errYandexSealedKeyNotFound) {
+		t.Fatalf("expected errYandexSealedKeyNotFound, got %v", err)
 	}
 }
 
 func TestDecryptYandexIntermediateKey_BadSignature(t *testing.T) {
 	masterKey := bytes.Repeat([]byte{0x11}, 32)
-	nonce := bytes.Repeat([]byte{0xAB}, gcmNonceSize)
 	plaintext := append([]byte{0xDE, 0xAD, 0xBE, 0xEF}, bytes.Repeat([]byte{0x22}, yandexDataKeyLength)...)
-	plaintext = append(plaintext, make([]byte, testPlaintextPayloadLen-len(plaintext))...)
-	ciphertext := yandexSealAESGCM(t, masterKey, nonce, plaintext, nil)
-	blob := append([]byte{}, localEncryptorPrefix...)
-	blob = append(blob, nonce...)
-	blob = append(blob, ciphertext...)
+	blob := wrapYandexSealedKey(sealYandexKeyGCM(t, masterKey, plaintext))
 
-	_, err := decryptYandexIntermediateKey(masterKey, blob)
+	_, err := decryptYandexIntermediateKey(masterkey.Set{masterkey.V10: masterKey}, blob)
 	if !errors.Is(err, errYandexBadSignature) {
 		t.Fatalf("expected errYandexBadSignature, got %v", err)
 	}
@@ -65,16 +74,9 @@ func TestDecryptYandexIntermediateKey_BadSignature(t *testing.T) {
 
 func TestDecryptYandexIntermediateKey_TrailingDataIgnored(t *testing.T) {
 	masterKey := bytes.Repeat([]byte{0x11}, 32)
-	nonce := bytes.Repeat([]byte{0xAB}, gcmNonceSize)
-	plaintext := append([]byte{}, yandexSignature...)
-	plaintext = append(plaintext, bytes.Repeat([]byte{0x22}, 16)...)
-	plaintext = append(plaintext, make([]byte, testPlaintextPayloadLen-len(plaintext))...)
-	ciphertext := yandexSealAESGCM(t, masterKey, nonce, plaintext, nil)
-	blob := append([]byte{}, localEncryptorPrefix...)
-	blob = append(blob, nonce...)
-	blob = append(blob, ciphertext...)
+	blob := wrapYandexSealedKey(sealYandexKeyGCM(t, masterKey, encodeYandexKey(bytes.Repeat([]byte{0x22}, 16))))
 
-	got, err := decryptYandexIntermediateKey(masterKey, blob)
+	got, err := decryptYandexIntermediateKey(masterkey.Set{masterkey.V10: masterKey}, blob)
 	if err != nil {
 		t.Fatalf("DecryptYandexIntermediateKey: %v", err)
 	}

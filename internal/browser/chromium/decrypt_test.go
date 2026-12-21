@@ -194,12 +194,19 @@ func TestDetectVersion(t *testing.T) {
 		{"empty input", []byte{}, unversioned},
 		{"nil input", nil, unversioned},
 		{"unknown prefix", []byte("xyz_data"), unversioned},
+		{"unknown version", []byte("v22" + "encrypted_data"), masterkey.Version("v22")},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
 			assert.Equal(t, testCase.want, detectVersion(testCase.ciphertext))
 		})
 	}
+}
+
+// TestDecryptValue_UnknownVersion keeps a newer prefix, such as Edge's v22, out of the DPAPI path, so the error names it.
+func TestDecryptValue_UnknownVersion(t *testing.T) {
+	_, err := decryptValue(masterkey.Set{masterkey.V10: testAESKey}, []byte("v22"+"encrypted_data"))
+	require.EqualError(t, err, "unsupported cipher version: v22")
 }
 
 // TestEmptyPasswordKey_MatchesChromium pins emptyPasswordKey to the reference bytes in os_crypt_linux.cc.

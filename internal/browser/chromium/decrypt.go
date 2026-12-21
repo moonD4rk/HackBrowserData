@@ -46,16 +46,20 @@ const (
 	versionPrefixLength = 3
 )
 
+// detectVersion reports any vNN prefix, known or not: a DPAPI blob starts with 01 00 00 00, so it is never one.
 func detectVersion(ciphertext []byte) masterkey.Version {
 	if len(ciphertext) < versionPrefixLength {
 		return unversioned
 	}
-	switch version := masterkey.Version(ciphertext[:versionPrefixLength]); version {
-	case masterkey.V10, masterkey.V11, masterkey.V12, masterkey.V20:
-		return version
-	default:
+	prefix := ciphertext[:versionPrefixLength]
+	if prefix[0] != 'v' || !isDigit(prefix[1]) || !isDigit(prefix[2]) {
 		return unversioned
 	}
+	return masterkey.Version(prefix)
+}
+
+func isDigit(b byte) bool {
+	return '0' <= b && b <= '9'
 }
 
 var errShortCiphertext = errors.New("ciphertext too short")
