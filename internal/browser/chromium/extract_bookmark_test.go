@@ -7,8 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
-	"github.com/moond4rk/hackbrowserdata/internal/category"
-	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -45,7 +43,7 @@ func TestExtractBookmarks(t *testing.T) {
 	path := setupBookmarkJSON(t)
 
 	var out browsertest.Collector
-	err := extractBookmarks(path, &out)
+	err := extractBookmarks(nil, path, &out)
 	got := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -77,27 +75,10 @@ func TestExtractBookmarks_FoldersExcluded(t *testing.T) {
 	}`)
 
 	var out browsertest.Collector
-	err := extractBookmarks(path, &out)
+	err := extractBookmarks(nil, path, &out)
 	got := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1) // only URL entries, not folders
 	assert.Equal(t, "Link", got[0].Name)
 	assert.Equal(t, "Bar", got[0].Folder)
-}
-
-// TestBookmarkExtractor_PrefersPlainBookmarks reads a profile that still writes Bookmarks beside EncryptedBookmarks2
-// without a key.
-func TestBookmarkExtractor_PrefersPlainBookmarks(t *testing.T) {
-	captured := defaultProfileSnapshot(snapshotOf(t, map[string]string{
-		"Default/Bookmarks":           setupBookmarkJSON(t),
-		"Default/EncryptedBookmarks2": createTestJSON(t, "EncryptedBookmarks2", "v10 sealed with a key this test lacks"),
-	}))
-	keysNeverRetrieved := func() masterkey.Set {
-		t.Error("keys were retrieved")
-		return nil
-	}
-
-	var out browsertest.Collector
-	require.NoError(t, Extract(captured, keysNeverRetrieved, category.Bookmark, &out))
-	assert.Len(t, browsertest.Collected[record.Bookmark](t, &out), 3)
 }

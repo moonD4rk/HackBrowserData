@@ -1,10 +1,9 @@
 package chromium
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/tidwall/gjson"
 
@@ -14,48 +13,19 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/timeconv"
 )
 
-// newBookmarkExtractor prefers Bookmarks, which needs no key: Chromium writes both files until it drops the plain one.
-func newBookmarkExtractor() extractor {
-	return extractor{
-		sources: append([]browser.Source{bookmarks, sealedBookmarks}, KeySources()...),
-		extract: func(captured browser.ProfileSnapshot, masterKeysFunc func() masterkey.Set, out browser.Collector) error {
-			path, err := captured.Path(bookmarks)
-			switch {
-			case err == nil:
-				return extractBookmarks(path, out)
-			case !errors.Is(err, fs.ErrNotExist):
-				return err
-			}
-			path, err = captured.Path(sealedBookmarks)
-			if err != nil {
-				return err
-			}
-			return extractSealedBookmarks(masterKeysFunc(), path, out)
-		},
-	}
-}
-
-func extractBookmarks(path string, out browser.Collector) error {
+// extractBookmarks reads Bookmarks, which needs no key, or EncryptedBookmarks2 from a profile that keeps only that.
+func extractBookmarks(masterKeys masterkey.Set, path string, out browser.Collector) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	walkBookmarkRoots(data, out)
-	return nil
-}
-
-// extractSealedBookmarks reads EncryptedBookmarks2: the JSON of Bookmarks, sealed as one value.
-func extractSealedBookmarks(masterKeys masterkey.Set, path string, out browser.Collector) error {
-	if len(masterKeys) == 0 {
-		return fmt.Errorf("%s: %w", sealedBookmarks.RelativePath, ErrNoMasterKey)
-	}
-	sealed, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	data, err := decryptValue(masterKeys, sealed)
-	if err != nil {
-		return fmt.Errorf("decrypt %s: %w", sealedBookmarks.RelativePath, err)
+	if filepath.Base(path) == sealedBookmarks.RelativePath {
+		if len(masterKeys) == 0 {
+			return fmt.Errorf("%s: %w", sealedBookmarks.RelativePath, ErrNoMasterKey)
+		}
+		if data, err = decryptValue(masterKeys, data); err != nil {
+			return fmt.Errorf("decrypt %s: %w", sealedBookmarks.RelativePath, err)
+		}
 	}
 	walkBookmarkRoots(data, out)
 	return nil

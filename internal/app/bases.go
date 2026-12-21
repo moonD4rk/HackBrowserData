@@ -41,15 +41,22 @@ func lookupSources(
 	}
 }
 
+// lookupKeySources is empty outside Chromium, the one base whose dir holds master keys.
+func lookupKeySources(dir browser.UserDataDir) []browser.Source {
+	if dir.Browser.Base != browser.Chromium {
+		return nil
+	}
+	return chromium.KeySources()
+}
+
 // extract hands each base its own secret: Chromium the dir's master keys, Firefox the primary password, and Safari the
 // login keychain.
 func (r runner) extract(
-	ctx context.Context, captured browser.ProfileSnapshot, masterKeysFunc func() masterkey.Set, dataCategory category.Category,
-	out browser.Collector,
+	ctx context.Context, captured browser.ProfileSnapshot, masterKeys masterkey.Set, dataCategory category.Category, out browser.Collector,
 ) error {
 	switch captured.UserDataDir.Browser.Base {
 	case browser.Chromium:
-		return chromium.Extract(captured, masterKeysFunc, dataCategory, out)
+		return chromium.Extract(captured, masterKeys, dataCategory, out)
 	case browser.Firefox:
 		return firefox.Extract(captured, r.firefoxPrimaryPassword, dataCategory, out)
 	case browser.Safari:

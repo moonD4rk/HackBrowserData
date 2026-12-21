@@ -28,7 +28,7 @@ func TestProfileSnapshotPath(t *testing.T) {
 	dirSnapshot := snapshot.Open(root).Snapshot("chrome")
 	captured := NewProfileSnapshot(UserDataDir{ID: "chrome"}, Profile{Name: "Default", RelativePath: "Default"}, dirSnapshot)
 
-	got, err := captured.Path(Source{RelativePath: "Network/Cookies", Fallbacks: []string{"Cookies"}})
+	got, err := captured.Path(Source{RelativePath: "Network/Cookies", Fallbacks: []Source{{RelativePath: "Cookies"}}})
 	require.NoError(t, err)
 	assert.Equal(t, legacyCookies, got, "a candidate that was never captured is skipped")
 
@@ -65,15 +65,20 @@ func TestProfileSnapshotPath_FailedCopyIsReported(t *testing.T) {
 	}))
 
 	captured := NewProfileSnapshot(UserDataDir{ID: "chrome"}, Profile{Name: "Default", RelativePath: "Default"}, root.Snapshot("chrome"))
-	_, err = captured.Path(Source{RelativePath: "Network/Cookies", Fallbacks: []string{"Cookies"}})
+	_, err = captured.Path(Source{RelativePath: "Network/Cookies", Fallbacks: []Source{{RelativePath: "Cookies"}}})
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, fs.ErrNotExist)
 }
 
-func TestSourceDirRelativePaths(t *testing.T) {
+func TestSourceDirRelativePath(t *testing.T) {
 	profile := Profile{Name: "Default", RelativePath: "Default"}
-	assert.Equal(t, []string{"Default/Network/Cookies", "Default/Cookies"}, Source{RelativePath: "Network/Cookies", Fallbacks: []string{"Cookies"}}.DirRelativePaths(profile))
-	assert.Equal(t, []string{"Local State"}, Source{RelativePath: "Local State", FromUserDataDir: true}.DirRelativePaths(profile))
-	assert.Equal(t, []string{"History"}, Source{RelativePath: "History"}.DirRelativePaths(Profile{Name: "default"}),
+	cookies := Source{RelativePath: "Network/Cookies", Fallbacks: []Source{{RelativePath: "Cookies"}}}
+	var got []string
+	for _, candidate := range cookies.Candidates() {
+		got = append(got, candidate.DirRelativePath(profile))
+	}
+	assert.Equal(t, []string{"Default/Network/Cookies", "Default/Cookies"}, got)
+	assert.Equal(t, "Local State", Source{RelativePath: "Local State", FromUserDataDir: true}.DirRelativePath(profile))
+	assert.Equal(t, "History", Source{RelativePath: "History"}.DirRelativePath(Profile{Name: "default"}),
 		"a user data dir that is itself the profile")
 }

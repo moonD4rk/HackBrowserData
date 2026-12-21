@@ -41,7 +41,8 @@ func TestPlanExtractions(t *testing.T) {
 	dir := browser.UserDataDir{ID: "chrome", Browser: lookup(t, "chrome"), Path: path, Profiles: []browser.Profile{first, second}}
 	categories := []category.Category{category.Password, category.Cookie, category.History, category.Download, category.CreditCard}
 
-	extractions, files, skipped := planExtractions(dir, categories)
+	plan := planExtractions(dir, categories)
+	extractions, files, skipped := plan.extractions, plan.files, plan.skipped
 
 	file := func(relativePath string) snapshot.File {
 		return snapshot.File{UserDataDirID: "chrome", UserDataDirPath: path, RelativePath: relativePath}
@@ -58,12 +59,12 @@ func TestPlanExtractions(t *testing.T) {
 		extraction(second, category.History), extraction(second, category.Download),
 	}, extractions)
 	assert.Equal(t, []snapshot.File{
-		file("Default/Login Data"), file("Local State"), file("Default/Network/Cookies"), file("Default/History"),
-		file("Profile 1/History"),
+		file("Default/Login Data"), file("Default/Network/Cookies"), file("Default/History"), file("Profile 1/History"),
+		file("Local State"),
 	}, files, "Local State and History are copied once, however many extractions read them")
+	assert.True(t, plan.needsMasterKeys)
 	assert.Equal(t, []Result{
 		absent(first, category.CreditCard),
-		// Local State alone does not make a profile's passwords present.
 		absent(second, category.Password),
 		absent(second, category.Cookie),
 		absent(second, category.CreditCard),
@@ -75,11 +76,11 @@ func TestPlanExtractions_PicksTheFirstCandidateOnDisk(t *testing.T) {
 	touch(t, path, "Default", "Cookies")
 	dir := browser.UserDataDir{ID: "chrome", Browser: lookup(t, "chrome"), Path: path, Profiles: []browser.Profile{{Name: "Default", RelativePath: "Default"}}}
 
-	_, files, _ := planExtractions(dir, []category.Category{category.Cookie})
+	files := planExtractions(dir, []category.Category{category.Cookie}).files
 	assert.Equal(t, []snapshot.File{{UserDataDirID: "chrome", UserDataDirPath: path, RelativePath: "Default/Cookies"}}, files)
 
 	touch(t, path, "Default", "Network", "Cookies")
-	_, files, _ = planExtractions(dir, []category.Category{category.Cookie})
+	files = planExtractions(dir, []category.Category{category.Cookie}).files
 	assert.Equal(t, []snapshot.File{{UserDataDirID: "chrome", UserDataDirPath: path, RelativePath: "Default/Network/Cookies"}}, files,
 		"a leftover legacy Cookies never wins")
 }
@@ -90,7 +91,8 @@ func TestPlanExtractions_FlatLayoutProfile(t *testing.T) {
 	profile := browser.Profile{Name: "Opera Stable"}
 	dir := browser.UserDataDir{ID: "opera", Browser: lookup(t, "opera"), Path: path, Profiles: []browser.Profile{profile}}
 
-	extractions, files, _ := planExtractions(dir, []category.Category{category.History})
+	plan := planExtractions(dir, []category.Category{category.History})
+	extractions, files := plan.extractions, plan.files
 	assert.Equal(t, []snapshot.File{{UserDataDirID: "opera", UserDataDirPath: path, RelativePath: "History"}}, files)
 	assert.Equal(t, []Extraction{{DirID: "opera", Profile: profile, Category: category.History}}, extractions)
 }
@@ -100,7 +102,8 @@ func TestPlanExtractions_UnsupportedCategory(t *testing.T) {
 	profile := browser.Profile{Name: "a.default", RelativePath: "a.default"}
 	dir := browser.UserDataDir{ID: "firefox", Browser: lookup(t, "firefox"), Path: t.TempDir(), Profiles: []browser.Profile{profile}}
 
-	extractions, _, skipped := planExtractions(dir, []category.Category{category.CreditCard})
+	plan := planExtractions(dir, []category.Category{category.CreditCard})
+	extractions, skipped := plan.extractions, plan.skipped
 	unsupported := Extraction{DirID: "firefox", Profile: profile, Category: category.CreditCard}
 	assert.Equal(t, []Result{{Extraction: unsupported, Outcome: OutcomeUnsupported}}, skipped)
 	assert.Empty(t, extractions)
@@ -111,7 +114,8 @@ func TestPlanExtractions_CategoryWithoutSourcesRuns(t *testing.T) {
 	profile := browser.Profile{Name: "default", RelativePath: "Safari"}
 	dir := browser.UserDataDir{ID: "safari", Browser: lookup(t, "safari"), Path: t.TempDir(), Profiles: []browser.Profile{profile}}
 
-	extractions, files, skipped := planExtractions(dir, []category.Category{category.Password})
+	plan := planExtractions(dir, []category.Category{category.Password})
+	extractions, files, skipped := plan.extractions, plan.files, plan.skipped
 	assert.Equal(t, []Extraction{{DirID: "safari", Profile: profile, Category: category.Password}}, extractions)
 	assert.Empty(t, files)
 	assert.Empty(t, skipped)
@@ -133,11 +137,35 @@ func lock(t *testing.T, dir string) {
 func TestPlanExtractions_UnreadableFileIsAnError(t *testing.T) {
 	dir := chromeDir(t, "Default")
 	lock(t, filepath.Join(dir.Path, "Default"))
-	extractions, files, skipped := planExtractions(dir, []category.Category{category.History})
+	plan := planExtractions(dir, []category.Category{category.History})
+	extractions, files, skipped := plan.extractions, plan.files, plan.skipped
 
 	require.Len(t, skipped, 1)
 	assert.Equal(t, OutcomeError, skipped[0].Outcome)
 	require.ErrorIs(t, skipped[0].Err, fs.ErrPermission)
 	assert.Empty(t, extractions)
 	assert.Empty(t, files)
+}
+
+// TestPlanExtractions_BookmarkFileDecidesTheKeys covers Chromium's move to EncryptedBookmarks2: a profile that still
+// has Bookmarks is read from it with no key, and only one left with the sealed file costs a key retrieval.
+func TestPlanExtractions_BookmarkFileDecidesTheKeys(t *testing.T) {
+	path := t.TempDir()
+	touch(t, path, "Local State")
+	touch(t, path, "Default", "Bookmarks")
+	touch(t, path, "Default", "EncryptedBookmarks2")
+	profile := browser.Profile{Name: "Default", RelativePath: "Default"}
+	dir := browser.UserDataDir{ID: "chrome", Browser: lookup(t, "chrome"), Path: path, Profiles: []browser.Profile{profile}}
+	file := func(relativePath string) snapshot.File {
+		return snapshot.File{UserDataDirID: "chrome", UserDataDirPath: path, RelativePath: relativePath}
+	}
+
+	plan := planExtractions(dir, []category.Category{category.Bookmark})
+	assert.Equal(t, []snapshot.File{file("Default/Bookmarks")}, plan.files)
+	assert.False(t, plan.needsMasterKeys)
+
+	require.NoError(t, os.Remove(filepath.Join(path, "Default", "Bookmarks")))
+	plan = planExtractions(dir, []category.Category{category.Bookmark})
+	assert.Equal(t, []snapshot.File{file("Default/EncryptedBookmarks2"), file("Local State")}, plan.files)
+	assert.True(t, plan.needsMasterKeys)
 }

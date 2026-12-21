@@ -6,7 +6,6 @@ import (
 	"io"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
-	"github.com/moond4rk/hackbrowserdata/internal/browser/chromium"
 	"github.com/moond4rk/hackbrowserdata/internal/keychain"
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
@@ -124,13 +123,7 @@ func retrieveDirKeys(ctx context.Context, dir browser.UserDataDir, keySource key
 		return masterkey.Retrieval{Err: err}
 	}
 	defer closeRoot(root)
-	var files []snapshot.File
-	for _, source := range chromium.KeySources() {
-		if file, ok, err := firstOnDisk(dir, source.RelativePaths(), source.IsDir); err == nil && ok {
-			files = append(files, file)
-		}
-	}
-	if err := root.Capture(ctx, files); err != nil {
+	if err := root.Capture(ctx, keyFiles(dir)); err != nil {
 		return masterkey.Retrieval{Err: err}
 	}
 	return keySource.MasterKeys(ctx, dir, root.Snapshot(string(dir.ID)))

@@ -65,9 +65,9 @@ func (r runner) run(ctx context.Context, discovery Discovery, categories []categ
 }
 
 func (r runner) runExtractions(ctx context.Context, dir browser.UserDataDir, categories []category.Category) Summary {
-	extractions, files, skipped := planExtractions(dir, categories)
-	summary := Summary{Results: skipped}
-	if len(extractions) == 0 {
+	plan := planExtractions(dir, categories)
+	summary := Summary{Results: plan.skipped}
+	if len(plan.extractions) == 0 {
 		return summary
 	}
 	if r.logProgress {
@@ -76,57 +76,53 @@ func (r runner) runExtractions(ctx context.Context, dir browser.UserDataDir, cat
 
 	root, err := snapshot.NewRoot()
 	if err != nil {
-		summary.Results = append(summary.Results, errorResults(extractions, err)...)
+		summary.Results = append(summary.Results, errorResults(plan.extractions, err)...)
 		return summary
 	}
 	defer closeRoot(root)
-	if err := root.Capture(ctx, files); err != nil {
+	if err := root.Capture(ctx, plan.files); err != nil {
 		if ctx.Err() != nil {
 			summary.Err = err
 			return summary
 		}
-		summary.Results = append(summary.Results, errorResults(extractions, err)...)
+		summary.Results = append(summary.Results, errorResults(plan.extractions, err)...)
 		return summary
 	}
 	dirSnapshot := root.Snapshot(string(dir.ID))
 
-	// Only an extraction that decrypts retrieves the dir's keys, once, so a run that reads plain files never prompts.
-	var retrieval *masterkey.Retrieval
-	masterKeysFunc := func() masterkey.Set {
-		if retrieval == nil {
-			retrieved := r.keySource.MasterKeys(ctx, dir, dirSnapshot)
-			retrieval = &retrieved
+	var masterKeys masterkey.Set
+	if plan.needsMasterKeys {
+		retrieval := r.keySource.MasterKeys(ctx, dir, dirSnapshot)
+		masterKeys = retrieval.Keys
+		if retrieval.Err != nil {
+			summary.DirFailures = []DirFailure{{DirID: dir.ID, Err: fmt.Errorf("master key retrieval: %w", retrieval.Err)}}
 		}
-		return retrieval.Keys
 	}
-	for _, extraction := range extractions {
+	for _, extraction := range plan.extractions {
 		if err := ctx.Err(); err != nil {
 			summary.Err = fmt.Errorf("run stopped: %w", err)
-			break
+			return summary
 		}
 		captured := browser.NewProfileSnapshot(dir, extraction.Profile, dirSnapshot)
-		result, err := r.runExtraction(ctx, extraction, captured, masterKeysFunc)
+		result, err := r.runExtraction(ctx, extraction, captured, masterKeys)
 		if err != nil {
 			summary.Results = append(summary.Results, Result{Extraction: extraction, Outcome: OutcomeError, Err: err})
 			summary.Err = err
-			break
+			return summary
 		}
 		summary.Results = append(summary.Results, result)
-	}
-	if retrieval != nil && retrieval.Err != nil {
-		summary.DirFailures = []DirFailure{{DirID: dir.ID, Err: fmt.Errorf("master key retrieval: %w", retrieval.Err)}}
 	}
 	return summary
 }
 
 // runExtraction exports the records emitted before an extraction failed, as they always were; its error stops the run.
 func (r runner) runExtraction(
-	ctx context.Context, extraction Extraction, captured browser.ProfileSnapshot, masterKeysFunc func() masterkey.Set,
+	ctx context.Context, extraction Extraction, captured browser.ProfileSnapshot, masterKeys masterkey.Set,
 ) (Result, error) {
 	recordCollector := &collector{
 		browserName: captured.UserDataDir.Browser.DisplayName, profileName: extraction.Profile.Name, maxStorageValue: r.maxStorageValue,
 	}
-	err := r.extract(ctx, captured, masterKeysFunc, extraction.Category, recordCollector)
+	err := r.extract(ctx, captured, masterKeys, extraction.Category, recordCollector)
 	if writeErr := r.writer.Write(extraction.Category, recordCollector.records); writeErr != nil {
 		return Result{}, writeErr
 	}

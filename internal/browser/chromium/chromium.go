@@ -146,9 +146,7 @@ func profileFilePaths(dir browser.UserDataDir) []string {
 	var paths []string
 	for _, extractor := range dirExtractors(dir) {
 		for _, source := range extractor.sources {
-			if !source.FromUserDataDir {
-				paths = append(paths, source.RelativePaths()...)
-			}
+			paths = append(paths, source.RelativePaths()...)
 		}
 	}
 	return paths

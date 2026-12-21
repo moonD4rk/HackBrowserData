@@ -101,14 +101,14 @@ func archiveFiles(dirs []browser.UserDataDir, categories []category.Category) (f
 	for _, dir := range dirs {
 		for _, profile := range dir.Profiles {
 			for _, source := range chromium.ArchiveSources() {
-				if file, ok, err := firstOnDisk(dir, source.DirRelativePaths(profile), source.IsDir); err == nil && ok {
-					files = appendNew(files, added, file)
+				if candidate, ok, err := firstOnDisk(dir, profile, source); err == nil && ok {
+					files = appendNew(files, added, snapshotFile(dir, profile, candidate))
 				}
 			}
 		}
-		_, categoryFiles, unplanned := planExtractions(dir, categories)
-		files = appendNew(files, added, categoryFiles...)
-		for _, result := range unplanned {
+		plan := planExtractions(dir, categories)
+		files = appendNew(files, added, plan.files...)
+		for _, result := range plan.skipped {
 			if result.Outcome == OutcomeError {
 				skipped = append(skipped, result)
 			}

@@ -11,32 +11,33 @@ import (
 )
 
 var (
-	localState        = browser.Source{RelativePath: "Local State", FromUserDataDir: true, Shared: true, Optional: true}
-	loginData         = browser.Source{RelativePath: "Login Data", Optional: true}
-	accountLoginData  = browser.Source{RelativePath: "Login Data For Account", Optional: true} // the signed-in account's logins
-	cookies           = browser.Source{RelativePath: "Network/Cookies", Fallbacks: []string{"Cookies"}}
-	bookmarks         = browser.Source{RelativePath: "Bookmarks", Optional: true}
-	sealedBookmarks   = browser.Source{RelativePath: "EncryptedBookmarks2", Optional: true}
+	localState        = browser.Source{RelativePath: "Local State", FromUserDataDir: true, Optional: true}
+	loginData         = browser.Source{RelativePath: "Login Data", Optional: true, Sealed: true}
+	accountLoginData  = browser.Source{RelativePath: "Login Data For Account", Optional: true, Sealed: true} // the signed-in account's logins
+	legacyCookies     = browser.Source{RelativePath: "Cookies", Sealed: true}
+	cookies           = browser.Source{RelativePath: "Network/Cookies", Sealed: true, Fallbacks: []browser.Source{legacyCookies}}
+	sealedBookmarks   = browser.Source{RelativePath: "EncryptedBookmarks2", Sealed: true} // the Bookmarks JSON, sealed as one value
+	bookmarks         = browser.Source{RelativePath: "Bookmarks", Fallbacks: []browser.Source{sealedBookmarks}}
 	history           = browser.Source{RelativePath: "History"}
-	webData           = browser.Source{RelativePath: "Web Data"}
+	webData           = browser.Source{RelativePath: "Web Data", Sealed: true}
 	securePreferences = browser.Source{RelativePath: "Secure Preferences"}
 	preferences       = browser.Source{RelativePath: "Preferences", Optional: true}
 	localStorage      = browser.Source{RelativePath: "Local Storage/leveldb", IsDir: true}
 	sessionStorage    = browser.Source{RelativePath: "Session Storage", IsDir: true}
-	yaPassmanData     = browser.Source{RelativePath: "Ya Passman Data"}
-	yaCreditCards     = browser.Source{RelativePath: "Ya Credit Cards"}
+	yaPassmanData     = browser.Source{RelativePath: "Ya Passman Data", Sealed: true}
+	yaCreditCards     = browser.Source{RelativePath: "Ya Credit Cards", Sealed: true}
 )
 
 // extractor is how one category is read: the files it needs, and how it parses them with the dir's master keys.
 type extractor struct {
 	sources []browser.Source
-	extract func(captured browser.ProfileSnapshot, masterKeysFunc func() masterkey.Set, out browser.Collector) error
+	extract func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error
 }
 
 var defaultExtractors = map[category.Category]extractor{
 	category.Password:       newDecryptingExtractor(extractPasswords, loginData, accountLoginData),
 	category.Cookie:         newDecryptingExtractor(extractCookies, cookies),
-	category.Bookmark:       newBookmarkExtractor(),
+	category.Bookmark:       newDecryptingExtractor(extractBookmarks, bookmarks),
 	category.History:        newPlainExtractor(extractHistories, history),
 	category.Download:       newPlainExtractor(extractDownloads, history),
 	category.CreditCard:     newDecryptingExtractor(extractCreditCards, webData),
@@ -51,16 +52,13 @@ func Sources(dir browser.UserDataDir, dataCategory category.Category) (sources [
 	return extractor.sources, ok
 }
 
-// Extract calls masterKeysFunc only when it reads sealed data, so a profile's plain files never cost a key retrieval.
-// The keys lack each version that could not be retrieved.
-func Extract(
-	captured browser.ProfileSnapshot, masterKeysFunc func() masterkey.Set, dataCategory category.Category, out browser.Collector,
-) error {
+// Extract decrypts with masterKeys, which lack each key version that could not be retrieved.
+func Extract(captured browser.ProfileSnapshot, masterKeys masterkey.Set, dataCategory category.Category, out browser.Collector) error {
 	extractor, ok := dirExtractors(captured.UserDataDir)[dataCategory]
 	if !ok {
 		return fmt.Errorf("%s has no %s extractor", captured.UserDataDir.Browser.Name, dataCategory)
 	}
-	return extractor.extract(captured, masterKeysFunc, out)
+	return extractor.extract(captured, masterKeys, out)
 }
 
 // ErrNoMasterKey fails a file sealed whole in a run without keys, such as list's count, which learns nothing of it.
@@ -83,19 +81,18 @@ func dirExtractors(dir browser.UserDataDir) map[category.Category]extractor {
 }
 
 // newDecryptingExtractor extracts each file in turn, so a store that is missing or broken keeps the others' records.
-func newDecryptingExtractor(extractFile func(masterkey.Set, string, browser.Collector) error, dataSources ...browser.Source) extractor {
+func newDecryptingExtractor(extractFile func(masterkey.Set, string, browser.Collector) error, sources ...browser.Source) extractor {
 	return extractor{
-		// The dir's master keys come from KeySources, so a decrypting extraction must find them in the snapshot too.
-		sources: append(dataSources, KeySources()...),
-		extract: func(captured browser.ProfileSnapshot, masterKeysFunc func() masterkey.Set, out browser.Collector) error {
+		sources: sources,
+		extract: func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error {
 			var errs []error
-			for _, source := range dataSources {
+			for _, source := range sources {
 				path, err := captured.Path(source)
 				if source.Optional && errors.Is(err, fs.ErrNotExist) {
 					continue
 				}
 				if err == nil {
-					err = extractFile(masterKeysFunc(), path, out)
+					err = extractFile(masterKeys, path, out)
 				}
 				errs = append(errs, err)
 			}
@@ -107,7 +104,7 @@ func newDecryptingExtractor(extractFile func(masterkey.Set, string, browser.Coll
 func newPlainExtractor(extractFile func(string, browser.Collector) error, source browser.Source) extractor {
 	return extractor{
 		sources: []browser.Source{source},
-		extract: func(captured browser.ProfileSnapshot, _ func() masterkey.Set, out browser.Collector) error {
+		extract: func(captured browser.ProfileSnapshot, _ masterkey.Set, out browser.Collector) error {
 			path, err := captured.Path(source)
 			if err != nil {
 				return err

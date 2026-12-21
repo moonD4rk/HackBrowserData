@@ -14,27 +14,33 @@ import (
 // Source is one file or directory an extraction reads.
 type Source struct {
 	RelativePath    string   // slash-separated, relative to the profile, or to the user data dir when FromUserDataDir
-	Fallbacks       []string // older locations, read only when RelativePath is absent
+	Fallbacks       []Source // tried in order when RelativePath is absent; each sets its own IsDir, FromUserDataDir and Sealed
 	IsDir           bool
 	FromUserDataDir bool // lives outside the profile, such as Local State, or Safari's files elsewhere under ~/Library
-	Shared          bool // the whole dir's, such as Local State, so it never makes an extraction present on its own
 	Optional        bool // the extraction still runs without it
+	Sealed          bool // holds values sealed with the user data dir's master keys
 }
 
-// RelativePaths lists RelativePath and then its Fallbacks, the order they are tried in.
+// Candidates lists the source and then its Fallbacks, the order they are tried in.
+func (s Source) Candidates() []Source {
+	return append([]Source{s}, s.Fallbacks...)
+}
+
+// RelativePaths lists the RelativePath of each of the Candidates.
 func (s Source) RelativePaths() []string {
-	return append([]string{s.RelativePath}, s.Fallbacks...)
-}
-
-// DirRelativePaths are the RelativePaths for a profile, relative to the user data dir.
-func (s Source) DirRelativePaths(profile Profile) []string {
-	paths := s.RelativePaths()
-	if !s.FromUserDataDir {
-		for i, relativePath := range paths {
-			paths[i] = path.Join(profile.RelativePath, relativePath)
-		}
+	paths := make([]string, 0, 1+len(s.Fallbacks))
+	for _, candidate := range s.Candidates() {
+		paths = append(paths, candidate.RelativePath)
 	}
 	return paths
+}
+
+// DirRelativePath is RelativePath for a profile, relative to the user data dir.
+func (s Source) DirRelativePath(profile Profile) string {
+	if s.FromUserDataDir {
+		return s.RelativePath
+	}
+	return path.Join(profile.RelativePath, s.RelativePath)
 }
 
 // Collector sets every record's Browser and Profile; Fail reports a bad record and the extraction goes on.
@@ -56,8 +62,8 @@ func NewProfileSnapshot(dir UserDataDir, profile Profile, dirSnapshot snapshot.S
 
 // Path skips a candidate that was never captured but returns the error of one whose copy failed.
 func (s ProfileSnapshot) Path(source Source) (string, error) {
-	for _, relativePath := range source.DirRelativePaths(s.Profile) {
-		capturedPath, err := s.dirSnapshot.Path(relativePath)
+	for _, candidate := range source.Candidates() {
+		capturedPath, err := s.dirSnapshot.Path(candidate.DirRelativePath(s.Profile))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
