@@ -5,6 +5,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,9 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/moond4rk/hackbrowserdata/internal/crypto"
+	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
 // Ya Passman Data holds meta, active_keys, and logins; Ya Credit Cards holds meta and records.
@@ -63,20 +67,51 @@ func yandexSealAESGCM(t *testing.T, key, nonce, plaintext, aad []byte) []byte {
 	return aead.Seal(nil, nonce, plaintext, aad)
 }
 
-// buildYandexLocalEncryptorBlob lays out meta.local_encryptor_data: preamble, "v10", nonce, sealed signature and key.
+// yandexTestKeyID stands in for the 32-byte id Yandex stores next to each sealed key.
+var yandexTestKeyID = bytes.Repeat([]byte{0x4B}, 32)
+
+// buildYandexLocalEncryptorBlob lays out meta.local_encryptor_data as Yandex on Windows writes it: the data key sealed
+// as a v10 AES-GCM value, then a second entry, sealed without a prefix, that decryption must skip.
 func buildYandexLocalEncryptorBlob(t *testing.T, masterKey, dataKey []byte) []byte {
 	t.Helper()
+	blob := wrapYandexSealedKey(sealYandexKeyGCM(t, masterKey, encodeYandexKey(dataKey)))
+	secondEntry := appendProtobufBytes(nil, 1, yandexTestKeyID)
+	secondEntry = appendProtobufBytes(secondEntry, 2, bytes.Repeat([]byte{0x5A}, 96))
+	return appendProtobufBytes(blob, 3, secondEntry)
+}
+
+// wrapYandexSealedKey lays out meta.local_encryptor_data as Yandex on macOS and Linux writes it.
+func wrapYandexSealedKey(sealedKey []byte) []byte {
+	keyEntry := appendProtobufBytes(nil, 1, yandexTestKeyID)
+	keyEntry = appendProtobufBytes(keyEntry, 2, sealedKey)
+	formatVersion := []byte{0x08, 0x01}
+	return appendProtobufBytes(formatVersion, 2, keyEntry)
+}
+
+// encodeYandexKey pads the signed data key to the 68 bytes Yandex seals.
+func encodeYandexKey(dataKey []byte) []byte {
 	plaintext := append([]byte{}, yandexSignatureForFixtures...)
 	plaintext = append(plaintext, dataKey...)
-	// Pad to 68B (= 96 blob - 12 nonce - 16 tag) to match the on-disk shape.
-	plaintext = append(plaintext, make([]byte, 68-len(plaintext))...)
+	return append(plaintext, make([]byte, 68-len(plaintext))...)
+}
 
-	ciphertext := yandexSealAESGCM(t, masterKey, yandexMasterKeyBlobNonce, plaintext, nil)
-	blob := []byte{0x12, 0x34, 0x56, 0x78} // arbitrary preamble
-	blob = append(blob, "v10"...)
-	blob = append(blob, yandexMasterKeyBlobNonce...)
-	blob = append(blob, ciphertext...)
-	return blob
+func sealYandexKeyGCM(t *testing.T, masterKey, plaintext []byte) []byte {
+	t.Helper()
+	sealed := append([]byte("v10"), yandexMasterKeyBlobNonce...)
+	return append(sealed, yandexSealAESGCM(t, masterKey, yandexMasterKeyBlobNonce, plaintext, nil)...)
+}
+
+func sealYandexKeyCBC(t *testing.T, version masterkey.Version, masterKey, plaintext []byte) []byte {
+	t.Helper()
+	ciphertext, err := crypto.AESCBCEncrypt(masterKey, cbcIV, plaintext)
+	require.NoError(t, err)
+	return append([]byte(version), ciphertext...)
+}
+
+func appendProtobufBytes(message []byte, field byte, value []byte) []byte {
+	message = append(message, field<<3|protobufBytes)
+	message = binary.AppendUvarint(message, uint64(len(value)))
+	return append(message, value...)
 }
 
 type yandexPassword struct {
