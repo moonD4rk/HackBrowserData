@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
@@ -19,8 +20,6 @@ const loginPBEHex = "303b0410f8000000000000000000000000000001301506092a864886f70
 
 var testGlobalSalt = bytes.Repeat([]byte("moond4rk"), 3) // 24 bytes
 
-func fixedKey(key []byte) func() ([]byte, error) { return func() ([]byte, error) { return key, nil } }
-
 func loginPBEBase64(t *testing.T) string {
 	t.Helper()
 	raw, err := hex.DecodeString(loginPBEHex)
@@ -28,7 +27,7 @@ func loginPBEBase64(t *testing.T) string {
 	return base64.StdEncoding.EncodeToString(raw)
 }
 
-func TestExtractPasswords(t *testing.T) {
+func TestDecryptLogins(t *testing.T) {
 	encB64 := loginPBEBase64(t)
 
 	json := fmt.Sprintf(`{
@@ -43,12 +42,9 @@ func TestExtractPasswords(t *testing.T) {
 		]
 	}`, encB64, encB64)
 
-	path := createTestJSON(t, "logins.json", json)
-
 	var out browsertest.Collector
-	err := extractPasswords(fixedKey(testGlobalSalt), path, &out)
+	decryptLogins(gjson.Get(json, "logins").Array(), testGlobalSalt, &out)
 	got := browsertest.Collected[record.Login](t, &out)
-	require.NoError(t, err)
 	require.Len(t, got, 1)
 
 	assert.Equal(t, "Hello, World!", got[0].Username)
@@ -57,7 +53,7 @@ func TestExtractPasswords(t *testing.T) {
 	assert.False(t, got[0].CreatedAt.IsZero())
 }
 
-func TestExtractPasswords_FormSubmitURLFallback(t *testing.T) {
+func TestDecryptLogins_FormSubmitURLFallback(t *testing.T) {
 	encB64 := loginPBEBase64(t)
 
 	// When formSubmitURL is empty, should fall back to hostname
@@ -73,17 +69,14 @@ func TestExtractPasswords_FormSubmitURLFallback(t *testing.T) {
 		]
 	}`, encB64, encB64)
 
-	path := createTestJSON(t, "logins.json", json)
-
 	var out browsertest.Collector
-	err := extractPasswords(fixedKey(testGlobalSalt), path, &out)
+	decryptLogins(gjson.Get(json, "logins").Array(), testGlobalSalt, &out)
 	got := browsertest.Collected[record.Login](t, &out)
-	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "https://fallback.com", got[0].URL)
 }
 
-func TestExtractPasswords_DecryptFailureKeepsEntry(t *testing.T) {
+func TestDecryptLogins_DecryptFailureKeepsEntry(t *testing.T) {
 	// Invalid base64 — decryptPBE fails, but entry is still kept with empty user/pwd
 	json := `{
 		"logins": [
@@ -96,12 +89,9 @@ func TestExtractPasswords_DecryptFailureKeepsEntry(t *testing.T) {
 		]
 	}`
 
-	path := createTestJSON(t, "logins.json", json)
-
 	var out browsertest.Collector
-	err := extractPasswords(fixedKey(testGlobalSalt), path, &out)
+	decryptLogins(gjson.Get(json, "logins").Array(), testGlobalSalt, &out)
 	got := browsertest.Collected[record.Login](t, &out)
-	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "https://bad.com", got[0].URL)
 	assert.Empty(t, got[0].Username)
