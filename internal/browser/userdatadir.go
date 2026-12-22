@@ -24,4 +24,5 @@ type UserDataDir struct {
 type Profile struct {
 	Name         string
 	RelativePath string // slash-separated, relative to UserDataDir.Path; "" when the user data dir itself is the profile
+	UUID         string // set on a named Safari profile, whose website data and downloads are filed under it
 }

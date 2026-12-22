@@ -21,10 +21,13 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 )
 
-const workUUID = "5604E6F5-02ED-4E40-8249-63DE7BC986C8"
+const (
+	workUUID       = "5604E6F5-02ED-4E40-8249-63DE7BC986C8"
+	workHistoryDir = namedProfilesDir + "/C7A1D0B2-6E3F-4B58-9A47-2F1E0D9C8B7A"
+)
 
 var (
-	workProfile = named("work", workUUID)
+	workProfile = browser.Profile{Name: "work", RelativePath: workHistoryDir, UUID: workUUID}
 	libraryDir  = browser.UserDataDir{Browser: testBrowser(), Profiles: []browser.Profile{defaultProfile, workProfile}}
 )
 
@@ -63,7 +66,7 @@ func TestSources_DefaultProfile(t *testing.T) {
 func TestSources_NamedProfile(t *testing.T) {
 	store := containerDir + "/WebKit/WebsiteDataStore/" + strings.ToLower(workUUID)
 	assert.Equal(t, map[category.Category][]string{
-		category.History:      {namedProfilesDir + "/" + workUUID + "/History.db"},
+		category.History:      {workHistoryDir + "/History.db"},
 		category.Cookie:       {store + "/Cookies/Cookies.binarycookies"},
 		category.Download:     {"Safari/Downloads.plist"},
 		category.LocalStorage: {store + "/Origins"},

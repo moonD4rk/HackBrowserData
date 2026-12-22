@@ -3,7 +3,9 @@ package safari
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -66,7 +68,7 @@ func readNamedProfilesFromDB(ctx context.Context, library string, id browser.Use
 	defer database.Close()
 
 	rows, err := database.Query(
-		`SELECT external_uuid, title FROM bookmarks WHERE subtype = ? AND external_uuid != ?`,
+		`SELECT external_uuid, server_id, title FROM bookmarks WHERE subtype = ? AND external_uuid != ?`,
 		profileSubtype, defaultProfileSentinel,
 	)
 	if err != nil {
@@ -76,15 +78,20 @@ func readNamedProfilesFromDB(ctx context.Context, library string, id browser.Use
 
 	var out []browser.Profile
 	for rows.Next() {
-		var externalUUID, title sql.NullString
-		if err := rows.Scan(&externalUUID, &title); err != nil {
+		var externalUUID, serverID, title sql.NullString
+		if err := rows.Scan(&externalUUID, &serverID, &title); err != nil {
 			log.Debugf("safari profiles: scan row: %v", err)
 			continue
 		}
 		if !isCanonicalUUID(externalUUID.String) {
 			continue
 		}
-		out = append(out, newNamedProfile(externalUUID.String, title.String))
+		profile := newNamedProfile(externalUUID.String, title.String)
+		// Safari 27 names the dir that holds a profile's history for server_id, not for external_uuid.
+		if isCanonicalUUID(serverID.String) && hasHistory(library, namedProfilesDir+"/"+serverID.String) {
+			profile.RelativePath = namedProfilesDir + "/" + serverID.String
+		}
+		out = append(out, profile)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate SafariTabs.db rows: %w", err)
@@ -109,9 +116,16 @@ func readNamedProfilesFromDir(library string) []browser.Profile {
 	return out
 }
 
-// newNamedProfile sets RelativePath to the profile's own History.db directory, so its UUID travels with it to Extractors.
 func newNamedProfile(upperUUID, title string) browser.Profile {
-	return browser.Profile{Name: resolveProfileName(title, upperUUID), RelativePath: namedProfilesDir + "/" + upperUUID}
+	return browser.Profile{
+		Name: resolveProfileName(title, upperUUID), RelativePath: namedProfilesDir + "/" + upperUUID, UUID: upperUUID,
+	}
+}
+
+// hasHistory counts a History.db that cannot be checked, so the run reports it instead of leaving it out.
+func hasHistory(library, relativePath string) bool {
+	_, err := os.Stat(filepath.Join(library, filepath.FromSlash(relativePath), "History.db"))
+	return !errors.Is(err, fs.ErrNotExist)
 }
 
 func isCanonicalUUID(value string) bool { return uuidPattern.MatchString(value) }

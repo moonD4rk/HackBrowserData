@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 
@@ -89,12 +88,11 @@ func Extract(
 	return extractor.extract(ctx, captured, loginKeychain, out)
 }
 
-// profileExtractors builds a named profile's sources from Profile.RelativePath; its files sit under two dirs named for
-// its UUID. The keychain, Bookmarks.plist, and the extension plists carry no profile tag, so only the default profile
-// reads them.
+// profileExtractors leaves the keychain, Bookmarks.plist, and the extension plists, which carry no profile tag, to the
+// default profile.
 func profileExtractors(dir browser.UserDataDir, profile browser.Profile) map[category.Category]extractor {
-	if uuid, named := namedProfileUUID(profile); named {
-		return namedProfileExtractors(dir, uuid)
+	if profile.UUID != "" {
+		return namedProfileExtractors(dir, profile.UUID)
 	}
 	return defaultProfileExtractors()
 }
@@ -144,17 +142,10 @@ func namedProfileExtractors(dir browser.UserDataDir, uuid string) map[category.C
 	}
 }
 
-func namedProfileUUID(profile browser.Profile) (string, bool) {
-	if path.Dir(profile.RelativePath) != namedProfilesDir {
-		return "", false
-	}
-	return path.Base(profile.RelativePath), true
-}
-
 // defaultProfileDir is where the default profile lives; its Downloads.plist holds every profile's entries.
 func defaultProfileDir(dir browser.UserDataDir) string {
 	for _, profile := range dir.Profiles {
-		if _, named := namedProfileUUID(profile); !named {
+		if profile.UUID == "" {
 			return profile.RelativePath
 		}
 	}
