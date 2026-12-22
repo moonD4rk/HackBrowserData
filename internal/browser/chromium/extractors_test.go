@@ -9,6 +9,8 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
+	"github.com/moond4rk/hackbrowserdata/internal/crypto"
+	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 )
@@ -132,6 +134,42 @@ func TestDecryptingExtractor_BrokenSourceKeepsTheOthers(t *testing.T) {
 	var out browsertest.Collector
 	require.Error(t, defaultExtractors[category.Password].extract(captured, nil, &out))
 	assert.Len(t, browsertest.Collected[record.Login](t, &out), 1)
+}
+
+// TestExtractors_DamagedJSONIsAnError cuts a file short in its second entry, which must not cost the first. The sealed
+// case holds what a wrong key can leave: CBC has no tag, so decryption alone does not notice.
+func TestExtractors_DamagedJSONIsAnError(t *testing.T) {
+	garbage, err := crypto.AESCBCEncrypt(testAESKey, cbcIV, []byte("no bookmarks in here"))
+	require.NoError(t, err)
+	for _, damaged := range []struct {
+		name         string
+		dataCategory category.Category
+		content      string
+		wantFirst    record.Record
+	}{
+		{
+			name: "Bookmarks", dataCategory: category.Bookmark, wantFirst: &record.Bookmark{Name: "first", Type: "url"},
+			content: `{"roots": {"other": {"children": [{"type": "url", "name": "first"}, {"type": "url", "na`,
+		},
+		{name: "EncryptedBookmarks2", dataCategory: category.Bookmark, content: "v10" + string(garbage)},
+		{
+			name: "Secure Preferences", dataCategory: category.Extension, wantFirst: &record.Extension{ID: "a", Name: "first"},
+			content: `{"extensions": {"settings": {"a": {"manifest": {"name": "first"}}, "b": {"manif`,
+		},
+	} {
+		captured := defaultProfileSnapshot(snapshotOf(t, map[string]string{
+			"Default/" + damaged.name: createTestJSON(t, damaged.name, damaged.content),
+		}))
+		var out browsertest.Collector
+		err := defaultExtractors[damaged.dataCategory].extract(captured, masterkey.Set{masterkey.V10: testAESKey}, &out)
+		require.ErrorContains(t, err, damaged.name+": not valid JSON")
+		if damaged.wantFirst == nil {
+			assert.Empty(t, out.Records, damaged.name)
+			continue
+		}
+		require.NotEmpty(t, out.Records, damaged.name)
+		assert.Equal(t, damaged.wantFirst, out.Records[0], damaged.name)
+	}
 }
 
 func defaultProfileSnapshot(dirSnapshot snapshot.Snapshot) browser.ProfileSnapshot {

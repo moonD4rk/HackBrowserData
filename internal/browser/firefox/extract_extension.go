@@ -32,5 +32,5 @@ func extractExtensions(path string, out browser.Collector) error {
 			Enabled:     value.Get("active").Bool(),
 		})
 	}
-	return nil
+	return browser.CheckJSON(path, data)
 }

@@ -1,10 +1,12 @@
 package browser
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/moond4rk/hackbrowserdata/internal/record"
@@ -70,4 +72,12 @@ func (s ProfileSnapshot) Path(source Source) (string, error) {
 		return capturedPath, err
 	}
 	return "", fmt.Errorf("%s: %w", strings.Join(source.RelativePaths(), " or "), fs.ErrNotExist)
+}
+
+// CheckJSON reports a damaged file once its records are out: gjson reads up to the damage and returns no error.
+func CheckJSON(capturedPath string, data []byte) error {
+	if !json.Valid(data) {
+		return fmt.Errorf("%s: not valid JSON", filepath.Base(capturedPath))
+	}
+	return nil
 }

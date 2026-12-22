@@ -88,8 +88,7 @@ func extractExtensions(path string, settingsKeys []string, out browser.Collector
 		})
 		return true
 	})
-
-	return nil
+	return browser.CheckJSON(path, data)
 }
 
 // isExtensionEnabled reads disable_reasons (empty means enabled), or in older Chrome state (1 means enabled).

@@ -40,15 +40,14 @@ func extractPasswords(captured browser.ProfileSnapshot, primaryPassword string, 
 		return err
 	}
 	logins := gjson.GetBytes(data, "logins").Array()
-	if len(logins) == 0 {
-		return nil
+	if len(logins) > 0 {
+		key, err := profileKey(captured, path, primaryPassword)
+		if err != nil {
+			out.Fail(fmt.Errorf("master key: %w", err))
+		}
+		decryptLogins(logins, key, out)
 	}
-	key, err := profileKey(captured, path, primaryPassword)
-	if err != nil {
-		out.Fail(fmt.Errorf("master key: %w", err))
-	}
-	decryptLogins(logins, key, out)
-	return nil
+	return browser.CheckJSON(path, data)
 }
 
 func decryptLogins(logins []gjson.Result, key []byte, out browser.Collector) {
