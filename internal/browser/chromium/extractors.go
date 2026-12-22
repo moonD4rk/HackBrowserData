@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	localState        = browser.Source{RelativePath: "Local State", FromUserDataDir: true, Optional: true}
+	localState        = browser.Source{RelativePath: "Local State", FromUserDataDir: true}
 	loginData         = browser.Source{RelativePath: "Login Data", Optional: true, Sealed: true}
 	accountLoginData  = browser.Source{RelativePath: "Login Data For Account", Optional: true, Sealed: true} // the signed-in account's logins
 	legacyCookies     = browser.Source{RelativePath: "Cookies", Sealed: true}

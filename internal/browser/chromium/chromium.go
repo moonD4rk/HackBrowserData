@@ -206,7 +206,7 @@ func KeySources() []browser.Source {
 func ArchiveSources() []browser.Source {
 	sources := KeySources()
 	for _, marker := range profileMarkers {
-		sources = append(sources, browser.Source{RelativePath: marker, Optional: true})
+		sources = append(sources, browser.Source{RelativePath: marker})
 	}
 	return sources
 }

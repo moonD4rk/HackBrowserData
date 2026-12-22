@@ -79,7 +79,7 @@ func locate(dir browser.UserDataDir, profile browser.Profile, sources []browser.
 	return located, len(located) > 0 || len(sources) == 0, nil
 }
 
-// keyFiles are the files the dir's master keys are retrieved with; one that is missing or unreadable is left out.
+// keyFiles are what the dir's master keys are retrieved with; a missing one is left out, as retrieval may not need it.
 func keyFiles(dir browser.UserDataDir) []snapshot.File {
 	var dirItself browser.Profile // key files are the user data dir's own, so no profile places them
 	var files []snapshot.File
