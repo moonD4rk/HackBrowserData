@@ -1,7 +1,9 @@
 package chromium
 
 import (
+	"context"
 	"io/fs"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -47,6 +49,65 @@ func TestSources_ForksWithoutAnExtensionList(t *testing.T) {
 		_, supported := Sources(browser.UserDataDir{Browser: chromiumBrowser}, category.Extension)
 		assert.False(t, supported, name)
 	}
+}
+
+// TestSources_SealedMarksTheFilesThatNeedKeys reads each file alone, with the keys and without: one that needs them and
+// is not marked exports empty secrets, but only from a run that reads no marked file.
+func TestSources_SealedMarksTheFilesThatNeedKeys(t *testing.T) {
+	path := t.TempDir()
+	browsertest.WriteChromiumUserDataDir(t, path, "chrome")
+	defaultProfile := filepath.Join(path, "Default")
+	sealedBookmarksPath := filepath.Join(path, "Profile 1", "EncryptedBookmarks2")
+	key := browsertest.ChromiumKeys[masterkey.V10]
+	added := map[string]string{ // the files the fixture lacks, so that Default holds every one an extractor may read
+		"Cookies":                    filepath.Join(defaultProfile, "Network", "Cookies"),
+		"EncryptedBookmarks2":        sealedBookmarksPath,
+		"EncryptedAccountBookmarks2": sealedBookmarksPath,
+		"Preferences":                filepath.Join(defaultProfile, "Secure Preferences"),
+		"Ya Passman Data":            setupYandexPasswordDB(t, key, key, false, yandexPassword{OriginURL: "https://a.test", Password: "x"}),
+		"Ya Credit Cards":            setupYandexCreditCardDB(t, key, key, yandexCreditCard{GUID: "a", FullCardNumber: "4111"}),
+	}
+	for name, fixturePath := range added {
+		installFile(t, defaultProfile, fixturePath, name)
+	}
+
+	read := make(map[string]bool)
+	for _, browserName := range []string{"chrome", "yandex"} {
+		chromiumBrowser, ok := browser.Lookup(browserName)
+		require.True(t, ok, browserName)
+		dir := browser.UserDataDir{ID: "chrome", Browser: chromiumBrowser, Path: path}
+		for dataCategory, extractor := range dirExtractors(dir) {
+			for _, source := range extractor.sources {
+				for _, file := range source.Candidates() {
+					captured := captureAlone(t, dir, file)
+					var withKeys, keyless browsertest.Collector
+					require.NoError(t, Extract(captured, browsertest.ChromiumKeys, dataCategory, &withKeys), file.RelativePath)
+					require.NotEmpty(t, withKeys.Records, file.RelativePath)
+					require.Empty(t, withKeys.Failures, file.RelativePath)
+
+					err := Extract(captured, nil, dataCategory, &keyless)
+					needsKeys := err != nil || len(keyless.Failures) > 0
+					assert.Equal(t, needsKeys, file.Sealed, file.RelativePath)
+					read[file.RelativePath] = true
+				}
+			}
+		}
+	}
+	for name := range added {
+		assert.True(t, read[name], "no extractor reads %s", name)
+	}
+}
+
+func captureAlone(t *testing.T, dir browser.UserDataDir, file browser.Source) browser.ProfileSnapshot {
+	t.Helper()
+	profile := browser.Profile{Name: "Default", RelativePath: "Default"}
+	root, err := snapshot.NewRoot()
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, root.Close()) })
+	require.NoError(t, root.Capture(context.Background(), []snapshot.File{{
+		UserDataDirID: string(dir.ID), UserDataDirPath: dir.Path, RelativePath: file.DirRelativePath(profile), IsDir: file.IsDir,
+	}}))
+	return browser.NewProfileSnapshot(dir, profile, root.Snapshot(string(dir.ID)))
 }
 
 // TestExtractors_EachProfileReadsItsOwnFiles reads one snapshot shared by every profile; each must get its own files.
