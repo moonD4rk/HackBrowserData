@@ -104,14 +104,18 @@ func TestDiscoverArchive_FromLayout(t *testing.T) {
 	root := t.TempDir()
 	layoutProfile(t, root, "chrome")
 	layoutProfile(t, root, "nightly")
+	require.NoError(t, os.Mkdir(filepath.Join(root, "brave"), 0o700))
 	nightly := testVault("Nightly")
 	nightly.Kind = "chromium-yandex"
-	vaults := []masterkey.Vault{testVault("chrome"), nightly, testVault("chrome"), testVault("edge")}
+	vaults := []masterkey.Vault{testVault("chrome"), nightly, testVault("chrome"), testVault("edge"), testVault("brave")}
 
 	discovery, keys, err := discoverArchive(root, vaults)
 	require.NoError(t, err)
 	assert.Equal(t, []browser.UserDataDirID{"chrome", "nightly"}, userDataDirIDs(discovery), "a repeated vault restores once, one without data not at all")
 	assert.Len(t, keys, 2)
+	require.Len(t, discovery.DirFailures, 2, "a vault whose data is missing is reported")
+	assert.Equal(t, browser.UserDataDirID("edge"), discovery.DirFailures[0].DirID, "no directory")
+	assert.Equal(t, browser.UserDataDirID("brave"), discovery.DirFailures[1].DirID, "no profile in it")
 	assert.Equal(t, browser.Browser{Name: "nightly", DisplayName: "Nightly", Base: browser.Chromium}, discovery.Dirs[1].Browser,
 		"a browser this build does not know keeps its own name")
 	assert.Equal(t, "chromium-yandex", discovery.Dirs[1].VaultKind, "and its vault's kind picks the format")
