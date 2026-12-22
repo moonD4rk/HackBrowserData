@@ -21,6 +21,7 @@ const (
 	OutcomePartial
 	OutcomeAbsent
 	OutcomeUnsupported
+	OutcomeSealed // list only: a file sealed whole, which cannot be counted without its key
 	OutcomeError
 )
 
@@ -34,6 +35,8 @@ func (o Outcome) String() string {
 		return "absent"
 	case OutcomeUnsupported:
 		return "unsupported"
+	case OutcomeSealed:
+		return "sealed"
 	case OutcomeError:
 		return "error"
 	default:

@@ -45,8 +45,8 @@ func ValidateList(flags ListFlags) (ListOptions, error) {
 type RecordCount struct {
 	Extraction
 	Outcome Outcome // never OutcomePartial
-	Records int
-	Err     error // set when Outcome is OutcomeError
+	Records int     // leaves out what a sealed file holds
+	Err     error   // set when Outcome is OutcomeError
 }
 
 // List finds the browsers it is asked for. With Detail it also counts each profile's records, running every category
@@ -65,19 +65,19 @@ func List(ctx context.Context, options ListOptions) (Discovery, []RecordCount, e
 	return discovery, newRecordCounts(summary.Results), nil
 }
 
-// newRecordCounts drops what a keyless run reports about decryption: every encrypted value fails in it by design, and a
-// file sealed whole has no count to give.
+// newRecordCounts drops what a keyless run reports about decryption: every encrypted value fails in it by design, and
+// so does a file sealed whole.
 func newRecordCounts(results []Result) []RecordCount {
-	counts := make([]RecordCount, 0, len(results))
-	for _, result := range results {
-		if errors.Is(result.Err, chromium.ErrNoMasterKey) {
-			continue
-		}
-		outcome := result.Outcome
-		if outcome == OutcomePartial {
+	counts := make([]RecordCount, len(results))
+	for i, result := range results {
+		outcome, err := result.Outcome, result.Err
+		switch {
+		case outcome == OutcomePartial:
 			outcome = OutcomeOK
+		case errors.Is(err, chromium.ErrNoMasterKey):
+			outcome, err = OutcomeSealed, nil
 		}
-		counts = append(counts, RecordCount{Extraction: result.Extraction, Outcome: outcome, Records: result.Records, Err: result.Err})
+		counts[i] = RecordCount{Extraction: result.Extraction, Outcome: outcome, Records: result.Records, Err: err}
 	}
 	return counts
 }
