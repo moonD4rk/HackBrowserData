@@ -67,7 +67,7 @@
       "profile": "Default",
       "category": "bookmark",
       "outcome": "ok",
-      "records": 3
+      "records": 4
     },
     {
       "browser": "chrome",
@@ -193,7 +193,7 @@
       "profile": "Default",
       "category": "bookmark",
       "outcome": "ok",
-      "records": 3
+      "records": 4
     },
     {
       "browser": "edge",

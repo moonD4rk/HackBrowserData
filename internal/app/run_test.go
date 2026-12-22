@@ -126,7 +126,9 @@ func TestRun_ReportsEachDirWhatNeverRanFirst(t *testing.T) {
 	chrome, second := chromeDirWithData(t, "chrome"), chromeDirWithData(t, "chrome-2")
 	for _, dir := range []*browser.UserDataDir{&chrome, &second} {
 		dir.Profiles = dir.Profiles[:1]
-		require.NoError(t, os.Remove(filepath.Join(dir.Path, "Default", "Bookmarks")))
+		for _, name := range []string{"Bookmarks", "AccountBookmarks"} {
+			require.NoError(t, os.Remove(filepath.Join(dir.Path, "Default", name)))
+		}
 	}
 	categories := []category.Category{category.History, category.Bookmark}
 	discovery := Discovery{Dirs: []browser.UserDataDir{chrome, second}, DirFailures: []DirFailure{failed}}

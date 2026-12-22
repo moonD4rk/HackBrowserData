@@ -1,6 +1,7 @@
 package chromium
 
 import (
+	"io/fs"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -134,6 +135,15 @@ func TestDecryptingExtractor_BrokenSourceKeepsTheOthers(t *testing.T) {
 	var out browsertest.Collector
 	require.Error(t, defaultExtractors[category.Password].extract(captured, nil, &out))
 	assert.Len(t, browsertest.Collected[record.Login](t, &out), 1)
+}
+
+// TestDecryptingExtractor_EveryFileGoneIsNotExist makes files that all vanished after planning absent, not empty.
+func TestDecryptingExtractor_EveryFileGoneIsNotExist(t *testing.T) {
+	captured := defaultProfileSnapshot(snapshotOf(t, nil))
+	for _, dataCategory := range []category.Category{category.Password, category.Bookmark} {
+		err := defaultExtractors[dataCategory].extract(captured, nil, &browsertest.Collector{})
+		require.ErrorIs(t, err, fs.ErrNotExist, dataCategory)
+	}
 }
 
 // TestExtractors_DamagedJSONIsAnError cuts a file short in its second entry, which must not cost the first. The sealed

@@ -11,13 +11,17 @@ import (
 )
 
 var (
-	localState        = browser.Source{RelativePath: "Local State", FromUserDataDir: true}
-	loginData         = browser.Source{RelativePath: "Login Data", Optional: true, Sealed: true}
-	accountLoginData  = browser.Source{RelativePath: "Login Data For Account", Optional: true, Sealed: true} // the signed-in account's logins
-	legacyCookies     = browser.Source{RelativePath: "Cookies", Sealed: true}
-	cookies           = browser.Source{RelativePath: "Network/Cookies", Sealed: true, Fallbacks: []browser.Source{legacyCookies}}
-	sealedBookmarks   = browser.Source{RelativePath: "EncryptedBookmarks2", Sealed: true} // the Bookmarks JSON, sealed as one value
-	bookmarks         = browser.Source{RelativePath: "Bookmarks", Fallbacks: []browser.Source{sealedBookmarks}}
+	localState             = browser.Source{RelativePath: "Local State", FromUserDataDir: true}
+	loginData              = browser.Source{RelativePath: "Login Data", Optional: true, Sealed: true}
+	accountLoginData       = browser.Source{RelativePath: "Login Data For Account", Optional: true, Sealed: true} // the signed-in account's
+	legacyCookies          = browser.Source{RelativePath: "Cookies", Sealed: true}
+	cookies                = browser.Source{RelativePath: "Network/Cookies", Sealed: true, Fallbacks: []browser.Source{legacyCookies}}
+	sealedBookmarks        = browser.Source{RelativePath: "EncryptedBookmarks2", Sealed: true} // the Bookmarks JSON, sealed as one value
+	bookmarks              = browser.Source{RelativePath: "Bookmarks", Optional: true, Fallbacks: []browser.Source{sealedBookmarks}}
+	sealedAccountBookmarks = browser.Source{RelativePath: "EncryptedAccountBookmarks2", Sealed: true}
+	accountBookmarks       = browser.Source{
+		RelativePath: "AccountBookmarks", Optional: true, Fallbacks: []browser.Source{sealedAccountBookmarks},
+	}
 	history           = browser.Source{RelativePath: "History"}
 	webData           = browser.Source{RelativePath: "Web Data", Sealed: true}
 	securePreferences = browser.Source{RelativePath: "Secure Preferences"}
@@ -37,7 +41,7 @@ type extractor struct {
 var defaultExtractors = map[category.Category]extractor{
 	category.Password:       newDecryptingExtractor(extractPasswords, loginData, accountLoginData),
 	category.Cookie:         newDecryptingExtractor(extractCookies, cookies),
-	category.Bookmark:       newDecryptingExtractor(extractBookmarks, bookmarks),
+	category.Bookmark:       newDecryptingExtractor(extractBookmarks, bookmarks, accountBookmarks),
 	category.History:        newPlainExtractor(extractHistories, history),
 	category.Download:       newPlainExtractor(extractDownloads, history),
 	category.CreditCard:     newDecryptingExtractor(extractCreditCards, webData),
@@ -82,16 +86,20 @@ func newDecryptingExtractor(extractFile func(masterkey.Set, string, browser.Coll
 	return extractor{
 		sources: sources,
 		extract: func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error {
-			var errs []error
+			var errs, missing []error
 			for _, source := range sources {
 				path, err := captured.Path(source)
 				if source.Optional && errors.Is(err, fs.ErrNotExist) {
+					missing = append(missing, err)
 					continue
 				}
 				if err == nil {
 					err = extractFile(masterKeys, path, out)
 				}
 				errs = append(errs, err)
+			}
+			if len(missing) == len(sources) {
+				return errors.Join(missing...)
 			}
 			return errors.Join(errs...)
 		},

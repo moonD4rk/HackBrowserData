@@ -13,19 +13,20 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/timeconv"
 )
 
-// extractBookmarks reads Bookmarks, which needs no key, or EncryptedBookmarks2 from a profile that keeps only that.
+// extractBookmarks reads a plain file, which needs no key, or the sealed one of a profile that keeps only that.
 func extractBookmarks(masterKeys masterkey.Set, path string, out browser.Collector) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	if filepath.Base(path) == sealedBookmarks.RelativePath {
+	name := filepath.Base(path)
+	if name == sealedBookmarks.RelativePath || name == sealedAccountBookmarks.RelativePath {
 		// With no key, decryptValue still tries the empty password, whose rare garbage would read as a damaged file.
 		if len(masterKeys) == 0 {
-			return fmt.Errorf("%s: %w", sealedBookmarks.RelativePath, ErrNoMasterKey)
+			return fmt.Errorf("%s: %w", name, ErrNoMasterKey)
 		}
 		if data, err = decryptValue(masterKeys, data); err != nil {
-			return fmt.Errorf("decrypt %s: %w", sealedBookmarks.RelativePath, err)
+			return fmt.Errorf("decrypt %s: %w", name, err)
 		}
 	}
 	walkBookmarkRoots(data, out)

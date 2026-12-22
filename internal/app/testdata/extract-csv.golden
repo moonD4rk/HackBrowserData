@@ -1,13 +1,15 @@
--- bookmark.csv (1342 bytes) --
+-- bookmark.csv (1550 bytes) --
 ﻿browser,profile,id,name,type,url,folder,created_at
 Chrome,Default,7,Café menu,url,https://shop.home.chrome.test/menu,Other bookmarks,2024-03-01T19:00:00Z
 Chrome,Default,6,Long read <with> & tags,url,https://news.home.chrome.test/long-read,Reading,2024-03-01T18:00:00Z
+Chrome,Default,4,Team wiki,url,https://sync.home.chrome.test/wiki,Bookmarks bar,2024-03-01T17:30:00Z
 Chrome,Default,4,Docs,url,https://docs.home.chrome.test/,Bookmarks bar,2024-03-01T17:00:00Z
 Chrome,Profile 1,7,Café menu,url,https://shop.work.chrome.test/menu,Other bookmarks,2024-06-01T19:00:00Z
 Chrome,Profile 1,6,Long read <with> & tags,url,https://news.work.chrome.test/long-read,Reading,2024-06-01T18:00:00Z
 Chrome,Profile 1,4,Docs,url,https://docs.work.chrome.test/,Bookmarks bar,2024-06-01T17:00:00Z
 Microsoft Edge,Default,7,Café menu,url,https://shop.home.edge.test/menu,Other bookmarks,2024-03-01T19:00:00Z
 Microsoft Edge,Default,6,Long read <with> & tags,url,https://news.home.edge.test/long-read,Reading,2024-03-01T18:00:00Z
+Microsoft Edge,Default,4,Team wiki,url,https://sync.home.edge.test/wiki,Bookmarks bar,2024-03-01T17:30:00Z
 Microsoft Edge,Default,4,Docs,url,https://docs.home.edge.test/,Bookmarks bar,2024-03-01T17:00:00Z
 Microsoft Edge,Profile 1,7,Café menu,url,https://shop.work.edge.test/menu,Other bookmarks,2024-06-01T19:00:00Z
 Microsoft Edge,Profile 1,6,Long read <with> & tags,url,https://news.work.edge.test/long-read,Reading,2024-06-01T18:00:00Z

@@ -1,4 +1,4 @@
--- bookmark.json (2995 bytes) --
+-- bookmark.json (3477 bytes) --
 [
   {
     "browser": "Chrome",
@@ -19,6 +19,16 @@
     "url": "https://news.home.chrome.test/long-read",
     "folder": "Reading",
     "created_at": "2024-03-01T18:00:00Z"
+  },
+  {
+    "browser": "Chrome",
+    "profile": "Default",
+    "id": 4,
+    "name": "Team wiki",
+    "type": "url",
+    "url": "https://sync.home.chrome.test/wiki",
+    "folder": "Bookmarks bar",
+    "created_at": "2024-03-01T17:30:00Z"
   },
   {
     "browser": "Chrome",
@@ -79,6 +89,16 @@
     "url": "https://news.home.edge.test/long-read",
     "folder": "Reading",
     "created_at": "2024-03-01T18:00:00Z"
+  },
+  {
+    "browser": "Microsoft Edge",
+    "profile": "Default",
+    "id": 4,
+    "name": "Team wiki",
+    "type": "url",
+    "url": "https://sync.home.edge.test/wiki",
+    "folder": "Bookmarks bar",
+    "created_at": "2024-03-01T17:30:00Z"
   },
   {
     "browser": "Microsoft Edge",
