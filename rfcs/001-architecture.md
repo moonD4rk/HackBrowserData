@@ -18,7 +18,7 @@ Plan, Capture, Extract, and Export run once per data directory: a directory is p
 
 ## Outcomes
 
-Every extraction — one category from one profile of one data directory — ends in exactly one outcome: `ok`, `partial` (records came out, with record-level problems), `absent` (nothing on disk), `unsupported` (the browser cannot produce it), or `error`. A failure that concerns a whole directory is reported once, on its own. No failure aborts the rest of the run, and outcomes never change the exit status. `partial` is first-class, because a few unreadable rows are normal in the field and must not look like total failure.
+Every extraction — one category from one profile of one data directory — ends in exactly one outcome: `ok`, `partial` (records came out, with record-level problems), `absent` (nothing on disk), `unsupported` (the browser cannot produce it), `sealed` (a file encrypted as a whole, which `list --detail` cannot count without a key), or `error`. A failure that concerns a whole directory is reported once, on its own. No failure aborts the rest of the run, and outcomes never change the exit status. `partial` is first-class, because a few unreadable rows are normal in the field and must not look like total failure.
 
 ## Layers
 

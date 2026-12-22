@@ -11,32 +11,37 @@ import (
 )
 
 var (
-	localState        = browser.Source{RelativePath: "Local State", FromUserDataDir: true, Shared: true, Optional: true}
-	loginData         = browser.Source{RelativePath: "Login Data", Optional: true}
-	accountLoginData  = browser.Source{RelativePath: "Login Data For Account", Optional: true} // the signed-in account's logins
-	cookies           = browser.Source{RelativePath: "Network/Cookies", Fallbacks: []string{"Cookies"}}
-	bookmarks         = browser.Source{RelativePath: "Bookmarks"}
+	localState             = browser.Source{RelativePath: "Local State", FromUserDataDir: true}
+	loginData              = browser.Source{RelativePath: "Login Data", Optional: true, Sealed: true}
+	accountLoginData       = browser.Source{RelativePath: "Login Data For Account", Optional: true, Sealed: true} // the signed-in account's
+	legacyCookies          = browser.Source{RelativePath: "Cookies", Sealed: true}
+	cookies                = browser.Source{RelativePath: "Network/Cookies", Sealed: true, Fallbacks: []browser.Source{legacyCookies}}
+	sealedBookmarks        = browser.Source{RelativePath: "EncryptedBookmarks2", Sealed: true} // the Bookmarks JSON, sealed as one value
+	bookmarks              = browser.Source{RelativePath: "Bookmarks", Optional: true, Fallbacks: []browser.Source{sealedBookmarks}}
+	sealedAccountBookmarks = browser.Source{RelativePath: "EncryptedAccountBookmarks2", Sealed: true}
+	accountBookmarks       = browser.Source{
+		RelativePath: "AccountBookmarks", Optional: true, Fallbacks: []browser.Source{sealedAccountBookmarks},
+	}
 	history           = browser.Source{RelativePath: "History"}
-	webData           = browser.Source{RelativePath: "Web Data"}
+	webData           = browser.Source{RelativePath: "Web Data", Sealed: true}
 	securePreferences = browser.Source{RelativePath: "Secure Preferences"}
 	preferences       = browser.Source{RelativePath: "Preferences", Optional: true}
 	localStorage      = browser.Source{RelativePath: "Local Storage/leveldb", IsDir: true}
 	sessionStorage    = browser.Source{RelativePath: "Session Storage", IsDir: true}
-	yaPassmanData     = browser.Source{RelativePath: "Ya Passman Data"}
-	yaCreditCards     = browser.Source{RelativePath: "Ya Credit Cards"}
+	yaPassmanData     = browser.Source{RelativePath: "Ya Passman Data", Sealed: true}
+	yaCreditCards     = browser.Source{RelativePath: "Ya Credit Cards", Sealed: true}
 )
 
 // extractor is how one category is read: the files it needs, and how it parses them with the dir's master keys.
 type extractor struct {
-	sources         []browser.Source
-	needsMasterKeys bool
-	extract         func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error
+	sources []browser.Source
+	extract func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error
 }
 
 var defaultExtractors = map[category.Category]extractor{
 	category.Password:       newDecryptingExtractor(extractPasswords, loginData, accountLoginData),
 	category.Cookie:         newDecryptingExtractor(extractCookies, cookies),
-	category.Bookmark:       newPlainExtractor(extractBookmarks, bookmarks),
+	category.Bookmark:       newDecryptingExtractor(extractBookmarks, bookmarks, accountBookmarks),
 	category.History:        newPlainExtractor(extractHistories, history),
 	category.Download:       newPlainExtractor(extractDownloads, history),
 	category.CreditCard:     newDecryptingExtractor(extractCreditCards, webData),
@@ -60,12 +65,6 @@ func Extract(captured browser.ProfileSnapshot, masterKeys masterkey.Set, dataCat
 	return extractor.extract(captured, masterKeys, out)
 }
 
-// NeedsMasterKeys reports whether dir seals dataCategory's values with its master keys, so a run that asks only for the
-// other categories never retrieves a key.
-func NeedsMasterKeys(dir browser.UserDataDir, dataCategory category.Category) bool {
-	return dirExtractors(dir)[dataCategory].needsMasterKeys
-}
-
 func dirExtractors(dir browser.UserDataDir) map[category.Category]extractor {
 	extractors := make(map[category.Category]extractor, len(defaultExtractors))
 	for dataCategory, extractor := range defaultExtractors {
@@ -83,22 +82,24 @@ func dirExtractors(dir browser.UserDataDir) map[category.Category]extractor {
 }
 
 // newDecryptingExtractor extracts each file in turn, so a store that is missing or broken keeps the others' records.
-func newDecryptingExtractor(extractFile func(masterkey.Set, string, browser.Collector) error, dataSources ...browser.Source) extractor {
+func newDecryptingExtractor(extractFile func(masterkey.Set, string, browser.Collector) error, sources ...browser.Source) extractor {
 	return extractor{
-		// The dir's master keys come from KeySources, so a decrypting extraction must find them in the snapshot too.
-		sources:         append(dataSources, KeySources()...),
-		needsMasterKeys: true,
+		sources: sources,
 		extract: func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error {
-			var errs []error
-			for _, source := range dataSources {
+			var errs, missing []error
+			for _, source := range sources {
 				path, err := captured.Path(source)
 				if source.Optional && errors.Is(err, fs.ErrNotExist) {
+					missing = append(missing, err)
 					continue
 				}
 				if err == nil {
 					err = extractFile(masterKeys, path, out)
 				}
 				errs = append(errs, err)
+			}
+			if len(missing) == len(sources) {
+				return errors.Join(missing...)
 			}
 			return errors.Join(errs...)
 		},

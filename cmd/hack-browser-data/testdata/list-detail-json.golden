@@ -67,7 +67,7 @@
       "profile": "Default",
       "category": "bookmark",
       "outcome": "ok",
-      "records": 3
+      "records": 4
     },
     {
       "browser": "chrome",
@@ -129,8 +129,8 @@
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "bookmark",
-      "outcome": "ok",
-      "records": 3
+      "outcome": "sealed",
+      "records": 0
     },
     {
       "browser": "chrome",
@@ -193,7 +193,7 @@
       "profile": "Default",
       "category": "bookmark",
       "outcome": "ok",
-      "records": 3
+      "records": 4
     },
     {
       "browser": "edge",
@@ -255,8 +255,8 @@
       "browser": "edge",
       "profile": "Profile 1",
       "category": "bookmark",
-      "outcome": "ok",
-      "records": 3
+      "outcome": "sealed",
+      "records": 0
     },
     {
       "browser": "edge",

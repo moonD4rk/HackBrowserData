@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
+	"github.com/moond4rk/hackbrowserdata/internal/crypto"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -43,7 +44,7 @@ func TestExtractBookmarks(t *testing.T) {
 	path := setupBookmarkJSON(t)
 
 	var out browsertest.Collector
-	err := extractBookmarks(path, &out)
+	err := extractBookmarks(nil, path, &out)
 	got := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -75,10 +76,19 @@ func TestExtractBookmarks_FoldersExcluded(t *testing.T) {
 	}`)
 
 	var out browsertest.Collector
-	err := extractBookmarks(path, &out)
+	err := extractBookmarks(nil, path, &out)
 	got := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1) // only URL entries, not folders
 	assert.Equal(t, "Link", got[0].Name)
 	assert.Equal(t, "Bar", got[0].Folder)
+}
+
+// TestExtractBookmarks_WithoutKeysNeverDecrypts seals a file that the empty password opens, as it does some by chance:
+// a run without keys, such as list's count, must still report the missing key.
+func TestExtractBookmarks_WithoutKeysNeverDecrypts(t *testing.T) {
+	sealed, err := crypto.AESCBCEncrypt(emptyPasswordKey, cbcIV, []byte("garbage"))
+	require.NoError(t, err)
+	path := createTestJSON(t, "EncryptedBookmarks2", "v11"+string(sealed))
+	require.ErrorIs(t, extractBookmarks(nil, path, &browsertest.Collector{}), ErrNoMasterKey)
 }

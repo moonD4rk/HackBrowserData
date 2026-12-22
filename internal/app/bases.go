@@ -41,17 +41,12 @@ func lookupSources(
 	}
 }
 
-// needsMasterKeys is false outside Chromium, the one base whose dir holds master keys.
-func needsMasterKeys(dir browser.UserDataDir, extractions []Extraction) bool {
+// lookupKeySources is empty outside Chromium, the one base whose dir holds master keys.
+func lookupKeySources(dir browser.UserDataDir) []browser.Source {
 	if dir.Browser.Base != browser.Chromium {
-		return false
+		return nil
 	}
-	for _, extraction := range extractions {
-		if chromium.NeedsMasterKeys(dir, extraction.Category) {
-			return true
-		}
-	}
-	return false
+	return chromium.KeySources()
 }
 
 // extract hands each base its own secret: Chromium the dir's master keys, Firefox the primary password, and Safari the

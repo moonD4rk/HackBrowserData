@@ -183,6 +183,31 @@ func TestDecryptingExtractor_NoLoginsNeverReadsTheKey(t *testing.T) {
 	assert.Empty(t, out.Failures)
 }
 
+// TestExtractors_DamagedJSONIsAnError cuts a file short in its second entry, which must not cost the first.
+func TestExtractors_DamagedJSONIsAnError(t *testing.T) {
+	for _, damaged := range []struct {
+		name         string
+		dataCategory category.Category
+		content      string
+		wantFirst    record.Record
+	}{
+		{
+			name: "logins.json", dataCategory: category.Password, wantFirst: &record.Login{URL: "https://a.test", Store: record.StoreLocal},
+			content: `{"logins": [{"hostname": "https://a.test"}, {"hostn`,
+		},
+		{
+			name: "extensions.json", dataCategory: category.Extension, wantFirst: &record.Extension{ID: "a@a.test"},
+			content: `{"addons": [{"id": "a@a.test", "location": "app-profile"}, {"id": "b@`,
+		},
+	} {
+		captured := profileP(snapshotOf(t, map[string]string{"p/" + damaged.name: createTestJSON(t, damaged.name, damaged.content)}))
+		var out browsertest.Collector
+		require.ErrorContains(t, Extract(captured, "", damaged.dataCategory, &out), damaged.name+": not valid JSON")
+		require.NotEmpty(t, out.Records, damaged.name)
+		assert.Equal(t, damaged.wantFirst, out.Records[0], damaged.name)
+	}
+}
+
 // TestExtractors_EachProfileReadsItsOwnFiles reads one snapshot shared by every profile; each must get its own files.
 func TestExtractors_EachProfileReadsItsOwnFiles(t *testing.T) {
 	dirSnapshot := snapshotOf(t, map[string]string{

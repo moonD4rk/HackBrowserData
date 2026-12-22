@@ -42,6 +42,7 @@ var archiveLayoutProfileFiles = []string{
 var archiveLayoutExtraFiles = []string{
 	"Local State",
 	"Default/Login Data For Account",
+	"Default/AccountBookmarks",
 	"Default/Network/Cookies-wal",
 	"Default/Network/Cookies-shm",
 	"Default/Favicons",

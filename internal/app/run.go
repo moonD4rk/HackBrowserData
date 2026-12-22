@@ -65,9 +65,9 @@ func (r runner) run(ctx context.Context, discovery Discovery, categories []categ
 }
 
 func (r runner) runExtractions(ctx context.Context, dir browser.UserDataDir, categories []category.Category) Summary {
-	extractions, files, skipped := planExtractions(dir, categories)
-	summary := Summary{Results: skipped}
-	if len(extractions) == 0 {
+	plan := planExtractions(dir, categories)
+	summary := Summary{Results: plan.skipped}
+	if len(plan.extractions) == 0 {
 		return summary
 	}
 	if r.logProgress {
@@ -76,29 +76,29 @@ func (r runner) runExtractions(ctx context.Context, dir browser.UserDataDir, cat
 
 	root, err := snapshot.NewRoot()
 	if err != nil {
-		summary.Results = append(summary.Results, errorResults(extractions, err)...)
+		summary.Results = append(summary.Results, errorResults(plan.extractions, err)...)
 		return summary
 	}
 	defer closeRoot(root)
-	if err := root.Capture(ctx, files); err != nil {
+	if err := root.Capture(ctx, plan.files); err != nil {
 		if ctx.Err() != nil {
 			summary.Err = err
 			return summary
 		}
-		summary.Results = append(summary.Results, errorResults(extractions, err)...)
+		summary.Results = append(summary.Results, errorResults(plan.extractions, err)...)
 		return summary
 	}
 	dirSnapshot := root.Snapshot(string(dir.ID))
 
 	var masterKeys masterkey.Set
-	if needsMasterKeys(dir, extractions) {
+	if plan.needsMasterKeys {
 		retrieval := r.keySource.MasterKeys(ctx, dir, dirSnapshot)
 		masterKeys = retrieval.Keys
 		if retrieval.Err != nil {
 			summary.DirFailures = []DirFailure{{DirID: dir.ID, Err: fmt.Errorf("master key retrieval: %w", retrieval.Err)}}
 		}
 	}
-	for _, extraction := range extractions {
+	for _, extraction := range plan.extractions {
 		if err := ctx.Err(); err != nil {
 			summary.Err = fmt.Errorf("run stopped: %w", err)
 			return summary

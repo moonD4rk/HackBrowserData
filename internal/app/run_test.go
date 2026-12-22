@@ -126,7 +126,9 @@ func TestRun_ReportsEachDirWhatNeverRanFirst(t *testing.T) {
 	chrome, second := chromeDirWithData(t, "chrome"), chromeDirWithData(t, "chrome-2")
 	for _, dir := range []*browser.UserDataDir{&chrome, &second} {
 		dir.Profiles = dir.Profiles[:1]
-		require.NoError(t, os.Remove(filepath.Join(dir.Path, "Default", "Bookmarks")))
+		for _, name := range []string{"Bookmarks", "AccountBookmarks"} {
+			require.NoError(t, os.Remove(filepath.Join(dir.Path, "Default", name)))
+		}
 	}
 	categories := []category.Category{category.History, category.Bookmark}
 	discovery := Discovery{Dirs: []browser.UserDataDir{chrome, second}, DirFailures: []DirFailure{failed}}
@@ -175,6 +177,17 @@ func TestRun_HistoryNeverRetrievesKeys(t *testing.T) {
 	dir := browser.UserDataDir{ID: "chrome", Browser: lookup(t, "chrome"), Path: path, Profiles: []browser.Profile{{Name: "Default", RelativePath: "Default"}}}
 
 	run(t, keysNeverRetrieved(t), []category.Category{category.History, category.Download}, dir)
+}
+
+// TestRun_PlainBookmarksNeverRetrieveKeys keeps a bookmark-only run free of key prompts while Bookmarks is written.
+func TestRun_PlainBookmarksNeverRetrieveKeys(t *testing.T) {
+	path := t.TempDir()
+	touch(t, path, "Local State")
+	touch(t, path, "Default", "Bookmarks")
+	touch(t, path, "Default", "EncryptedBookmarks2")
+	dir := browser.UserDataDir{ID: "chrome", Browser: lookup(t, "chrome"), Path: path, Profiles: []browser.Profile{{Name: "Default", RelativePath: "Default"}}}
+
+	run(t, keysNeverRetrieved(t), []category.Category{category.Bookmark}, dir)
 }
 
 func TestRun_RemovesEachSnapshotBeforeTheNextDir(t *testing.T) {

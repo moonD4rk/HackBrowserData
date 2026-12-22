@@ -104,7 +104,7 @@ func defaultProfileExtractors() map[category.Category]extractor {
 		history = browser.Source{RelativePath: "History.db"}
 		cookies = browser.Source{
 			RelativePath:    containerDir + "/Cookies/Cookies.binarycookies",
-			Fallbacks:       []string{"Cookies/Cookies.binarycookies"},
+			Fallbacks:       []browser.Source{{RelativePath: "Cookies/Cookies.binarycookies", FromUserDataDir: true}},
 			FromUserDataDir: true,
 		}
 		bookmarks     = browser.Source{RelativePath: "Bookmarks.plist"}

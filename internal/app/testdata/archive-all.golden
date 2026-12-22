@@ -1,4 +1,5 @@
-entries=20
+entries=21
+chrome/Default/AccountBookmarks method=8 modified=1979-11-30T00:00:00Z size=24 crc32=ae8d6716
 chrome/Default/Bookmarks method=8 modified=1979-11-30T00:00:00Z size=17 crc32=b3abdc26
 chrome/Default/History method=8 modified=1979-11-30T00:00:00Z size=15 crc32=3e17b79c
 chrome/Default/Local Storage/leveldb/000003.log method=8 modified=1979-11-30T00:00:00Z size=40 crc32=15faa528

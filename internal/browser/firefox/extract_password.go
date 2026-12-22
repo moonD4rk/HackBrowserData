@@ -30,20 +30,27 @@ func decryptPBE(encoded string, masterKey []byte) ([]byte, error) {
 }
 
 // extractPasswords derives the key only when there is a login; without one the logins export with empty secrets.
-func extractPasswords(masterKeyFunc func() ([]byte, error), path string, out browser.Collector) error {
+func extractPasswords(captured browser.ProfileSnapshot, primaryPassword string, out browser.Collector) error {
+	path, err := captured.Path(loginsJSON)
+	if err != nil {
+		return err
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
 	logins := gjson.GetBytes(data, "logins").Array()
-	if len(logins) == 0 {
-		return nil
+	if len(logins) > 0 {
+		key, err := profileKey(captured, path, primaryPassword)
+		if err != nil {
+			out.Fail(fmt.Errorf("master key: %w", err))
+		}
+		decryptLogins(logins, key, out)
 	}
-	key, err := masterKeyFunc()
-	if err != nil {
-		out.Fail(fmt.Errorf("master key: %w", err))
-	}
+	return browser.CheckJSON(path, data)
+}
 
+func decryptLogins(logins []gjson.Result, key []byte, out browser.Collector) {
 	for _, value := range logins {
 		url := value.Get("formSubmitURL").String()
 		if url == "" {
@@ -67,5 +74,4 @@ func extractPasswords(masterKeyFunc func() ([]byte, error), path string, out bro
 			Store:     record.StoreLocal,
 		})
 	}
-	return nil
 }

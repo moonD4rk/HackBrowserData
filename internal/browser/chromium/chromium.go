@@ -146,9 +146,7 @@ func profileFilePaths(dir browser.UserDataDir) []string {
 	var paths []string
 	for _, extractor := range dirExtractors(dir) {
 		for _, source := range extractor.sources {
-			if !source.FromUserDataDir {
-				paths = append(paths, source.RelativePaths()...)
-			}
+			paths = append(paths, source.RelativePaths()...)
 		}
 	}
 	return paths
@@ -208,7 +206,7 @@ func KeySources() []browser.Source {
 func ArchiveSources() []browser.Source {
 	sources := KeySources()
 	for _, marker := range profileMarkers {
-		sources = append(sources, browser.Source{RelativePath: marker, Optional: true})
+		sources = append(sources, browser.Source{RelativePath: marker})
 	}
 	return sources
 }

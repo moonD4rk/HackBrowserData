@@ -29,7 +29,7 @@ type extractor struct {
 
 // extractors has no credit card or session storage extractor, because Firefox keeps none that HBD reads.
 var extractors = map[category.Category]extractor{
-	category.Password:     newDecryptingExtractor(extractPasswords, loginsJSON),
+	category.Password:     {sources: []browser.Source{loginsJSON, keyStore}, extract: extractPasswords},
 	category.Cookie:       newPlainExtractor(extractCookies, cookiesDB),
 	category.Bookmark:     newPlainExtractor(extractBookmarks, placesDB),
 	category.History:      newPlainExtractor(extractHistories, placesDB),
@@ -153,21 +153,6 @@ func newPlainExtractor(extractFile func(string, browser.Collector) error, source
 				return err
 			}
 			return extractFile(path, out)
-		},
-	}
-}
-
-// newDecryptingExtractor also captures key4.db, the profile's own key store.
-func newDecryptingExtractor(extractFile func(func() ([]byte, error), string, browser.Collector) error, source browser.Source) extractor {
-	return extractor{
-		sources: []browser.Source{source, keyStore},
-		extract: func(captured browser.ProfileSnapshot, primaryPassword string, out browser.Collector) error {
-			path, err := captured.Path(source)
-			if err != nil {
-				return err
-			}
-			masterKeyFunc := func() ([]byte, error) { return profileKey(captured, path, primaryPassword) }
-			return extractFile(masterKeyFunc, path, out)
 		},
 	}
 }

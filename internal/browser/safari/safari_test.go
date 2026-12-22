@@ -33,7 +33,9 @@ func sourcePaths(dir browser.UserDataDir, profile browser.Profile) map[category.
 	for _, dataCategory := range category.All() {
 		sources, _ := Sources(dir, profile, dataCategory)
 		for _, source := range sources {
-			got[dataCategory] = append(got[dataCategory], source.DirRelativePaths(profile)...)
+			for _, candidate := range source.Candidates() {
+				got[dataCategory] = append(got[dataCategory], candidate.DirRelativePath(profile))
+			}
 		}
 	}
 	return got
