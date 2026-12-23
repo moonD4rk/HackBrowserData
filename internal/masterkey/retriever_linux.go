@@ -30,8 +30,10 @@ func portalKey(secret []byte) []byte {
 	return crypto.HKDFKey(secret, []byte("fdo_portal_secret_salt"), []byte("HKDF-SHA-256 AES-256-GCM"), 32, sha256.New)
 }
 
-// platformRetrievers run in order: v10 headless, v11 keyring, v12 XDG portal; a profile can hold values of each.
-var platformRetrievers = []keyRetriever{posixRetriever{}, dbusRetriever{}, portalRetriever{}}
+// platformRetrievers run in order: v10 headless, v11 keyring or KWallet, v12 XDG portal; a profile can hold each.
+var platformRetrievers = []keyRetriever{
+	posixRetriever{}, dbusRetriever{}, kwalletRetriever{}, portalRetriever{}, kwalletPortalRetriever{},
+}
 
 type dbusRetriever struct{}
 

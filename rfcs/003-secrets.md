@@ -2,10 +2,10 @@
 
 ## Boundaries
 
-- **Secret retrieval** lives in one layer: talking to the OS stores (DPAPI and App-Bound Encryption on Windows, the Keychain on macOS, the Secret Service on Linux) and the portable keys file. It knows nothing about browsers or records.
+- **Secret retrieval** lives in one layer: talking to the OS stores (DPAPI and App-Bound Encryption on Windows, the Keychain on macOS, the Secret Service and KWallet on Linux) and the portable keys file. It knows nothing about browsers or records.
 - **Cryptography** is pure functions over bytes: no OS calls, no blob formats, testable with fixed vectors.
 - **Blob formats** belong to each browser base, which decides which key decrypts what.
-- **The macOS login keychain** is one resource for the whole run, opened at most once. Its consumers get the opened keychain, never the password.
+- **The macOS login keychain** is one resource for the whole run, opened at most once. Its consumers get the opened keychain, never the password. KDE's wallet is also opened at most once, and only if the user already has it open.
 
 ## Scopes
 

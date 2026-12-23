@@ -69,6 +69,7 @@ func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (D
 		return discovery, KeyFileSummary{}, nil
 	}
 	loginKeychain := newLoginKeychain(options.HomeDir, options.KeychainPasswordFunc)
+	defer masterkey.CloseKWallet()
 	keyFile, err := buildKeyFile(ctx, discovery, machineKeys{loginKeychain: loginKeychain})
 	if err != nil {
 		return Discovery{}, KeyFileSummary{}, err
