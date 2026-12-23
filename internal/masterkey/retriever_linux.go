@@ -229,6 +229,10 @@ func newSecretService(ctx context.Context) (*secretService, error) {
 		return nil, fmt.Errorf("dbus session: %w", err)
 	}
 	service := &secretService{connection: connection, object: connection.Object(secretServiceName, secretServicePath)}
+	// gnome-keyring can crash when a connection's first call is OpenSession, so a harmless read goes first.
+	if err := service.object.CallWithContext(ctx, propertiesGet, 0, secretServiceInterface, "Collections").Err; err != nil {
+		return nil, errors.Join(fmt.Errorf("open secret session: %w", err), connection.Close())
+	}
 	call := service.object.CallWithContext(ctx, secretServiceInterface+".OpenSession", 0, "plain", dbus.MakeVariant(""))
 	var output dbus.Variant
 	if err := call.Store(&output, &service.session); err != nil {
