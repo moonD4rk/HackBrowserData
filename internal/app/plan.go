@@ -62,18 +62,24 @@ func appendNew(files []snapshot.File, added map[snapshot.File]bool, more ...snap
 }
 
 // locate returns the candidate on disk of each source, and needs every required one. An extraction that reads no file
-// always runs, and a candidate that cannot be checked is an error, not absence.
+// always runs, and a required candidate that cannot be checked is an error, not absence.
 func locate(dir browser.UserDataDir, profile browser.Profile, sources []browser.Source) ([]browser.Source, bool, error) {
 	var located []browser.Source
 	for _, source := range sources {
-		candidate, ok, err := firstOnDisk(dir, profile, source)
-		switch {
-		case err != nil:
+		expanded, err := source.Expand(dir.Path, profile)
+		if err != nil {
 			return nil, false, err
-		case ok:
-			located = append(located, candidate)
-		case !source.Optional:
-			return nil, false, nil
+		}
+		for _, source := range expanded {
+			candidate, ok, err := firstOnDisk(dir, profile, source)
+			switch {
+			case err != nil:
+				return nil, false, err
+			case ok:
+				located = append(located, candidate)
+			case !source.Optional:
+				return nil, false, nil
+			}
 		}
 	}
 	return located, len(located) > 0 || len(sources) == 0, nil
@@ -91,7 +97,8 @@ func keyFiles(dir browser.UserDataDir) []snapshot.File {
 	return files
 }
 
-// firstOnDisk takes the source's candidates in the order it tries them.
+// firstOnDisk takes the source's candidates in the order it tries them. An optional one that cannot be checked counts:
+// its copy then fails with the reason, and the extraction still reads its other files.
 func firstOnDisk(dir browser.UserDataDir, profile browser.Profile, source browser.Source) (browser.Source, bool, error) {
 	for _, candidate := range source.Candidates() {
 		info, err := os.Stat(filepath.Join(dir.Path, filepath.FromSlash(candidate.DirRelativePath(profile))))
@@ -99,6 +106,9 @@ func firstOnDisk(dir browser.UserDataDir, profile browser.Profile, source browse
 		case err == nil && info.IsDir() == candidate.IsDir:
 			return candidate, true, nil
 		case err != nil && !errors.Is(err, fs.ErrNotExist):
+			if source.Optional {
+				return candidate, true, nil
+			}
 			return browser.Source{}, false, err
 		}
 	}

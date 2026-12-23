@@ -18,7 +18,11 @@ var (
 	placesDB       = browser.Source{RelativePath: "places.sqlite"}
 	cookiesDB      = browser.Source{RelativePath: "cookies.sqlite"}
 	extensionsJSON = browser.Source{RelativePath: "extensions.json"}
-	webappsStore   = browser.Source{RelativePath: "webappsstore.sqlite"}
+	originStorage  = browser.Source{RelativePath: "storage/default/*/ls/data.sqlite", Optional: true}
+	// legacyStorage prefers the archive; webappsstore.sqlite beside it is only a copy, not updated since Firefox 102.
+	legacyStorage = browser.Source{
+		RelativePath: "storage/ls-archive.sqlite", Optional: true, Fallbacks: []browser.Source{{RelativePath: "webappsstore.sqlite"}},
+	}
 )
 
 // extractor is how one category is read: the files it needs, and how it parses them with the user's primary password.
@@ -35,7 +39,7 @@ var extractors = map[category.Category]extractor{
 	category.History:      newPlainExtractor(extractHistories, placesDB),
 	category.Download:     newPlainExtractor(extractDownloads, placesDB),
 	category.Extension:    newPlainExtractor(extractExtensions, extensionsJSON),
-	category.LocalStorage: newPlainExtractor(extractLocalStorage, webappsStore),
+	category.LocalStorage: {sources: []browser.Source{originStorage, legacyStorage}, extract: extractLocalStorage},
 }
 
 // Discover takes -p as one profile: its parent is the Profiles directory, and only that profile is selected.
@@ -114,13 +118,14 @@ func isUnreadable(path string) bool {
 }
 
 func hasDataFile(path string) bool {
+	profileFiles := os.DirFS(path)
 	for _, extractor := range extractors {
 		for _, source := range extractor.sources {
-			if source.Optional {
+			if source.RelativePath == keyStore.RelativePath {
 				continue
 			}
 			for _, relativePath := range source.RelativePaths() {
-				if _, err := os.Stat(filepath.Join(path, filepath.FromSlash(relativePath))); err == nil {
+				if matches, err := fs.Glob(profileFiles, relativePath); err == nil && len(matches) > 0 {
 					return true
 				}
 			}

@@ -44,6 +44,8 @@ func snapshotOf(t *testing.T, files map[string]string) snapshot.Snapshot {
 func TestDiscover_ProfilesAreDirsWithDataFiles(t *testing.T) {
 	home := t.TempDir()
 	touch(t, home, "Profiles", "abcd1234.default-release", "places.sqlite")
+	touch(t, home, "Profiles", "l0calst0.old", "webappsstore.sqlite")
+	touch(t, home, "Profiles", "r1g1ns00.copy", "storage", "default", "https+++a.test", "ls", "data.sqlite")
 	touch(t, home, "Profiles", "wxyz5678.work", "logins.json")
 	touch(t, home, "Profiles", "k3y0nly0.default", "key4.db")
 	touch(t, home, "Profiles", "Crash Reports", "InstallTime20240101000000")
@@ -56,6 +58,8 @@ func TestDiscover_ProfilesAreDirsWithDataFiles(t *testing.T) {
 	assert.Equal(t, filepath.Join(home, "Profiles"), dirs[0].Path)
 	assert.Equal(t, []browser.Profile{
 		{Name: "abcd1234.default-release", RelativePath: "abcd1234.default-release"},
+		{Name: "l0calst0.old", RelativePath: "l0calst0.old"},
+		{Name: "r1g1ns00.copy", RelativePath: "r1g1ns00.copy"},
 		{Name: "wxyz5678.work", RelativePath: "wxyz5678.work"},
 	}, dirs[0].Profiles)
 }

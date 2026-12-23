@@ -54,8 +54,8 @@ Firefox,wxyz5678.work,https://files.work.firefox.test/setup.exe,,1,2024-06-01T16
 Firefox,wxyz5678.work,https://docs.work.firefox.test/,Docs,0,
 -- localstorage.csv (554 bytes) --
 ﻿browser,profile,is_meta,url,key,value
-Firefox,abcd1234.default-release,false,https://app.home.firefox.test:443,greeting,café
-Firefox,abcd1234.default-release,false,https://app.home.firefox.test:443,言語,日本語
+Firefox,abcd1234.default-release,false,https://app.home.firefox.test,greeting,café au lait
+Firefox,abcd1234.default-release,false,https://app.home.firefox.test,言語,日本語
 Firefox,abcd1234.default-release,false,http://shop.home.firefox.test:8080,cart,"{""items"":2}"
 Firefox,wxyz5678.work,false,https://app.work.firefox.test:443,greeting,café
 Firefox,wxyz5678.work,false,https://app.work.firefox.test:443,言語,日本語
