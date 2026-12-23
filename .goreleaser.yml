@@ -88,7 +88,7 @@ brews:
   - name: hack-browser-data
     homepage: "https://github.com/moonD4rk/HackBrowserData"
     description: "Extract and decrypt browser data from multiple browsers"
-    license: "MIT"
+    license: "LicenseRef-MITNC-1.0"
     directory: Formula
     skip_upload: auto
     repository:

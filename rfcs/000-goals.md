@@ -1,6 +1,6 @@
 # RFC-000: Goals & Constraints
 
-HackBrowserData is an MIT-licensed, cross-platform security-research tool. Its structure serves the goals below, within the constraints that follow.
+HackBrowserData is an MITNC-1.0-licensed (source-available), cross-platform security-research tool. Its structure serves the goals below, within the constraints that follow.
 
 ## Goals
 
@@ -19,7 +19,7 @@ HackBrowserData is an MIT-licensed, cross-platform security-research tool. Its s
 ## Hard constraints
 
 - **Go 1.20,** for Windows 7: no newer language or standard-library features, and no dependency that needs them.
-- **MIT,** on Windows, macOS, and Linux, fully offline.
+- **MITNC-1.0,** on Windows, macOS, and Linux, fully offline.
 
 ## The compatibility contract
 
