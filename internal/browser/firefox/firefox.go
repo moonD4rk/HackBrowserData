@@ -18,7 +18,10 @@ var (
 	placesDB       = browser.Source{RelativePath: "places.sqlite"}
 	cookiesDB      = browser.Source{RelativePath: "cookies.sqlite"}
 	extensionsJSON = browser.Source{RelativePath: "extensions.json"}
-	webappsStore   = browser.Source{RelativePath: "webappsstore.sqlite"}
+	// Firefox 2024+ keeps local storage per origin under storage/default/<origin>/ls/data.sqlite; older profiles use
+	// webappsstore.sqlite. The glob copies only the ls databases, never the IndexedDB a profile also stores there.
+	localStorageDir = browser.Source{RelativePath: "storage/default", IsDir: true, IncludeGlob: "*/ls/*", Optional: true}
+	webappsStore    = browser.Source{RelativePath: "webappsstore.sqlite", Optional: true}
 )
 
 // extractor is how one category is read: the files it needs, and how it parses them with the user's primary password.
@@ -35,7 +38,7 @@ var extractors = map[category.Category]extractor{
 	category.History:      newPlainExtractor(extractHistories, placesDB),
 	category.Download:     newPlainExtractor(extractDownloads, placesDB),
 	category.Extension:    newPlainExtractor(extractExtensions, extensionsJSON),
-	category.LocalStorage: newPlainExtractor(extractLocalStorage, webappsStore),
+	category.LocalStorage: {sources: []browser.Source{localStorageDir, webappsStore}, extract: extractLocalStorage},
 }
 
 // Discover takes -p as one profile: its parent is the Profiles directory, and only that profile is selected.

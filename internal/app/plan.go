@@ -107,6 +107,7 @@ func firstOnDisk(dir browser.UserDataDir, profile browser.Profile, source browse
 
 func snapshotFile(dir browser.UserDataDir, profile browser.Profile, source browser.Source) snapshot.File {
 	return snapshot.File{
-		UserDataDirID: string(dir.ID), UserDataDirPath: dir.Path, RelativePath: source.DirRelativePath(profile), IsDir: source.IsDir,
+		UserDataDirID: string(dir.ID), UserDataDirPath: dir.Path, RelativePath: source.DirRelativePath(profile),
+		IsDir: source.IsDir, IncludeGlob: source.IncludeGlob,
 	}
 }

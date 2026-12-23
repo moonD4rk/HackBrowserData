@@ -18,9 +18,10 @@ type Source struct {
 	RelativePath    string   // slash-separated, relative to the profile, or to the user data dir when FromUserDataDir
 	Fallbacks       []Source // tried in order when RelativePath is absent; each sets its own IsDir, FromUserDataDir and Sealed
 	IsDir           bool
-	FromUserDataDir bool // lives outside the profile, such as Local State, or Safari's files elsewhere under ~/Library
-	Optional        bool // the extraction still runs without it
-	Sealed          bool // holds values sealed with the user data dir's master keys
+	IncludeGlob     string // when IsDir, keep only files whose slash path under the dir matches this path.Match glob
+	FromUserDataDir bool   // lives outside the profile, such as Local State, or Safari's files elsewhere under ~/Library
+	Optional        bool   // the extraction still runs without it
+	Sealed          bool   // holds values sealed with the user data dir's master keys
 }
 
 // Candidates lists the source and then its Fallbacks, the order they are tried in.
