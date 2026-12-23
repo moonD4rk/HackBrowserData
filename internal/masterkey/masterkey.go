@@ -36,7 +36,7 @@ var errStorageNotFound = errors.New("not found in credential store") //nolint:un
 // Locator is where one user data dir's keys are found; each retriever reads only the fields of its OS.
 type Locator struct {
 	LocalState          string // the copied Local State; "" when the user data dir has none
-	SecretLabel         string // macOS Keychain account / Linux D-Bus Secret Service label
+	SecretLabel         string // macOS Keychain account / Linux Secret Service label and KWallet entry
 	PortalAppID         string // Linux: the XDG portal app id whose v12 secret decrypts this dir; "" = no v12
 	Executable          string
 	ExecutableFallbacks []string

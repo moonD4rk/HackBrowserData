@@ -31,7 +31,7 @@ const (
 // Platform is one OS's half of a Browser; one without UserDataDirPaths means the browser is not supported there.
 type Platform struct {
 	UserDataDirPaths    []string // slash-separated, relative to the home directory; globs allowed
-	SecretLabel         string   // macOS Keychain account / Linux Secret Service label; "" = none
+	SecretLabel         string   // macOS Keychain account / Linux Secret Service label and KWallet entry; "" = none
 	PortalAppID         string   // Linux: the app id whose XDG portal secret decrypts v12 values; "" = none
 	Executable          string   // Windows: the program the ABE payload is injected into
 	ExecutableFallbacks []string // Windows: program paths tried when the registry has no App Paths entry

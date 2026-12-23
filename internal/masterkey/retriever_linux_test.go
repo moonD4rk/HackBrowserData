@@ -52,13 +52,17 @@ func TestPosixRetriever_MatchesChromiumKV10Key(t *testing.T) {
 }
 
 func TestPlatformRetrievers_Linux(t *testing.T) {
-	require.Len(t, platformRetrievers, 3)
+	require.Len(t, platformRetrievers, 5)
 	assert.IsType(t, posixRetriever{}, platformRetrievers[0], "v10 is the peanuts kV10Key")
 	assert.IsType(t, dbusRetriever{}, platformRetrievers[1], "v11 is the D-Bus keyring kV11Key")
-	assert.IsType(t, portalRetriever{}, platformRetrievers[2], "v12 is the XDG portal app key")
+	assert.IsType(t, kwalletRetriever{}, platformRetrievers[2], "v11 on KDE is in KWallet")
+	assert.IsType(t, portalRetriever{}, platformRetrievers[3], "v12 is the XDG portal app key")
+	assert.IsType(t, kwalletPortalRetriever{}, platformRetrievers[4], "v12 on KDE is in KWallet")
 	assert.Equal(t, V10, platformRetrievers[0].Version())
 	assert.Equal(t, V11, platformRetrievers[1].Version())
-	assert.Equal(t, V12, platformRetrievers[2].Version())
+	assert.Equal(t, V11, platformRetrievers[2].Version())
+	assert.Equal(t, V12, platformRetrievers[3].Version())
+	assert.Equal(t, V12, platformRetrievers[4].Version())
 }
 
 func TestLabelMatches(t *testing.T) {
