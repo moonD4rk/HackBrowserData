@@ -179,14 +179,10 @@ func discoverArchive(archiveDir string, vaults []masterkey.Vault) (Discovery, ma
 		path := archiveDir
 		if archived {
 			path = filepath.Join(archiveDir, string(id))
-			if !dirExists(path) {
-				log.Warnf("restore: %s has no data under %s, skipping", vault.Browser, path)
-				continue
-			}
 		}
 		dir, err := restoredDir(vault, id, path)
 		if err != nil {
-			log.Warnf("restore: %s: %v", vault.Browser, err)
+			discovery.DirFailures = append(discovery.DirFailures, DirFailure{DirID: id, Err: err})
 			continue
 		}
 		discovery.Dirs = append(discovery.Dirs, dir)
@@ -196,6 +192,9 @@ func discoverArchive(archiveDir string, vaults []masterkey.Vault) (Discovery, ma
 }
 
 func restoredDir(vault masterkey.Vault, id browser.UserDataDirID, path string) (browser.UserDataDir, error) {
+	if !dirExists(path) {
+		return browser.UserDataDir{}, fmt.Errorf("no %s directory in the copied data", id)
+	}
 	restoredBrowser, vaultKind := vaultBrowser(vault)
 	dir := browser.UserDataDir{ID: id, Browser: restoredBrowser, Path: path, VaultKind: vaultKind}
 	profiles, err := chromium.DiscoverProfiles(dir)
