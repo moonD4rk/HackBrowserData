@@ -14,7 +14,6 @@ type File struct {
 	UserDataDirPath string // absolute path of the user data dir it is copied from
 	RelativePath    string // slash-separated path relative to UserDataDirPath, and to the snapshot
 	IsDir           bool
-	IncludeGlob     string // with IsDir, copies only the files that match this path.Match pattern
 }
 
 // Root is the snapshot directory, laid out as <root>/<UserDataDirID>/<RelativePath>: one Snapshot per user data dir.
@@ -65,11 +64,7 @@ func (r *Root) capture(local string, file File) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(target), err)
 	}
-	from := filepath.Join(file.UserDataDirPath, filepath.FromSlash(file.RelativePath))
-	if file.IncludeGlob != "" {
-		return copyMatches(from, target, file.IncludeGlob)
-	}
-	return copyPath(from, target, file.IsDir)
+	return copyPath(filepath.Join(file.UserDataDirPath, filepath.FromSlash(file.RelativePath)), target, file.IsDir)
 }
 
 func (r *Root) Snapshot(userDataDirID string) Snapshot {

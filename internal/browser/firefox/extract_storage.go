@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/golang/snappy"
@@ -17,41 +15,51 @@ import (
 )
 
 const (
-	siteQuery        = `SELECT origin, (SELECT user_version FROM pragma_user_version) FROM database`
-	siteStorageQuery = `SELECT key, value, conversion_type, compression_type FROM data`
-	// oldSiteStorageQuery reads the table of Firefox 92 to 96, which a site not visited since still has.
-	oldSiteStorageQuery = `SELECT key, value, 1, compressed FROM data`
-	legacyStorageQuery  = `SELECT originKey, key, value FROM webappsstore2`
+	originQuery    = `SELECT origin, user_version FROM database, pragma_user_version`
+	storageQueryV5 = `SELECT key, value, conversion_type, compression_type FROM data`
+	// storageQueryV4 reads the table of Firefox 92 to 96, always UTF-8, which an origin not visited since still has.
+	storageQueryV4     = `SELECT key, value, 1, compressed FROM data`
+	legacyStorageQuery = `SELECT originKey, key, value FROM webappsstore2`
 )
 
-// Values from Firefox's dom/localstorage: kMajorSchemaVersion 5, LSValue::ConversionType and LSValue::CompressionType.
+// Values from Firefox's dom/localstorage, in ActorsParent.cpp and LSValue.h.
 const (
-	siteSchemaVersion = 5 << 4
+	schemaV5          = 5 << 4 // user_version is the major version << 4, plus the minor one
 	conversionNone    = 0
+	conversionUTF8    = 1
+	compressionNone   = 0
 	compressionSnappy = 1
 )
 
 func extractLocalStorage(captured browser.ProfileSnapshot, _ string, out browser.Collector) error {
-	return errors.Join(
-		extractSource(captured, siteStorage, extractSiteStorage, out),
-		extractSource(captured, legacyStorage, extractLegacyStorage, out),
-	)
-}
-
-func extractSiteStorage(dir string, out browser.Collector) error {
-	databases, err := fs.Glob(os.DirFS(dir), "*/ls/data.sqlite")
+	sources, err := captured.Expand(originStorage)
 	if err != nil {
 		return err
 	}
-	for _, relativePath := range databases {
-		if err := extractSite(filepath.Join(dir, filepath.FromSlash(relativePath)), out); err != nil {
-			out.Fail(fmt.Errorf("%s: %w", relativePath, err))
+	for _, source := range sources {
+		path, err := captured.Path(source)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err == nil {
+			err = extractOriginStorage(path, out)
+		}
+		if err != nil {
+			out.Fail(fmt.Errorf("%s: %w", source.RelativePath, err))
 		}
 	}
-	return nil
+
+	path, err := captured.Path(legacyStorage)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return extractLegacyStorage(path, out)
 }
 
-func extractSite(path string, out browser.Collector) error {
+func extractOriginStorage(path string, out browser.Collector) error {
 	database, err := sqlitex.Open(path, sqlitex.JournalOff)
 	if err != nil {
 		return err
@@ -60,12 +68,12 @@ func extractSite(path string, out browser.Collector) error {
 
 	var origin string
 	var schemaVersion int
-	if err := database.QueryRow(siteQuery).Scan(&origin, &schemaVersion); err != nil {
+	if err := database.QueryRow(originQuery).Scan(&origin, &schemaVersion); err != nil {
 		return fmt.Errorf("read origin: %w", err)
 	}
-	query := siteStorageQuery
-	if schemaVersion < siteSchemaVersion {
-		query = oldSiteStorageQuery
+	query := storageQueryV5
+	if schemaVersion < schemaV5 {
+		query = storageQueryV4
 	}
 	rows, err := database.Query(query)
 	if err != nil {
@@ -77,13 +85,13 @@ func extractSite(path string, out browser.Collector) error {
 	url, _, _ := strings.Cut(origin, "^")
 	for rows.Next() {
 		var key string
-		var encoded []byte
+		var stored []byte
 		var conversion, compression int
-		if err := rows.Scan(&key, &encoded, &conversion, &compression); err != nil {
+		if err := rows.Scan(&key, &stored, &conversion, &compression); err != nil {
 			out.Fail(err)
 			continue
 		}
-		value, err := decodeSiteValue(encoded, conversion, compression)
+		value, err := decodeStoredValue(stored, conversion, compression)
 		if err != nil {
 			out.Fail(fmt.Errorf("%s %s: %w", origin, key, err))
 			continue
@@ -93,18 +101,26 @@ func extractSite(path string, out browser.Collector) error {
 	return rows.Err()
 }
 
-func decodeSiteValue(encoded []byte, conversion, compression int) (string, error) {
-	if compression == compressionSnappy {
-		decompressed, err := snappy.Decode(nil, encoded)
+func decodeStoredValue(stored []byte, conversion, compression int) (string, error) {
+	switch compression {
+	case compressionNone:
+	case compressionSnappy:
+		decompressed, err := snappy.Decode(nil, stored)
 		if err != nil {
 			return "", err
 		}
-		encoded = decompressed
+		stored = decompressed
+	default:
+		return "", fmt.Errorf("unknown compression type %d", compression)
 	}
-	if conversion == conversionNone {
-		return textconv.UTF16LE(encoded)
+	switch conversion {
+	case conversionNone:
+		return textconv.UTF16LE(stored)
+	case conversionUTF8:
+		return string(stored), nil
+	default:
+		return "", fmt.Errorf("unknown conversion type %d", conversion)
 	}
-	return string(encoded), nil
 }
 
 func extractLegacyStorage(path string, out browser.Collector) error {

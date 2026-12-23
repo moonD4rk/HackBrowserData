@@ -97,6 +97,26 @@ func TestPlanExtractions_FlatLayoutProfile(t *testing.T) {
 	assert.Equal(t, []Extraction{{DirID: "opera", Profile: profile, Category: category.History}}, extractions)
 }
 
+// TestPlanExtractions_EachOriginIsItsOwnFile leaves out the IndexedDB beside localStorage, which can be gigabytes.
+func TestPlanExtractions_EachOriginIsItsOwnFile(t *testing.T) {
+	path := t.TempDir()
+	touch(t, path, "a.default", "storage", "default", "https+++a.test", "ls", "data.sqlite")
+	touch(t, path, "a.default", "storage", "default", "https+++b.test", "ls", "data.sqlite")
+	touch(t, path, "a.default", "storage", "default", "https+++b.test", "idb", "1.sqlite")
+	touch(t, path, "b.default", "storage", "default", "https+++b.test", "idb", "1.sqlite")
+	withStorage := browser.Profile{Name: "a.default", RelativePath: "a.default"}
+	withoutStorage := browser.Profile{Name: "b.default", RelativePath: "b.default"}
+	dir := browser.UserDataDir{ID: "firefox", Browser: lookup(t, "firefox"), Path: path, Profiles: []browser.Profile{withStorage, withoutStorage}}
+
+	plan := planExtractions(dir, []category.Category{category.LocalStorage})
+	assert.Equal(t, []snapshot.File{
+		{UserDataDirID: "firefox", UserDataDirPath: path, RelativePath: "a.default/storage/default/https+++a.test/ls/data.sqlite"},
+		{UserDataDirID: "firefox", UserDataDirPath: path, RelativePath: "a.default/storage/default/https+++b.test/ls/data.sqlite"},
+	}, plan.files)
+	absent := Extraction{DirID: "firefox", Profile: withoutStorage, Category: category.LocalStorage}
+	assert.Equal(t, []Result{{Extraction: absent, Outcome: OutcomeAbsent}}, plan.skipped)
+}
+
 // TestPlanExtractions_UnsupportedCategory covers Firefox's credit cards, which it keeps nowhere HBD reads.
 func TestPlanExtractions_UnsupportedCategory(t *testing.T) {
 	profile := browser.Profile{Name: "a.default", RelativePath: "a.default"}

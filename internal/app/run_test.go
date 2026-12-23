@@ -101,6 +101,31 @@ func TestRun_ExportsTheRecordsReadBeforeAnError(t *testing.T) {
 	assert.Contains(t, string(data), `"profile": "Default"`)
 }
 
+// TestRun_UnreadableStorageIsNeverOK keeps an origin that cannot be read from passing for one without localStorage.
+func TestRun_UnreadableStorageIsNeverOK(t *testing.T) {
+	for _, testCase := range []struct {
+		locked  string
+		outcome Outcome
+		records int
+	}{
+		{locked: "storage/default/https+++app.home.firefox.test/ls", outcome: OutcomePartial, records: 1},
+		{locked: "storage/default", outcome: OutcomeError},
+	} {
+		t.Run(testCase.locked, func(t *testing.T) {
+			profile := browser.Profile{Name: "home", RelativePath: "abcd1234.default-release"}
+			dir := browser.UserDataDir{ID: "firefox", Browser: lookup(t, "firefox"), Path: t.TempDir(), Profiles: []browser.Profile{profile}}
+			browsertest.WriteFirefoxUserDataDir(t, dir.Path)
+			lock(t, filepath.Join(dir.Path, profile.RelativePath, filepath.FromSlash(testCase.locked)))
+
+			summary, _ := run(t, noKeys{}, []category.Category{category.LocalStorage}, dir)
+
+			require.Len(t, summary.Results, 1)
+			assert.Equal(t, testCase.outcome, summary.Results[0].Outcome)
+			assert.Equal(t, testCase.records, summary.Results[0].Records)
+		})
+	}
+}
+
 // TestRun_UnchangeableOwnerLeavesTheExportWhole gives the output to root, which a process that is not root never can.
 func TestRun_UnchangeableOwnerLeavesTheExportWhole(t *testing.T) {
 	if os.Geteuid() == 0 {

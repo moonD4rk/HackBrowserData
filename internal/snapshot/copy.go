@@ -117,24 +117,6 @@ func copyChildren(from, into string) error {
 	return nil
 }
 
-// copyMatches creates nothing when no file matches, so Snapshot.Path reports the directory as missing.
-func copyMatches(from, into, glob string) error {
-	matches, err := fs.Glob(os.DirFS(from), glob)
-	if err != nil {
-		return err
-	}
-	for _, match := range matches {
-		target := filepath.Join(into, filepath.FromSlash(match))
-		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-			return err
-		}
-		if err := copyRegular(filepath.Join(from, filepath.FromSlash(match)), target); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // copyRegular skips a file that vanished after its directory was listed: a live LevelDB compacts while it is copied.
 func copyRegular(from, into string) error {
 	input, err := os.Open(from)
