@@ -77,7 +77,7 @@ On macOS, Safari also needs Full Disk Access. Every command and flag is in the [
 | QQ, 360 Speed, 360 Speed X, Sogou, DC, DuckDuckGo, Vought | ✅ |  |  |
 | Safari |  | ✅ |  |
 
-Firefox and Safari export everything except credit cards and sessionStorage. The [full list](https://hackbrowserdata.org/browsers/) shows the name to use with `-b`.
+Firefox and Safari export everything except credit cards and sessionStorage. The names for `-b` are in the [full list](https://hackbrowserdata.org/browsers/).
 
 ## Decrypt on another computer
 
