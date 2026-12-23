@@ -18,7 +18,7 @@ func TestCopyPath_SkipsEveryEntryEndingInLock(t *testing.T) {
 	writeFile(t, filepath.Join(from, "unlock", "inner"), []byte("inner"))
 
 	into := filepath.Join(t.TempDir(), "leveldb")
-	require.NoError(t, copyPath(from, into, true, ""))
+	require.NoError(t, copyPath(from, into, true))
 
 	for _, skipped := range []string{"LOCK", "db.lock", "Block"} {
 		assert.NoFileExists(t, filepath.Join(into, skipped))
@@ -28,24 +28,10 @@ func TestCopyPath_SkipsEveryEntryEndingInLock(t *testing.T) {
 	assert.FileExists(t, filepath.Join(into, "000003.log"))
 }
 
-func TestCopyPath_IncludeGlobKeepsOnlyMatches(t *testing.T) {
-	from := t.TempDir()
-	writeFile(t, filepath.Join(from, "site.a", "ls", "data.sqlite"), []byte("ls"))
-	writeFile(t, filepath.Join(from, "site.a", "idb", "big.sqlite"), []byte("idb"))
-	writeFile(t, filepath.Join(from, "site.b", "ls", "data.sqlite"), []byte("ls"))
-
-	into := filepath.Join(t.TempDir(), "default")
-	require.NoError(t, copyPath(from, into, true, "*/ls/*"))
-
-	assert.FileExists(t, filepath.Join(into, "site.a", "ls", "data.sqlite"))
-	assert.FileExists(t, filepath.Join(into, "site.b", "ls", "data.sqlite"))
-	assert.NoDirExists(t, filepath.Join(into, "site.a", "idb"), "IndexedDB is left out of the copy")
-}
-
 func TestCopyPath_MissingSourceFails(t *testing.T) {
 	dir := t.TempDir()
-	require.Error(t, copyPath(filepath.Join(dir, "missing"), filepath.Join(dir, "file"), false, ""))
-	require.Error(t, copyPath(filepath.Join(dir, "missing"), filepath.Join(dir, "dir"), true, ""))
+	require.Error(t, copyPath(filepath.Join(dir, "missing"), filepath.Join(dir, "file"), false))
+	require.Error(t, copyPath(filepath.Join(dir, "missing"), filepath.Join(dir, "dir"), true))
 }
 
 // TestCopyFile_FailedReadLeavesNoPartialFile matters to archive, which zips every file left in the snapshot.
@@ -61,7 +47,7 @@ func TestCopyPath_FileWithoutSidecarsCopiesOnlyTheFile(t *testing.T) {
 	writeFile(t, from, []byte("history"))
 
 	into := filepath.Join(t.TempDir(), "History")
-	require.NoError(t, copyPath(from, into, false, ""))
+	require.NoError(t, copyPath(from, into, false))
 
 	got, err := os.ReadFile(into)
 	require.NoError(t, err)
@@ -79,7 +65,7 @@ func TestCopyPath_SymlinkInADirectoryStaysALink(t *testing.T) {
 	require.NoError(t, os.Symlink("target", filepath.Join(from, "link")))
 
 	into := filepath.Join(t.TempDir(), "copy")
-	require.NoError(t, copyPath(from, into, true, ""))
+	require.NoError(t, copyPath(from, into, true))
 
 	got, err := os.Readlink(filepath.Join(into, "link"))
 	require.NoError(t, err)
@@ -89,7 +75,7 @@ func TestCopyPath_SymlinkInADirectoryStaysALink(t *testing.T) {
 // TestCopyChildren_VanishedDirectoryCopiesAsEmpty copies a directory removed mid-copy as empty, not failing the tree.
 func TestCopyChildren_VanishedDirectoryCopiesAsEmpty(t *testing.T) {
 	into := filepath.Join(t.TempDir(), "Origins")
-	require.NoError(t, copyChildren(filepath.Join(t.TempDir(), "gone"), into, "", ""))
+	require.NoError(t, copyChildren(filepath.Join(t.TempDir(), "gone"), into))
 	entries, err := os.ReadDir(into)
 	require.NoError(t, err)
 	assert.Empty(t, entries)

@@ -463,15 +463,15 @@
     "browser": "Firefox",
     "profile": "abcd1234.default-release",
     "is_meta": false,
-    "url": "https://app.home.firefox.test:443",
+    "url": "https://app.home.firefox.test",
     "key": "greeting",
-    "value": "café"
+    "value": "café au lait"
   },
   {
     "browser": "Firefox",
     "profile": "abcd1234.default-release",
     "is_meta": false,
-    "url": "https://app.home.firefox.test:443",
+    "url": "https://app.home.firefox.test",
     "key": "言語",
     "value": "日本語"
   },

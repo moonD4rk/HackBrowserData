@@ -6,17 +6,15 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
 )
 
 // copyPath copies a file together with its SQLite -wal and -shm sidecars, or a directory minus every entry named *lock.
-// A non-empty includeGlob keeps only the directory's files whose slash path under it matches the path.Match glob.
-func copyPath(from, into string, isDir bool, includeGlob string) error {
+func copyPath(from, into string, isDir bool) error {
 	if isDir {
-		return copyDir(from, into, includeGlob)
+		return copyDir(from, into)
 	}
 	if err := copyFile(from, into); err != nil {
 		// Chromium on Windows holds Cookies under an exclusive lock that a plain read cannot pass.
@@ -63,15 +61,15 @@ func writeCopy(into string, input io.Reader) error {
 	return nil
 }
 
-func copyDir(from, into, includeGlob string) error {
+func copyDir(from, into string) error {
 	info, err := os.Lstat(from)
 	if err != nil {
 		return err
 	}
-	return copyEntry(from, into, "", info, includeGlob)
+	return copyEntry(from, into, info)
 }
 
-func copyEntry(from, into, rel string, info fs.FileInfo, includeGlob string) error {
+func copyEntry(from, into string, info fs.FileInfo) error {
 	switch {
 	case info.Mode()&fs.ModeSymlink != 0:
 		target, err := os.Readlink(from)
@@ -80,7 +78,7 @@ func copyEntry(from, into, rel string, info fs.FileInfo, includeGlob string) err
 		}
 		return os.Symlink(target, into)
 	case info.IsDir():
-		return copyChildren(from, into, rel, includeGlob)
+		return copyChildren(from, into)
 	case info.Mode().IsRegular():
 		return copyRegular(from, into)
 	default:
@@ -88,7 +86,7 @@ func copyEntry(from, into, rel string, info fs.FileInfo, includeGlob string) err
 	}
 }
 
-func copyChildren(from, into, rel, includeGlob string) error {
+func copyChildren(from, into string) error {
 	if err := os.MkdirAll(into, 0o700); err != nil {
 		return err
 	}
@@ -112,34 +110,29 @@ func copyChildren(from, into, rel, includeGlob string) error {
 		if err != nil {
 			return err
 		}
-		childRel := path.Join(rel, entry.Name())
-		if !included(includeGlob, childRel, info.IsDir()) {
-			continue
-		}
-		if err := copyEntry(child, filepath.Join(into, entry.Name()), childRel, info, includeGlob); err != nil {
+		if err := copyEntry(child, filepath.Join(into, entry.Name()), info); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// included reports whether a directory may still hold a match, or a file itself matches, the slash glob; an empty glob
-// keeps everything. A directory deeper than the glob cannot hold a match, so its whole subtree is skipped.
-func included(includeGlob, rel string, isDir bool) bool {
-	if includeGlob == "" {
-		return true
+// copyMatches creates nothing when no file matches, so Snapshot.Path reports the directory as missing.
+func copyMatches(from, into, glob string) error {
+	matches, err := fs.Glob(os.DirFS(from), glob)
+	if err != nil {
+		return err
 	}
-	globParts := strings.Split(includeGlob, "/")
-	if isDir {
-		relParts := strings.Split(rel, "/")
-		if len(relParts) >= len(globParts) {
-			return false
+	for _, match := range matches {
+		target := filepath.Join(into, filepath.FromSlash(match))
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			return err
 		}
-		ok, _ := path.Match(strings.Join(globParts[:len(relParts)], "/"), rel)
-		return ok
+		if err := copyRegular(filepath.Join(from, filepath.FromSlash(match)), target); err != nil {
+			return err
+		}
 	}
-	ok, _ := path.Match(includeGlob, rel)
-	return ok
+	return nil
 }
 
 // copyRegular skips a file that vanished after its directory was listed: a live LevelDB compacts while it is copied.
@@ -155,7 +148,7 @@ func copyRegular(from, into string) error {
 	return writeCopy(into, input)
 }
 
-func isFile(filePath string) bool {
-	info, err := os.Stat(filePath)
+func isFile(path string) bool {
+	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
 }

@@ -51,6 +51,24 @@ func WriteFirefoxUserDataDir(t *testing.T, profilesDir string) {
 	for _, fixtureProfile := range firefoxProfiles {
 		writeFirefoxProfile(t, filepath.Join(profilesDir, fixtureProfile.dir), fixtureProfile.label+".firefox.test", fixtureProfile.start, fixtureProfile.globalSalt, fixtureProfile.keys)
 	}
+	home := firefoxProfiles[0]
+	writeFirefoxSiteStorage(t, filepath.Join(profilesDir, home.dir), home.label+".firefox.test")
+}
+
+// writeFirefoxSiteStorage makes the profile an upgraded one, whose webappsstore.sqlite is an outdated copy.
+func writeFirefoxSiteStorage(t *testing.T, dir, site string) {
+	t.Helper()
+	siteDir := filepath.Join(dir, "storage", "default", "https+++app."+site)
+	writeSQLite(t, filepath.Join(siteDir, "ls", "data.sqlite"), firefoxSiteDatabaseSchema, firefoxSiteStorageSchema,
+		fmt.Sprintf(`INSERT INTO database (origin) VALUES ('https://app.%s')`, site),
+		insertFirefoxSiteStorage("greeting", "café au lait"),
+		insertFirefoxSiteStorage("言語", "日本語"),
+		`PRAGMA user_version = 80`,
+	)
+	writeSQLite(t, filepath.Join(siteDir, "idb", "1.sqlite"), `CREATE TABLE object_data (data BLOB)`)
+	writeSQLite(t, filepath.Join(dir, "storage", "ls-archive.sqlite"), firefoxWebappsstoreSchema,
+		insertFirefoxStorage(firefoxOriginKey("http", "shop."+site, 8080), "cart", `{"items":2}`),
+	)
 }
 
 // WriteFirefoxPrimaryPasswordProfile writes one profile at dir whose key4.db opens only with password.
@@ -289,6 +307,12 @@ func insertFirefoxStorage(originKey, key, value string) string {
 	)
 }
 
+func insertFirefoxSiteStorage(key, value string) string {
+	return fmt.Sprintf(
+		`INSERT INTO data (key, utf16_length, conversion_type, compression_type, value) VALUES ('%s', 0, 1, 0, x'%x')`, key, value,
+	)
+}
+
 const firefoxMetaDataSchema = `CREATE TABLE metaData (id PRIMARY KEY UNIQUE ON CONFLICT REPLACE, item1, item2)`
 
 const firefoxNSSPrivateSchema = `CREATE TABLE nssPrivate (id PRIMARY KEY UNIQUE ON CONFLICT ABORT, a11, a102)`
@@ -374,6 +398,23 @@ const firefoxWebappsstoreSchema = `CREATE TABLE webappsstore2 (
 	scope TEXT,
 	key TEXT,
 	value TEXT
+)`
+
+const firefoxSiteDatabaseSchema = `CREATE TABLE database (
+	origin TEXT NOT NULL,
+	usage INTEGER NOT NULL DEFAULT 0,
+	last_vacuum_time INTEGER NOT NULL DEFAULT 0,
+	last_analyze_time INTEGER NOT NULL DEFAULT 0,
+	last_vacuum_size INTEGER NOT NULL DEFAULT 0
+)`
+
+const firefoxSiteStorageSchema = `CREATE TABLE data (
+	key TEXT PRIMARY KEY,
+	utf16_length INTEGER NOT NULL,
+	conversion_type INTEGER NOT NULL,
+	compression_type INTEGER NOT NULL,
+	last_access_time INTEGER NOT NULL DEFAULT 0,
+	value BLOB NOT NULL
 )`
 
 const firefoxLoginsJSON = `{

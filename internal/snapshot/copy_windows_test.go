@@ -21,7 +21,7 @@ func TestCopyPath_FallsBackToTheLockedRead(t *testing.T) {
 	defer syscall.CloseHandle(handle)
 
 	into := filepath.Join(t.TempDir(), "cookies.db")
-	require.NoError(t, copyPath(from, into, false, ""), "copyPath should succeed via the locked-file fallback")
+	require.NoError(t, copyPath(from, into, false), "copyPath should succeed via the locked-file fallback")
 
 	copied, err := os.ReadFile(into)
 	require.NoError(t, err)
@@ -34,7 +34,7 @@ func TestCopyPath_PlainWhenNotLocked(t *testing.T) {
 	require.NoError(t, os.WriteFile(from, testData, 0o644))
 
 	into := filepath.Join(t.TempDir(), "unlocked.db")
-	require.NoError(t, copyPath(from, into, false, ""))
+	require.NoError(t, copyPath(from, into, false))
 
 	copied, err := os.ReadFile(into)
 	require.NoError(t, err)

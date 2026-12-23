@@ -1,16 +1,15 @@
 package firefox
 
 import (
-	"encoding/binary"
 	"fmt"
 	"strings"
 	"testing"
-	"unicode/utf16"
 
 	"github.com/golang/snappy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
@@ -24,11 +23,11 @@ func setupWebappsDB(t *testing.T) string {
 	)
 }
 
-func TestReadWebappsStore(t *testing.T) {
+func TestExtractLegacyStorage(t *testing.T) {
 	path := setupWebappsDB(t)
 
 	var out browsertest.Collector
-	err := readWebappsStore(path, &out)
+	err := extractLegacyStorage(path, &out)
 	got := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -43,52 +42,54 @@ func TestReadWebappsStore(t *testing.T) {
 }
 
 const (
-	localStorageDatabaseSchema = `CREATE TABLE database (origin TEXT NOT NULL, usage INTEGER NOT NULL DEFAULT 0,
-		last_vacuum_time INTEGER NOT NULL DEFAULT 0, last_analyze_time INTEGER NOT NULL DEFAULT 0,
-		last_vacuum_size INTEGER NOT NULL DEFAULT 0)`
-	localStorageDataSchema = `CREATE TABLE data (key TEXT PRIMARY KEY, utf16_length INTEGER NOT NULL,
-		conversion_type INTEGER NOT NULL, compression_type INTEGER NOT NULL,
-		last_access_time INTEGER NOT NULL DEFAULT 0, value BLOB NOT NULL)`
+	siteDatabaseSchema = `CREATE TABLE database (origin TEXT NOT NULL, usage INTEGER NOT NULL DEFAULT 0)`
+	siteStorageSchema  = `CREATE TABLE data (key TEXT PRIMARY KEY, utf16_length INTEGER NOT NULL, conversion_type INTEGER NOT NULL,
+		compression_type INTEGER NOT NULL, last_access_time INTEGER NOT NULL DEFAULT 0, value BLOB NOT NULL)`
+	oldSiteStorageSchema = `CREATE TABLE data (key TEXT PRIMARY KEY, value TEXT NOT NULL, utf16Length INTEGER NOT NULL DEFAULT 0,
+		compressed INTEGER NOT NULL DEFAULT 0, lastAccessTime INTEGER NOT NULL DEFAULT 0)`
 )
 
-func insertLocalStorageData(key string, utf16Length, conversion, compression int, value []byte) string {
-	return fmt.Sprintf(
-		`INSERT INTO data (key, utf16_length, conversion_type, compression_type, value) VALUES ('%s', %d, %d, %d, x'%x')`,
-		key, utf16Length, conversion, compression, value,
-	)
+func insertSiteValue(key string, conversion, compression int, value []byte) string {
+	return fmt.Sprintf(`INSERT INTO data (key, utf16_length, conversion_type, compression_type, value) VALUES ('%s', 0, %d, %d, x'%x')`,
+		key, conversion, compression, value)
 }
 
-func utf16LE(text string) []byte {
-	units := utf16.Encode([]rune(text))
-	out := make([]byte, 2*len(units))
-	for i, unit := range units {
-		binary.LittleEndian.PutUint16(out[2*i:], unit)
-	}
-	return out
+func insertOldSiteValue(key string, compressed int, value []byte) string {
+	return fmt.Sprintf(`INSERT INTO data (key, compressed, value) VALUES ('%s', %d, CAST(x'%x' AS TEXT))`, key, compressed, value)
 }
 
-func TestReadLocalStorageDB(t *testing.T) {
+func TestExtractLocalStorage_ReadsEverySiteOnce(t *testing.T) {
 	long := strings.Repeat("ab", 2000)
-	path := createTestDB(t, "data.sqlite", []string{localStorageDatabaseSchema, localStorageDataSchema},
-		`INSERT INTO database (origin) VALUES ('https://example.com')`,
-		insertLocalStorageData("plain", 5, 1, 0, []byte("hello")),
-		insertLocalStorageData("long", len(long), 1, 1, snappy.Encode(nil, []byte(long))),
-		insertLocalStorageData("utf16", 4, 0, 0, utf16LE("café")),
+	current := createTestDB(t, "data.sqlite", []string{siteDatabaseSchema, siteStorageSchema, `PRAGMA user_version = 80`},
+		`INSERT INTO database (origin) VALUES ('https://current.test^partitionKey=%28https%2Cnews.test%29')`,
+		insertSiteValue("plain", 1, 0, []byte("hello")),
+		insertSiteValue("long", 1, 1, snappy.Encode(nil, []byte(long))),
+		insertSiteValue("lone surrogate", 0, 0, []byte{'x', 0, 0x00, 0xd8, 'y', 0}),
 	)
+	old := createTestDB(t, "data.sqlite", []string{siteDatabaseSchema, oldSiteStorageSchema, `PRAGMA user_version = 64`},
+		`INSERT INTO database (origin) VALUES ('https://old.test')`,
+		insertOldSiteValue("plain", 0, []byte("café")),
+		insertOldSiteValue("long", 1, snappy.Encode(nil, []byte(long))),
+	)
+	archive := createTestDB(t, "ls-archive.sqlite", []string{webappsstore2Schema}, insertWebappsstore("tset.devihcra.:https:443", "plain", "kept"))
+	outdated := createTestDB(t, "webappsstore.sqlite", []string{webappsstore2Schema}, insertWebappsstore("tset.tnerruc.:https:443", "plain", "outdated"))
+	captured := browser.NewProfileSnapshot(browser.UserDataDir{ID: "firefox"}, browser.Profile{RelativePath: "p"}, snapshotOf(t, map[string]string{
+		"p/storage/default/https+++current.test/ls/data.sqlite": current,
+		"p/storage/default/https+++old.test/ls/data.sqlite":     old,
+		"p/storage/ls-archive.sqlite":                           archive,
+		"p/webappsstore.sqlite":                                 outdated,
+	}))
 
 	var out browsertest.Collector
-	require.NoError(t, readLocalStorageDB(path, &out))
-	got := browsertest.Collected[record.LocalStorage](t, &out)
-	require.Len(t, got, 3)
-
-	byKey := map[string]record.LocalStorage{}
-	for _, entry := range got {
-		byKey[entry.Key] = entry
-	}
-	assert.Equal(t, "https://example.com", byKey["plain"].URL)
-	assert.Equal(t, "hello", byKey["plain"].Value)
-	assert.Equal(t, long, byKey["long"].Value)
-	assert.Equal(t, "café", byKey["utf16"].Value)
+	require.NoError(t, extractLocalStorage(captured, "", &out))
+	assert.Equal(t, []record.LocalStorage{
+		{URL: "https://current.test", Key: "plain", Value: "hello"},
+		{URL: "https://current.test", Key: "long", Value: long},
+		{URL: "https://current.test", Key: "lone surrogate", Value: "x\uFFFDy"},
+		{URL: "https://old.test", Key: "plain", Value: "café"},
+		{URL: "https://old.test", Key: "long", Value: long},
+		{URL: "https://archived.test:443", Key: "plain", Value: "kept"},
+	}, browsertest.Collected[record.LocalStorage](t, &out))
 }
 
 func TestParseOriginKey(t *testing.T) {

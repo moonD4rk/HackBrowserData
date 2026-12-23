@@ -18,10 +18,12 @@ var (
 	placesDB       = browser.Source{RelativePath: "places.sqlite"}
 	cookiesDB      = browser.Source{RelativePath: "cookies.sqlite"}
 	extensionsJSON = browser.Source{RelativePath: "extensions.json"}
-	// Firefox 2024+ keeps local storage per origin under storage/default/<origin>/ls/data.sqlite; older profiles use
-	// webappsstore.sqlite. The glob copies only the ls databases, never the IndexedDB a profile also stores there.
-	localStorageDir = browser.Source{RelativePath: "storage/default", IsDir: true, IncludeGlob: "*/ls/*", Optional: true}
-	webappsStore    = browser.Source{RelativePath: "webappsstore.sqlite", Optional: true}
+	// siteStorage also holds each site's IndexedDB and caches, which can be gigabytes, so only localStorage is copied.
+	siteStorage = browser.Source{RelativePath: "storage/default", IsDir: true, IncludeGlob: "*/ls/data.sqlite*", Optional: true}
+	// legacyStorage prefers the archive; webappsstore.sqlite beside it is only a copy, not updated since Firefox 102.
+	legacyStorage = browser.Source{
+		RelativePath: "storage/ls-archive.sqlite", Optional: true, Fallbacks: []browser.Source{{RelativePath: "webappsstore.sqlite"}},
+	}
 )
 
 // extractor is how one category is read: the files it needs, and how it parses them with the user's primary password.
@@ -38,7 +40,7 @@ var extractors = map[category.Category]extractor{
 	category.History:      newPlainExtractor(extractHistories, placesDB),
 	category.Download:     newPlainExtractor(extractDownloads, placesDB),
 	category.Extension:    newPlainExtractor(extractExtensions, extensionsJSON),
-	category.LocalStorage: {sources: []browser.Source{localStorageDir, webappsStore}, extract: extractLocalStorage},
+	category.LocalStorage: {sources: []browser.Source{siteStorage, legacyStorage}, extract: extractLocalStorage},
 }
 
 // Discover takes -p as one profile: its parent is the Profiles directory, and only that profile is selected.
@@ -119,7 +121,7 @@ func isUnreadable(path string) bool {
 func hasDataFile(path string) bool {
 	for _, extractor := range extractors {
 		for _, source := range extractor.sources {
-			if source.Optional {
+			if source.RelativePath == keyStore.RelativePath {
 				continue
 			}
 			for _, relativePath := range source.RelativePaths() {
@@ -151,13 +153,22 @@ func newPlainExtractor(extractFile func(string, browser.Collector) error, source
 	return extractor{
 		sources: []browser.Source{source},
 		extract: func(captured browser.ProfileSnapshot, _ string, out browser.Collector) error {
-			path, err := captured.Path(source)
-			if err != nil {
-				return err
-			}
-			return extractFile(path, out)
+			return extractSource(captured, source, extractFile, out)
 		},
 	}
+}
+
+func extractSource(
+	captured browser.ProfileSnapshot, source browser.Source, extractFile func(string, browser.Collector) error, out browser.Collector,
+) error {
+	path, err := captured.Path(source)
+	if source.Optional && errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return extractFile(path, out)
 }
 
 func profileKey(captured browser.ProfileSnapshot, loginsPath, primaryPassword string) ([]byte, error) {

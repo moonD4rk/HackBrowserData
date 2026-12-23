@@ -1,77 +1,57 @@
 package firefox
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode/utf16"
 
 	"github.com/golang/snappy"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/sqlitex"
+	"github.com/moond4rk/hackbrowserdata/internal/textconv"
 )
 
-// extractLocalStorage reads the per-origin data.sqlite files Firefox 2024+ writes, and the legacy webappsstore.sqlite;
-// a profile may have either, so both are optional and whichever was captured is read.
+const (
+	siteQuery        = `SELECT origin, (SELECT user_version FROM pragma_user_version) FROM database`
+	siteStorageQuery = `SELECT key, value, conversion_type, compression_type FROM data`
+	// oldSiteStorageQuery reads the table of Firefox 92 to 96, which a site not visited since still has.
+	oldSiteStorageQuery = `SELECT key, value, 1, compressed FROM data`
+	legacyStorageQuery  = `SELECT originKey, key, value FROM webappsstore2`
+)
+
+// Values from Firefox's dom/localstorage: kMajorSchemaVersion 5, LSValue::ConversionType and LSValue::CompressionType.
+const (
+	siteSchemaVersion = 5 << 4
+	conversionNone    = 0
+	compressionSnappy = 1
+)
+
 func extractLocalStorage(captured browser.ProfileSnapshot, _ string, out browser.Collector) error {
-	read := false
-	if dir, err := captured.Path(localStorageDir); err == nil {
-		if err := readStorageDir(dir, out); err != nil {
-			return err
-		}
-		read = true
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if legacy, err := captured.Path(webappsStore); err == nil {
-		if err := readWebappsStore(legacy, out); err != nil {
-			return err
-		}
-		read = true
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if !read {
-		return fs.ErrNotExist
-	}
-	return nil
+	return errors.Join(
+		extractSource(captured, siteStorage, extractSiteStorage, out),
+		extractSource(captured, legacyStorage, extractLegacyStorage, out),
+	)
 }
 
-// readStorageDir reads every storage/default/<origin>/ls/data.sqlite captured under dir, one origin failing on its own.
-func readStorageDir(dir string, out browser.Collector) error {
-	origins, err := os.ReadDir(dir)
+func extractSiteStorage(dir string, out browser.Collector) error {
+	databases, err := fs.Glob(os.DirFS(dir), "*/ls/data.sqlite")
 	if err != nil {
 		return err
 	}
-	for _, origin := range origins {
-		if !origin.IsDir() {
-			continue
-		}
-		dataPath := filepath.Join(dir, origin.Name(), "ls", "data.sqlite")
-		if _, err := os.Stat(dataPath); err != nil {
-			continue
-		}
-		if err := readLocalStorageDB(dataPath, out); err != nil {
-			out.Fail(fmt.Errorf("%s: %w", origin.Name(), err))
+	for _, relativePath := range databases {
+		if err := extractSite(filepath.Join(dir, filepath.FromSlash(relativePath)), out); err != nil {
+			out.Fail(fmt.Errorf("%s: %w", relativePath, err))
 		}
 	}
 	return nil
 }
 
-const (
-	localStorageOriginQuery = `SELECT origin FROM database LIMIT 1`
-	localStorageDataQuery   = `SELECT key, value, conversion_type, compression_type FROM data`
-	localStorageSnappy      = 1 // compression_type: the value is a Snappy block, otherwise it is stored as is
-	localStorageRawUTF16    = 0 // conversion_type: the value is raw UTF-16, otherwise it was converted to UTF-8
-)
-
-func readLocalStorageDB(path string, out browser.Collector) error {
+func extractSite(path string, out browser.Collector) error {
 	database, err := sqlitex.Open(path, sqlitex.JournalOff)
 	if err != nil {
 		return err
@@ -79,66 +59,62 @@ func readLocalStorageDB(path string, out browser.Collector) error {
 	defer database.Close()
 
 	var origin string
-	_ = database.QueryRow(localStorageOriginQuery).Scan(&origin)
-
-	rows, err := database.Query(localStorageDataQuery)
+	var schemaVersion int
+	if err := database.QueryRow(siteQuery).Scan(&origin, &schemaVersion); err != nil {
+		return fmt.Errorf("read origin: %w", err)
+	}
+	query := siteStorageQuery
+	if schemaVersion < siteSchemaVersion {
+		query = oldSiteStorageQuery
+	}
+	rows, err := database.Query(query)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 
+	// Firefox appends the container or the embedding site after a ^, which would leave no valid URL.
+	url, _, _ := strings.Cut(origin, "^")
 	for rows.Next() {
 		var key string
-		var value []byte
-		var conversion, compression int64
-		if err := rows.Scan(&key, &value, &conversion, &compression); err != nil {
+		var encoded []byte
+		var conversion, compression int
+		if err := rows.Scan(&key, &encoded, &conversion, &compression); err != nil {
 			out.Fail(err)
 			continue
 		}
-		text, err := decodeLocalStorageValue(value, conversion, compression)
+		value, err := decodeSiteValue(encoded, conversion, compression)
 		if err != nil {
 			out.Fail(fmt.Errorf("%s %s: %w", origin, key, err))
 			continue
 		}
-		out.Add(&record.LocalStorage{URL: origin, Key: key, Value: text})
+		out.Add(&record.LocalStorage{URL: url, Key: key, Value: value})
 	}
 	return rows.Err()
 }
 
-// decodeLocalStorageValue undoes Firefox's Snappy compression and, when the value was kept as raw UTF-16, its
-// little-endian encoding; a value Firefox already converted to UTF-8 at write time is returned unchanged.
-func decodeLocalStorageValue(value []byte, conversion, compression int64) (string, error) {
-	if compression == localStorageSnappy {
-		decoded, err := snappy.Decode(nil, value)
+func decodeSiteValue(encoded []byte, conversion, compression int) (string, error) {
+	if compression == compressionSnappy {
+		decompressed, err := snappy.Decode(nil, encoded)
 		if err != nil {
-			return "", fmt.Errorf("snappy decode: %w", err)
+			return "", err
 		}
-		value = decoded
+		encoded = decompressed
 	}
-	if conversion == localStorageRawUTF16 {
-		return decodeUTF16LE(value), nil
+	if conversion == conversionNone {
+		return textconv.UTF16LE(encoded)
 	}
-	return string(value), nil
+	return string(encoded), nil
 }
 
-func decodeUTF16LE(value []byte) string {
-	units := make([]uint16, len(value)/2)
-	for i := range units {
-		units[i] = binary.LittleEndian.Uint16(value[2*i:])
-	}
-	return string(utf16.Decode(units))
-}
-
-const webappsStoreQuery = `SELECT originKey, key, value FROM webappsstore2`
-
-func readWebappsStore(path string, out browser.Collector) error {
+func extractLegacyStorage(path string, out browser.Collector) error {
 	database, err := sqlitex.Open(path, sqlitex.JournalOff)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(webappsStoreQuery)
+	rows, err := database.Query(legacyStorageQuery)
 	if err != nil {
 		return err
 	}

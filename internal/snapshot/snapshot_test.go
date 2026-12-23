@@ -85,6 +85,28 @@ func TestCapture_FilesWithSidecarsAndDirsWithoutLocks(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(leveldb, "LOCK"))
 }
 
+func TestCapture_IncludeGlobCopiesOnlyMatches(t *testing.T) {
+	from := t.TempDir()
+	writeFile(t, filepath.Join(from, "storage", "site.a", "ls", "data.sqlite"), []byte("ls"))
+	writeFile(t, filepath.Join(from, "storage", "site.a", "idb", "big.sqlite"), []byte("idb"))
+	writeFile(t, filepath.Join(from, "empty", "site.b", "idb", "big.sqlite"), []byte("idb"))
+	root, err := NewRoot()
+	require.NoError(t, err)
+	defer root.Close()
+
+	require.NoError(t, root.Capture(context.Background(), []File{
+		{UserDataDirID: "firefox", UserDataDirPath: from, RelativePath: "storage", IsDir: true, IncludeGlob: "*/ls/data.sqlite*"},
+		{UserDataDirID: "firefox", UserDataDirPath: from, RelativePath: "empty", IsDir: true, IncludeGlob: "*/ls/data.sqlite*"},
+	}))
+
+	storage, err := root.Snapshot("firefox").Path("storage")
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(storage, "site.a", "ls", "data.sqlite"))
+	assert.NoDirExists(t, filepath.Join(storage, "site.a", "idb"))
+	_, err = root.Snapshot("firefox").Path("empty")
+	require.ErrorIs(t, err, fs.ErrNotExist, "a directory without a match counts as missing")
+}
+
 func TestCapture_KeepsGoingPastFailedFiles(t *testing.T) {
 	from := userDataDir(t)
 	root, err := NewRoot()
