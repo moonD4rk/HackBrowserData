@@ -3,10 +3,13 @@
 package masterkey
 
 import (
+	"bufio"
 	"context"
 	"encoding/hex"
 	"errors"
+	"os/exec"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/godbus/dbus/v5"
@@ -215,6 +218,57 @@ func TestFindStorageSecret_Timeout(t *testing.T) {
 	_, err := findStorageSecret(ctx, store, "Chrome Safe Storage")
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.NotErrorIs(t, err, errStorageNotFound, "a lookup that ran out of time must not read as not found")
+}
+
+// startSessionBus gives the test a private session bus, so no real keyring is ever asked.
+func startSessionBus(t *testing.T) {
+	t.Helper()
+	path, err := exec.LookPath("dbus-daemon")
+	if err != nil {
+		t.Skip("dbus-daemon is not installed")
+	}
+	daemon := exec.Command(path, "--session", "--nofork", "--print-address")
+	output, err := daemon.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, daemon.Start())
+	t.Cleanup(func() {
+		assert.NoError(t, daemon.Process.Kill())
+		assert.Error(t, daemon.Wait())
+	})
+	address, err := bufio.NewReader(output).ReadString('\n')
+	require.NoError(t, err)
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", strings.TrimSpace(address))
+}
+
+// fakeKeyring holds the calls that reached the Secret Service, in order.
+type fakeKeyring chan string
+
+func (k fakeKeyring) Get(_, property string) (dbus.Variant, *dbus.Error) {
+	k <- "Get " + property
+	return dbus.MakeVariant([]dbus.ObjectPath{}), nil
+}
+
+func (k fakeKeyring) OpenSession(_ string, _ dbus.Variant) (dbus.Variant, dbus.ObjectPath, *dbus.Error) {
+	k <- "OpenSession"
+	return dbus.MakeVariant(""), "/session", nil
+}
+
+func TestNewSecretService_NeverOpensTheSessionFirst(t *testing.T) {
+	startSessionBus(t)
+	connection, err := dbus.ConnectSessionBus()
+	require.NoError(t, err)
+	defer connection.Close()
+	keyring := make(fakeKeyring, 2)
+	require.NoError(t, connection.Export(keyring, secretServicePath, secretServiceInterface))
+	require.NoError(t, connection.Export(keyring, secretServicePath, "org.freedesktop.DBus.Properties"))
+	_, err = connection.RequestName(secretServiceName, dbus.NameFlagDoNotQueue)
+	require.NoError(t, err)
+
+	service, err := newSecretService(context.Background())
+	require.NoError(t, err)
+	defer service.Close()
+	require.Len(t, keyring, 2)
+	assert.Equal(t, []string{"Get Collections", "OpenSession"}, []string{<-keyring, <-keyring})
 }
 
 // fakeItem is one Secret Service item: a locked one reads only once unlocked, and a stale one never does. A
