@@ -43,14 +43,14 @@ func (w fakeKWallet) ReadEntry(_ int32, folder, entry, _ string) ([]byte, *dbus.
 	return []byte(w.entries[folder+"/"+entry]), nil
 }
 
-// startKWallet runs fake as the only KWallet daemon on a private session bus.
-func startKWallet(t *testing.T, fake fakeKWallet) {
+// startKWallet runs fake as the only KWallet daemon on a private session bus and returns the calls it notes.
+func startKWallet(t *testing.T, fake fakeKWallet) <-chan string {
 	t.Helper()
+	fake.calls = make(chan string, 4)
 	startSessionBus(t)
 	connection, err := dbus.ConnectSessionBus()
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, connection.Close()) })
-	t.Cleanup(CloseKWallet)
 	names := map[string]string{
 		"NetworkWallet": "networkWallet", "IsOpen": "isOpen", "Open": "open", "Close": "close",
 		"ReadPassword": "readPassword", "ReadEntry": "readEntry",
@@ -58,73 +58,75 @@ func startKWallet(t *testing.T, fake fakeKWallet) {
 	require.NoError(t, connection.ExportWithMap(fake, names, "/modules/kwalletd5", "org.kde.KWallet"))
 	_, err = connection.RequestName("org.kde.kwalletd5", dbus.NameFlagDoNotQueue)
 	require.NoError(t, err)
+	return fake.calls
 }
 
-func TestKWallet(t *testing.T) {
-	chrome := Locator{SecretLabel: "Chrome Safe Storage", PortalAppID: "com.google.Chrome"}
-	brave := Locator{SecretLabel: "Brave Safe Storage", PortalAppID: "com.brave.Browser"}
-	entries := map[string]string{
-		"Chrome Keys/Chrome Safe Storage":      "chrome",
-		"Brave Keys/Brave Safe Storage":        "brave",
-		"xdg-desktop-portal/com.google.Chrome": "portal",
+func TestKWalletRetriever(t *testing.T) {
+	const opened, closed = "open(sxs) kdewallet as hack-browser-data", "close 7 force=false as hack-browser-data"
+	entries := map[string]string{"Chrome Keys/Chrome Safe Storage": "kde"}
+	tests := []struct {
+		name      string
+		wallet    fakeKWallet
+		wantErr   error
+		wantCalls []string
+	}{
+		{
+			name:      "open wallet",
+			wallet:    fakeKWallet{open: true, handle: 7, entries: entries},
+			wantCalls: []string{opened, closed},
+		},
+		{
+			name:    "closed wallet is not opened, which would raise a dialog",
+			wallet:  fakeKWallet{handle: 7, entries: entries},
+			wantErr: errKeyringLocked,
+		},
+		{
+			name:      "user refuses",
+			wallet:    fakeKWallet{open: true, handle: -1, entries: entries},
+			wantErr:   errKWalletRefused,
+			wantCalls: []string{opened},
+		},
+		{
+			name:      "browser without an entry",
+			wallet:    fakeKWallet{open: true, handle: 7},
+			wantErr:   errStorageNotFound,
+			wantCalls: []string{opened, closed},
+		},
 	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			calls := startKWallet(t, testCase.wallet)
 
-	t.Run("a run opens the wallet once and gives it back even when interrupted", func(t *testing.T) {
-		fake := fakeKWallet{open: true, handle: 7, entries: entries, calls: make(chan string, 9)}
-		startKWallet(t, fake)
-		ctx, interrupt := context.WithCancel(context.Background())
+			key, err := kwalletRetriever{}.Retrieve(context.Background(), Locator{SecretLabel: "Chrome Safe Storage"})
+			var gotCalls []string
+			for len(calls) > 0 {
+				gotCalls = append(gotCalls, <-calls)
+			}
+			assert.Equal(t, testCase.wantCalls, gotCalls)
+			if testCase.wantErr != nil {
+				require.ErrorIs(t, err, testCase.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, linuxParams.deriveKey([]byte("kde")), key)
+		})
+	}
+}
 
-		key, err := kwalletRetriever{}.Retrieve(ctx, chrome)
-		require.NoError(t, err)
-		assert.Equal(t, linuxParams.deriveKey([]byte("chrome")), key)
-		key, err = kwalletPortalRetriever{}.Retrieve(ctx, chrome)
-		require.NoError(t, err)
-		assert.Equal(t, portalKey([]byte("portal")), key)
-		key, err = kwalletRetriever{}.Retrieve(ctx, brave)
-		require.NoError(t, err)
-		assert.Equal(t, linuxParams.deriveKey([]byte("brave")), key)
-		interrupt()
-		CloseKWallet()
+func TestKWalletRetriever_StepsAside(t *testing.T) {
+	startSessionBus(t)
 
-		require.Len(t, fake.calls, 2)
-		assert.Equal(t, "open(sxs) kdewallet as hack-browser-data", <-fake.calls)
-		assert.Equal(t, "close 7 force=false as hack-browser-data", <-fake.calls)
-	})
+	_, err := kwalletRetriever{}.Retrieve(context.Background(), Locator{SecretLabel: "Chrome Safe Storage"})
+	require.ErrorIs(t, err, errNotApplicable, "a desktop without KWallet must get no extra error")
+}
 
-	t.Run("a closed wallet is reported and never opened", func(t *testing.T) {
-		fake := fakeKWallet{handle: 7, entries: entries, calls: make(chan string, 9)}
-		startKWallet(t, fake)
+func TestKWalletPortalRetriever(t *testing.T) {
+	startKWallet(t, fakeKWallet{open: true, handle: 7, entries: map[string]string{"xdg-desktop-portal/com.google.Chrome": "portal"}})
 
-		_, err := kwalletRetriever{}.Retrieve(context.Background(), chrome)
-		require.ErrorIs(t, err, errKeyringLocked)
-		assert.Empty(t, fake.calls, "opening a closed wallet would raise a dialog")
-	})
+	key, err := kwalletPortalRetriever{}.Retrieve(context.Background(), Locator{PortalAppID: "com.google.Chrome"})
+	require.NoError(t, err)
+	assert.Equal(t, portalKey([]byte("portal")), key)
 
-	t.Run("a user who refuses is asked once", func(t *testing.T) {
-		fake := fakeKWallet{open: true, handle: -1, entries: entries, calls: make(chan string, 9)}
-		startKWallet(t, fake)
-
-		for _, locator := range []Locator{chrome, brave} {
-			_, err := kwalletRetriever{}.Retrieve(context.Background(), locator)
-			require.ErrorIs(t, err, errKWalletRefused)
-		}
-		assert.Len(t, fake.calls, 1)
-	})
-
-	t.Run("a browser without an entry", func(t *testing.T) {
-		startKWallet(t, fakeKWallet{open: true, handle: 7, calls: make(chan string, 9)})
-
-		_, err := kwalletRetriever{}.Retrieve(context.Background(), chrome)
-		require.ErrorIs(t, err, errStorageNotFound)
-		_, err = kwalletPortalRetriever{}.Retrieve(context.Background(), chrome)
-		require.ErrorIs(t, err, errNotApplicable)
-	})
-
-	t.Run("a desktop without KWallet adds no error", func(t *testing.T) {
-		startSessionBus(t)
-		t.Cleanup(CloseKWallet)
-
-		_, err := kwalletRetriever{}.Retrieve(context.Background(), chrome)
-		require.ErrorIs(t, err, errNotApplicable)
-	})
+	_, err = kwalletPortalRetriever{}.Retrieve(context.Background(), Locator{PortalAppID: "org.chromium.Chromium"})
+	require.ErrorIs(t, err, errNotApplicable, "a browser that never wrote a v12 value must not fail")
 }

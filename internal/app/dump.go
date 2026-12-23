@@ -6,7 +6,6 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/keychain"
-	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
 // DumpFlags are dump's command-line values as cobra parsed them.
@@ -62,7 +61,6 @@ func Dump(ctx context.Context, options DumpOptions) (Discovery, Summary, error) 
 		return discovery, Summary{}, nil
 	}
 	loginKeychain := newLoginKeychain(options.HomeDir, options.KeychainPasswordFunc)
-	defer masterkey.CloseKWallet()
 	fromMachine := runner{
 		keySource:              machineKeys{loginKeychain: loginKeychain},
 		firefoxPrimaryPassword: options.FirefoxPrimaryPassword,
