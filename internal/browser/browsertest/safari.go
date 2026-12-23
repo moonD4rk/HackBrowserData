@@ -17,9 +17,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// The Work profile keeps its history as Safari 27 does, under its server ID; the untitled one as Safari 17 does.
 const (
-	safariWorkUUID     = "5604E6F5-02ED-4E40-8249-63DE7BC986C8"
-	safariUntitledUUID = "9A1B2C3D-4E5F-4A6B-8C7D-0E1F2A3B4C5D"
+	safariWorkUUID         = "5604E6F5-02ED-4E40-8249-63DE7BC986C8"
+	safariWorkServerID     = "C7A1D0B2-6E3F-4B58-9A47-2F1E0D9C8B7A"
+	safariUntitledUUID     = "9A1B2C3D-4E5F-4A6B-8C7D-0E1F2A3B4C5D"
+	safariUntitledServerID = "D8B2E1C3-7F40-4C69-8B58-30F2E1D0C9B8"
 )
 
 var safariStart = time.Date(2024, 3, 1, 9, 0, 0, 0, time.UTC)
@@ -34,11 +37,11 @@ func WriteSafariLibrary(t *testing.T, library string) {
 	workStore := filepath.Join(container, "WebKit", "WebsiteDataStore", strings.ToLower(safariWorkUUID))
 
 	writeSQLite(t, filepath.Join(container, "Safari", "SafariTabs.db"), safariTabsSchema,
-		`INSERT INTO bookmarks (id, parent, type, title, order_index, external_uuid, subtype) VALUES
-		 (1, 0, 1, 'Favorites', 0, 'Favorites', 0),
-		 (2, 0, 1, '', 1, 'DefaultProfile', 2),
-		 (3, 0, 1, 'Work', 2, '`+safariWorkUUID+`', 2),
-		 (4, 0, 1, NULL, 3, '`+safariUntitledUUID+`', 2)`)
+		`INSERT INTO bookmarks (id, parent, type, title, order_index, external_uuid, server_id, subtype) VALUES
+		 (1, 0, 1, 'Favorites', 0, 'Favorites', NULL, 0),
+		 (2, 0, 1, '', 1, 'DefaultProfile', 'DefaultProfile', 2),
+		 (3, 0, 1, 'Work', 2, '`+safariWorkUUID+`', '`+safariWorkServerID+`', 2),
+		 (4, 0, 1, NULL, 3, '`+safariUntitledUUID+`', '`+safariUntitledServerID+`', 2)`)
 
 	writeSQLite(t, filepath.Join(legacyHome, "History.db"), safariHistoryItemsSchema, safariHistoryVisitsSchema,
 		insertSafariHistoryItem(1, "https://www.home.safari.test/", 42),
@@ -50,7 +53,7 @@ func WriteSafariLibrary(t *testing.T, library string) {
 		insertSafariHistoryVisit(4, 3, visit(5*time.Hour), "ニュース"),
 		insertSafariHistoryItem(4, "https://files.home.safari.test/report.pdf", 0),
 	)
-	writeSQLite(t, filepath.Join(container, "Safari", "Profiles", safariWorkUUID, "History.db"),
+	writeSQLite(t, filepath.Join(container, "Safari", "Profiles", safariWorkServerID, "History.db"),
 		safariHistoryItemsSchema, safariHistoryVisitsSchema,
 		insertSafariHistoryItem(1, "https://intranet.work.safari.test/", 12),
 		insertSafariHistoryVisit(1, 1, visit(6*time.Hour), "Intranet"),
@@ -221,6 +224,7 @@ const safariTabsSchema = `CREATE TABLE bookmarks (
 	url TEXT,
 	order_index INTEGER NOT NULL,
 	external_uuid TEXT UNIQUE,
+	server_id TEXT,
 	subtype INTEGER DEFAULT 0
 )`
 

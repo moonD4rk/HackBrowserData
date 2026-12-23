@@ -36,7 +36,7 @@ func discoverProfiles(t *testing.T, home string) []browser.Profile {
 }
 
 func named(name, uuid string) browser.Profile {
-	return browser.Profile{Name: name, RelativePath: namedProfilesDir + "/" + uuid}
+	return browser.Profile{Name: name, RelativePath: namedProfilesDir + "/" + uuid, UUID: uuid}
 }
 
 var defaultProfile = browser.Profile{Name: "default", RelativePath: "Safari"}
@@ -97,6 +97,25 @@ func TestDiscover_WithNamedProfile(t *testing.T) {
 		{uuid: uuid, title: "work"},
 	})
 	assert.Equal(t, []browser.Profile{defaultProfile, named("work", uuid)}, discoverProfiles(t, home))
+}
+
+// TestDiscover_NamedProfileDirHoldsTheHistory: Safari makes a dir for each of a profile's two IDs, and has kept the
+// history in either.
+func TestDiscover_NamedProfileDirHoldsTheHistory(t *testing.T) {
+	const uuid = "AAAAAAAA-0000-0000-0000-000000000001"
+	const serverID = "BBBBBBBB-0000-0000-0000-000000000002"
+	for name, historyDir := range map[string]string{"Safari 17": uuid, "Safari 27": serverID} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			container := libraryAt(t, home)
+			mkFile(t, container, "Safari", "Profiles", uuid, "TopSites.plist")
+			mkFile(t, container, "Safari", "Profiles", serverID, "WebExtensions", "Extensions.plist")
+			mkFile(t, container, "Safari", "Profiles", historyDir, "History.db")
+			writeSafariTabsDB(t, filepath.Join(container, "Safari", "SafariTabs.db"), []tabRow{{uuid: uuid, serverID: serverID, title: "work"}})
+			work := browser.Profile{Name: "work", RelativePath: namedProfilesDir + "/" + historyDir, UUID: uuid}
+			assert.Equal(t, []browser.Profile{defaultProfile, work}, discoverProfiles(t, home))
+		})
+	}
 }
 
 // TestDiscover_ReadsACopyOfSafariTabs puts '#' in the live path, which cuts a SQLite URI: only the copy yields titles.
@@ -188,8 +207,9 @@ func TestResolveProfileName(t *testing.T) {
 }
 
 type tabRow struct {
-	uuid  string
-	title string
+	uuid     string
+	serverID string
+	title    string
 }
 
 // writeSafariTabsDB gives every row subtype=2, the profile record the production query selects.
@@ -204,13 +224,15 @@ func writeSafariTabsDB(t *testing.T, path string, rows []tabRow) {
 	_, err = database.Exec(`CREATE TABLE bookmarks (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		external_uuid TEXT,
+		server_id TEXT,
 		title TEXT,
 		subtype INTEGER DEFAULT 0
 	)`)
 	require.NoError(t, err)
 
 	for _, row := range rows {
-		_, err = database.Exec(`INSERT INTO bookmarks (external_uuid, title, subtype) VALUES (?, ?, 2)`, row.uuid, row.title)
+		_, err = database.Exec(`INSERT INTO bookmarks (external_uuid, server_id, title, subtype) VALUES (?, ?, ?, 2)`,
+			row.uuid, row.serverID, row.title)
 		require.NoError(t, err)
 	}
 }
