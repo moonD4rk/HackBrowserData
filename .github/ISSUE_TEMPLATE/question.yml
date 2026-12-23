@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The [README](https://github.com/moonD4rk/HackBrowserData#usage) covers the commands and their flags, so check it first. Give the issue a sentence for a title.
+        The [CLI reference](https://hackbrowserdata.org/cli/) covers the commands and their flags, so check it first. Give the issue a sentence for a title.
 
   - type: textarea
     id: goal
