@@ -23,24 +23,24 @@ func readKernel32(t *testing.T) []byte {
 }
 
 func TestDetectPEArch_Kernel32IsAMD64(t *testing.T) {
-	arch, err := DetectPEArch(readKernel32(t))
+	machine, err := detectPEArch(readKernel32(t))
 	if err != nil {
-		t.Fatalf("DetectPEArch: %v", err)
+		t.Fatalf("detectPEArch: %v", err)
 	}
-	if arch != ArchAMD64 {
-		t.Errorf("expected %q, got %q", ArchAMD64, arch)
+	if machine != archAMD64 {
+		t.Errorf("expected %q, got %q", archAMD64, machine)
 	}
 }
 
 func TestDetectPEArch_Garbage(t *testing.T) {
-	_, err := DetectPEArch([]byte("definitely not a PE file"))
+	_, err := detectPEArch([]byte("definitely not a PE file"))
 	if err == nil {
 		t.Error("expected parse error for non-PE input")
 	}
 }
 
 func TestDetectPEArch_EmptyInput(t *testing.T) {
-	_, err := DetectPEArch(nil)
+	_, err := detectPEArch(nil)
 	if err == nil {
 		t.Error("expected parse error for empty input")
 	}
@@ -60,7 +60,7 @@ func TestFindExportFileOffset_KnownExports(t *testing.T) {
 	}
 
 	for _, name := range exports {
-		off, err := FindExportFileOffset(data, name)
+		off, err := findExportFileOffset(data, name)
 		if err != nil {
 			t.Errorf("%s: unexpected error: %v", name, err)
 			continue
@@ -76,14 +76,14 @@ func TestFindExportFileOffset_KnownExports(t *testing.T) {
 
 func TestFindExportFileOffset_MissingExport(t *testing.T) {
 	data := readKernel32(t)
-	_, err := FindExportFileOffset(data, "HbdNoSuchExport_abcdef1234")
+	_, err := findExportFileOffset(data, "HbdNoSuchExport_abcdef1234")
 	if err == nil {
 		t.Error("expected error for nonexistent export name")
 	}
 }
 
 func TestFindExportFileOffset_GarbageInput(t *testing.T) {
-	_, err := FindExportFileOffset([]byte("not a PE file at all"), "LoadLibraryA")
+	_, err := findExportFileOffset([]byte("not a PE file at all"), "LoadLibraryA")
 	if err == nil {
 		t.Error("expected error when parsing non-PE input")
 	}
@@ -95,7 +95,7 @@ func TestFindExportFileOffset_TruncatedPE(t *testing.T) {
 	if len(data) < 128 {
 		t.Fatalf("kernel32 is implausibly small: %d bytes", len(data))
 	}
-	_, err := FindExportFileOffset(data[:128], "LoadLibraryA")
+	_, err := findExportFileOffset(data[:128], "LoadLibraryA")
 	if err == nil {
 		t.Error("expected error when PE is truncated past the DOS header")
 	}

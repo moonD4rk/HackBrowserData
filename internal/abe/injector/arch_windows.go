@@ -8,25 +8,25 @@ import (
 	"fmt"
 )
 
-type Arch string
+type arch string
 
 const (
-	ArchAMD64   Arch = "amd64"
-	Arch386     Arch = "386"
-	ArchUnknown Arch = "unknown"
+	archAMD64   arch = "amd64"
+	arch386     arch = "386"
+	archUnknown arch = "unknown"
 )
 
-func DetectPEArch(peBytes []byte) (Arch, error) {
+func detectPEArch(peBytes []byte) (arch, error) {
 	f, err := pe.NewFile(bytes.NewReader(peBytes))
 	if err != nil {
-		return ArchUnknown, fmt.Errorf("parse PE: %w", err)
+		return archUnknown, fmt.Errorf("parse PE: %w", err)
 	}
 	switch f.Machine {
 	case pe.IMAGE_FILE_MACHINE_AMD64:
-		return ArchAMD64, nil
+		return archAMD64, nil
 	case pe.IMAGE_FILE_MACHINE_I386:
-		return Arch386, nil
+		return arch386, nil
 	default:
-		return ArchUnknown, nil
+		return archUnknown, nil
 	}
 }

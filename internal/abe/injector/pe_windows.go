@@ -9,7 +9,7 @@ import (
 	"fmt"
 )
 
-func FindExportFileOffset(dllBytes []byte, exportName string) (uint32, error) {
+func findExportFileOffset(dllBytes []byte, exportName string) (uint32, error) {
 	rva, err := findExportRVA(dllBytes, exportName)
 	if err != nil {
 		return 0, err

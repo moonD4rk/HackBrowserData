@@ -62,8 +62,7 @@ func FindAppBoundKey(localStatePath, executable string, executableFallbacks []st
 		envElevator:  base64.StdEncoding.EncodeToString(packedElevator),
 	}
 
-	inj := &injector.Reflective{}
-	key, err := inj.Inject(exePath, pl, env)
+	key, err := injector.Inject(exePath, pl, env)
 	if err != nil {
 		return nil, fmt.Errorf("abe: inject into %s: %w", exePath, err)
 	}
