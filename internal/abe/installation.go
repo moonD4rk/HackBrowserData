@@ -6,7 +6,7 @@ import "github.com/moond4rk/hackbrowserdata/internal/abe/native/bootstrap"
 // MaxIIDs is the longest elevator IID list the payload accepts.
 const MaxIIDs = bootstrap.MaxIIDs
 
-// Installation is a browser's App-Bound Encryption setup on Windows; a browser without ABE has none.
+// Installation is a browser's program and its elevation service — the ABE setup the payload needs on Windows.
 type Installation struct {
 	ExecutableName  string   // the program the payload is injected into, e.g. "chrome.exe"
 	ExecutablePaths []string // the vendor's install locations, tried before the registry's App Paths

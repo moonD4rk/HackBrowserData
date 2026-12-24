@@ -52,8 +52,8 @@ func packElevator(elevator Elevator) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("elevator CLSID %q: %w", elevator.CLSID, err)
 	}
-	if len(elevator.IIDs) == 0 || len(elevator.IIDs) > bootstrap.MaxIIDs {
-		return nil, fmt.Errorf("elevator %q has %d IIDs, want 1 to %d", elevator.CLSID, len(elevator.IIDs), bootstrap.MaxIIDs)
+	if len(elevator.IIDs) == 0 || len(elevator.IIDs) > MaxIIDs {
+		return nil, fmt.Errorf("elevator %q has %d IIDs, want 1 to %d", elevator.CLSID, len(elevator.IIDs), MaxIIDs)
 	}
 
 	blob := make([]byte, bootstrap.ElevatorIIDsOffset+len(elevator.IIDs)*bootstrap.GUIDSize)

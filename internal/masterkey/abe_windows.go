@@ -19,7 +19,7 @@ var errNoABEKey = errors.New("abe: Local State has no app_bound_encrypted_key")
 
 // FindAppBoundKey finds the v20 key: it asks the browser's own elevation service to unwrap the app-bound key.
 func FindAppBoundKey(localStatePath string, installation *abe.Installation) ([]byte, error) {
-	// Non-ABE forks (Opera/Vivaldi/Yandex) carry no installation; pre-v20 Chrome takes the errNoABEKey path below.
+	// Non-ABE forks (Opera/Vivaldi/Yandex) have no ABE; pre-v20 Chrome takes the errNoABEKey path below.
 	if installation == nil {
 		return nil, errNotApplicable
 	}

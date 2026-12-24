@@ -12,7 +12,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/abe"
 )
 
-// TestFindAppBoundKey_StepsAside: the two states with no v20 key are not failures. A browser with no installation is
+// TestFindAppBoundKey_StepsAside: the two states with no v20 key are not failures. A browser with no ABE is
 // not app-bound, and a Local State without an app-bound key predates v20.
 func TestFindAppBoundKey_StepsAside(t *testing.T) {
 	installation := &abe.Installation{
@@ -24,7 +24,7 @@ func TestFindAppBoundKey_StepsAside(t *testing.T) {
 		},
 	}
 
-	t.Run("a browser without an installation is not app-bound", func(t *testing.T) {
+	t.Run("a browser without ABE is not app-bound", func(t *testing.T) {
 		_, err := FindAppBoundKey(filepath.Join(t.TempDir(), "Local State"), nil)
 		require.ErrorIs(t, err, errNotApplicable)
 	})
