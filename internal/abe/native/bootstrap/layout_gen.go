@@ -37,4 +37,14 @@ const (
 	ErrComCreate   = C.ABE_ERR_COM_CREATE
 	ErrDecryptData = C.ABE_ERR_DECRYPT_DATA
 	ErrKeyLen      = C.ABE_ERR_KEY_LEN
+
+	EnvEncB64 = C.ABE_ENV_ENC_B64
+	EnvIDs    = C.ABE_ENV_IDS
+	MaxIIDs   = C.ABE_MAX_IIDS
+
+	ElevatorSlotOffset  = C.ABE_ELEVATOR_SLOT_OFFSET
+	ElevatorCountOffset = C.ABE_ELEVATOR_COUNT_OFFSET
+	ElevatorClsidOffset = C.ABE_ELEVATOR_CLSID_OFFSET
+	ElevatorIIDsOffset  = C.ABE_ELEVATOR_IIDS_OFFSET
+	GUIDSize            = C.ABE_GUID_SIZE
 )

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/moond4rk/hackbrowserdata/internal/abe/native/bootstrap"
 )
 
 // TestTableOrderPerOS pins discovery order, which is output order: reordering the table reorders every output file.
@@ -78,7 +80,8 @@ func TestABEElevatorIdentities(t *testing.T) {
 		elevator := installation.Elevator
 		assert.Truef(t, guid.MatchString(elevator.CLSID), "%s: malformed CLSID %q", browser.Name, elevator.CLSID)
 		assert.NotEmptyf(t, elevator.IIDs, "%s: no elevator IIDs", browser.Name)
-		assert.LessOrEqualf(t, len(elevator.IIDs), 4, "%s: more IIDs than the payload's MAX_IIDS (4)", browser.Name)
+		assert.LessOrEqualf(t, len(elevator.IIDs), bootstrap.MaxIIDs,
+			"%s: more IIDs than the payload's MAX_IIDS (%d)", browser.Name, bootstrap.MaxIIDs)
 		for _, iid := range elevator.IIDs {
 			assert.Truef(t, guid.MatchString(iid), "%s: malformed IID %q", browser.Name, iid)
 		}

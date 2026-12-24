@@ -7,17 +7,16 @@
 
 #include "bootstrap.h"
 
-#define ENV_ENC_B64 "HBD_ABE_ENC_B64"
+#define ENV_ENC_B64 ABE_ENV_ENC_B64
 #define ENV_ENC_MAX 8192
 
-#define ENV_IDS     "HBD_ABE_IDS"
+#define ENV_IDS     ABE_ENV_IDS
 #define ENV_IDS_MAX 1024
-#define MAX_IIDS    4
 
 // AbeElevator is the identity Go sends in HBD_ABE_IDS, since only Go knows which channel a path belongs to.
 typedef struct {
     GUID         clsid;
-    GUID         iids[MAX_IIDS];
+    GUID         iids[ABE_MAX_IIDS];
     unsigned int iidCount;
     unsigned int slot;
 } AbeElevator;
@@ -186,25 +185,25 @@ static BOOL Base64DecodeStack(const char *b64, BYTE *out_buf, DWORD *out_len)
                                  out_buf, out_len, &skip, &flags);
 }
 
-// ParseElevator reads the blob packElevator in abe_windows.go writes: slot, count, CLSID, IIDs.
+// ParseElevator reads the blob packElevator writes: slot, count, CLSID, IIDs, at the offsets bootstrap_layout.h fixes.
 static BOOL ParseElevator(const BYTE *blob, DWORD len, AbeElevator *out)
 {
-    if (len < 2 + sizeof(GUID)) {
+    if (len < ABE_ELEVATOR_CLSID_OFFSET + ABE_GUID_SIZE) {
         return FALSE;
     }
-    unsigned int slot = blob[0];
-    unsigned int count = blob[1];
-    if (count == 0 || count > MAX_IIDS) {
+    unsigned int slot = blob[ABE_ELEVATOR_SLOT_OFFSET];
+    unsigned int count = blob[ABE_ELEVATOR_COUNT_OFFSET];
+    if (count == 0 || count > ABE_MAX_IIDS) {
         return FALSE;
     }
-    if (len != 2 + sizeof(GUID) + count * sizeof(GUID)) {
+    if (len != ABE_ELEVATOR_CLSID_OFFSET + ABE_GUID_SIZE + count * ABE_GUID_SIZE) {
         return FALSE;
     }
     out->slot = slot;
     out->iidCount = count;
-    memcpy(&out->clsid, blob + 2, sizeof(GUID));
+    memcpy(&out->clsid, blob + ABE_ELEVATOR_CLSID_OFFSET, sizeof(GUID));
     for (unsigned int i = 0; i < count; ++i) {
-        memcpy(&out->iids[i], blob + 2 + sizeof(GUID) + i * sizeof(GUID), sizeof(GUID));
+        memcpy(&out->iids[i], blob + ABE_ELEVATOR_IIDS_OFFSET + i * ABE_GUID_SIZE, sizeof(GUID));
     }
     return TRUE;
 }
