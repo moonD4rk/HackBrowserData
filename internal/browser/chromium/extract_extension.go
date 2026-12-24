@@ -81,7 +81,7 @@ func extractExtensions(path string, settingsKeys []string, out browser.Collector
 			Version:     manifest.Get("version").String(),
 			HomepageURL: manifest.Get("homepage_url").String(),
 			Enabled:     isExtensionEnabled(extension),
-		})
+		}, nil)
 		return true
 	})
 	return browser.CheckJSON(path, data)

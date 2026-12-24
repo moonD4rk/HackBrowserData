@@ -30,7 +30,7 @@ const (
 	compressionSnappy = 1
 )
 
-// extractLocalStorage reports an origin whose file is unreadable, which must not cost the others.
+// extractLocalStorage counts an origin whose file is unreadable as one loss, which must not cost the others.
 func extractLocalStorage(ctx context.Context, files []browser.CopiedFile, _ string, out browser.Collector) error {
 	for _, file := range files {
 		if err := ctx.Err(); err != nil {
@@ -41,7 +41,7 @@ func extractLocalStorage(ctx context.Context, files []browser.CopiedFile, _ stri
 			err = extractStorageFile(ctx, file, out)
 		}
 		if err != nil {
-			out.Fail(fmt.Errorf("%s: %w", file.RelativePath, err))
+			out.Fail(browser.StripPath(err))
 		}
 	}
 	return nil
@@ -88,10 +88,10 @@ func extractOriginStorage(ctx context.Context, path string, out browser.Collecto
 		}
 		value, err := decodeStoredValue(stored, conversion, compression)
 		if err != nil {
-			out.Fail(fmt.Errorf("%s %s: %w", origin, key, err))
+			out.Fail(err)
 			continue
 		}
-		out.Add(&record.LocalStorage{URL: url, Key: key, Value: value})
+		out.Add(&record.LocalStorage{URL: url, Key: key, Value: value}, nil)
 	}
 	return rows.Err()
 }
@@ -141,7 +141,7 @@ func extractLegacyStorage(ctx context.Context, path string, out browser.Collecto
 			URL:   parseOriginKey(originKey),
 			Key:   key,
 			Value: value,
-		})
+		}, nil)
 	}
 	return rows.Err()
 }

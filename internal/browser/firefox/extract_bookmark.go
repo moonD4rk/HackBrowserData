@@ -43,7 +43,7 @@ func extractBookmarks(ctx context.Context, path string, out browser.Collector) e
 			URL:       url,
 			Folder:    folder,
 			CreatedAt: timeconv.UnixMicro(dateAdded),
-		})
+		}, nil)
 	}
 	return rows.Err()
 }

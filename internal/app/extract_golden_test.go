@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
+	"github.com/moond4rk/hackbrowserdata/internal/category"
+	"github.com/moond4rk/hackbrowserdata/internal/export"
 	"github.com/moond4rk/hackbrowserdata/internal/golden"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
@@ -58,16 +60,12 @@ func TestExtractGoldenSafari(t *testing.T) {
 func extractGoldenRun(t *testing.T, home string, keys map[browser.UserDataDirID]masterkey.Set, format string) string {
 	t.Helper()
 	out := t.TempDir()
-	flags := DumpFlags{Browser: "all", Categories: "all", Output: OutputFlags{Format: format, Dir: out, MaxStorageValue: DefaultMaxStorageValue}}
-	options, err := ValidateDump(flags)
+	parsedFormat, err := export.ParseFormat(format)
 	require.NoError(t, err)
-
-	options.Search.HomeDir = home
-	discovery, err := discover(context.Background(), options.Search)
+	output := OutputOptions{Format: parsedFormat, Dir: out, MaxStorageValue: DefaultMaxStorageValue}
+	discovery, err := discover(context.Background(), SearchOptions{Browsers: browser.Supported(), HomeDir: home})
 	require.NoError(t, err)
-	fromFixture := runner{keySource: keyFileKeys(keys)}
-	summary, err := fromFixture.export(context.Background(), discovery, options.Categories, options.Output)
-	require.NoError(t, err)
+	summary := runExport(context.Background(), discovery, category.All(), secrets{keySource: keyFileKeys(keys)}, output)
 	require.NoError(t, summary.Err)
 	return out
 }

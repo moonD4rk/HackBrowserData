@@ -6,13 +6,14 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/moond4rk/hackbrowserdata/internal/app"
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 )
 
 func newListCommand() *cobra.Command {
 	var (
-		flags  app.ListFlags
-		asJSON bool
+		options app.ListOptions
+		asJSON  bool
 	)
 
 	command := &cobra.Command{
@@ -22,40 +23,42 @@ func newListCommand() *cobra.Command {
   hack-browser-data list --detail
   hack-browser-data list -b chrome,firefox
   hack-browser-data list --detail --json`,
+		PreRunE: func(*cobra.Command, []string) error { return checkProfilePath(options.Search) },
 		RunE: func(command *cobra.Command, args []string) error {
-			options, err := app.ValidateList(flags)
+			home, err := homeDir()
 			if err != nil {
 				return err
 			}
-			discovery, counts, err := app.List(command.Context(), options)
+			options.Search.HomeDir = home
+			discovery, results, err := app.List(command.Context(), options)
 			if err != nil {
 				return err
 			}
 			for _, failure := range discovery.DirFailures {
-				log.Warnf("%s: %v", failure.DirID, failure.Err)
+				log.Warnf("%s: %s", failure.DirID, oneLine(failure.Err))
 			}
 			if asJSON {
-				return writeJSON(command.OutOrStdout(), newListJSON(discovery, counts))
+				return writeJSON(command.OutOrStdout(), newListJSON(discovery, results))
 			}
 			if len(discovery.Dirs) == 0 {
-				sentence := nothingFound(options.Search.Browsers, options.Search.ProfilePath)
+				sentence := nothingFound("browsers", options.Search)
 				command.Println(strings.ToUpper(sentence[:1]) + sentence[1:] + ".")
 				return nil
 			}
 			if !options.Detail {
 				return printProfiles(command.OutOrStdout(), discovery)
 			}
-			for _, count := range counts {
-				if count.Err != nil {
-					log.Warnf("%s %s %s: %s", count.DirID, count.Profile.Name, count.Category, oneLine(count.Err))
+			for _, result := range results {
+				if result.Err != nil {
+					log.Warnf("%s %s %s: %s", result.DirID, result.Profile.Name, result.Category, resultDetail(result))
 				}
 			}
-			return printRecordCounts(command.OutOrStdout(), discovery, counts)
+			return printRecordCounts(command.OutOrStdout(), discovery, results)
 		},
 	}
 
-	addBrowserFlags(command, &flags.Browser, &flags.ProfilePath)
-	command.Flags().BoolVar(&flags.Detail, "detail", false, "show per-category entry counts")
+	addBrowserFlags(command, browser.Supported(), &options.Search)
+	command.Flags().BoolVar(&options.Detail, "detail", false, "show per-category entry counts")
 	command.Flags().BoolVar(&asJSON, "json", false, "print the list as JSON, not as a table")
 	return command
 }

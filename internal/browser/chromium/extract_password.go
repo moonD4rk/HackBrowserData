@@ -2,7 +2,6 @@ package chromium
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
@@ -39,16 +38,13 @@ func extractPasswords(ctx context.Context, file browser.CopiedFile, masterKeys m
 			continue
 		}
 		password, err := decryptValue(masterKeys, encryptedPassword)
-		if err != nil {
-			out.Fail(fmt.Errorf("decrypt password for %s: %w", url, err))
-		}
 		out.Add(&record.Login{
 			URL:       url,
 			Username:  username,
 			Password:  string(password),
 			CreatedAt: timeconv.Chromium(created),
 			Store:     store,
-		})
+		}, err)
 	}
 	return rows.Err()
 }

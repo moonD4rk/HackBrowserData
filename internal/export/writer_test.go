@@ -2,6 +2,7 @@ package export
 
 import (
 	"archive/zip"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -46,22 +47,14 @@ func chromeExtractions() []extraction {
 
 func writeAll(t *testing.T, dir string, format Format, extractions ...extraction) {
 	t.Helper()
-	writer, err := NewWriter(dir, format, false, nil)
-	require.NoError(t, err)
+	writer := NewWriter(dir, format)
 	for _, batch := range extractions {
 		require.NoError(t, writer.Write(batch.dataCategory, batch.records))
 	}
 	require.NoError(t, writer.Close())
 }
 
-func TestNewWriter_CreatesDir(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "nested", "results")
-	_, err := NewWriter(dir, JSON, false, nil)
-	require.NoError(t, err)
-	assert.DirExists(t, dir)
-}
-
-// TestMissingDirs_OnlyWhatDoesNotExistYet keeps -d . or -d ~ from giving a directory the user already had a new owner.
+// TestMissingDirs_OnlyWhatDoesNotExistYet keeps a directory the user already had, as with -d ., out of Created.
 func TestMissingDirs_OnlyWhatDoesNotExistYet(t *testing.T) {
 	existing := t.TempDir()
 	nested := filepath.Join(existing, "results", "nested")
@@ -70,13 +63,11 @@ func TestMissingDirs_OnlyWhatDoesNotExistYet(t *testing.T) {
 	assert.Empty(t, missingDirs(existing))
 }
 
-func TestWrite_NoData(t *testing.T) {
-	dir := t.TempDir()
-	writeAll(t, dir, CSV)
-
-	entries, err := os.ReadDir(dir)
-	require.NoError(t, err)
-	assert.Empty(t, entries, "no files should be created when no data added")
+// TestWrite_NothingToWriteCreatesNothing: a run without a record leaves neither an empty file nor an empty directory.
+func TestWrite_NothingToWriteCreatesNothing(t *testing.T) {
+	existing := t.TempDir()
+	writeAll(t, filepath.Join(existing, "results", "nested"), CSV, extraction{category.History, nil})
+	assert.Empty(t, dirNames(t, existing))
 }
 
 func TestWrite_AppendsExtractionsInWriteOrder(t *testing.T) {
@@ -96,8 +87,7 @@ func TestWrite_AppendsExtractionsInWriteOrder(t *testing.T) {
 
 func TestClose_AfterFailedWriteKeepsEarlierFiles(t *testing.T) {
 	dir := t.TempDir()
-	writer, err := NewWriter(dir, JSON, false, nil)
-	require.NoError(t, err)
+	writer := NewWriter(dir, JSON)
 	require.NoError(t, writer.Write(category.Password, []record.Record{&record.Login{URL: "https://kept.example"}}))
 
 	beyondJSON := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -112,13 +102,12 @@ func TestClose_AfterFailedWriteKeepsEarlierFiles(t *testing.T) {
 	var cookies []record.Cookie
 	readJSON(t, filepath.Join(dir, "cookie.json"), &cookies)
 	assert.Empty(t, cookies)
-	assert.Zero(t, writer.Listing(), "a failed run lists nothing")
+	assert.Equal(t, Listing{Dir: dir, Files: []File{{Name: "password.json", Count: 1}}}, writer.Listing(), "the incomplete file is not listed")
 }
 
 func TestClose_OutputListsTheFilesInCategoryOrder(t *testing.T) {
 	dir := t.TempDir()
-	writer, err := NewWriter(dir, JSON, false, nil)
-	require.NoError(t, err)
+	writer := NewWriter(dir, JSON)
 	require.NoError(t, writer.Write(category.History, []record.Record{&record.History{URL: "https://a.example"}}))
 	require.NoError(t, writer.Write(category.Password, []record.Record{
 		&record.Login{URL: "https://b.example"}, &record.Login{URL: "https://c.example"},
@@ -128,8 +117,8 @@ func TestClose_OutputListsTheFilesInCategoryOrder(t *testing.T) {
 	assert.Equal(t, Listing{Dir: dir, Files: []File{{Name: "password.json", Count: 2}, {Name: "history.json", Count: 1}}}, writer.Listing())
 }
 
-// TestClose_ZipLeavesOtherFilesAlone packs only this run's files; the rest of the directory is not the writer's.
-func TestClose_ZipLeavesOtherFilesAlone(t *testing.T) {
+// TestZip_LeavesOtherFilesAlone packs only this run's files; the rest of the directory is not the writer's.
+func TestZip_LeavesOtherFilesAlone(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "results")
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("mine"), 0o600))
@@ -139,7 +128,7 @@ func TestClose_ZipLeavesOtherFilesAlone(t *testing.T) {
 	assert.NotContains(t, zipFiles(t, filepath.Join(dir, "results.zip")), "notes.txt")
 }
 
-func TestClose_ZipFailureKeepsTheFiles(t *testing.T) {
+func TestZip_FailureKeepsTheFiles(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "results")
 	// A non-empty directory in the zip's place makes the final rename fail on every OS.
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "results.zip", "taken"), 0o755))
@@ -148,18 +137,18 @@ func TestClose_ZipFailureKeepsTheFiles(t *testing.T) {
 	assert.Equal(t, []string{"cookie.csv", "history.csv", "password.csv", "results.zip"}, dirNames(t, dir))
 }
 
-func TestClose_ZipOutputNamesTheArchive(t *testing.T) {
+func TestZip_ListingNamesTheArchive(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "results")
-	writer, err := NewWriter(dir, CSV, true, nil)
-	require.NoError(t, err)
+	writer := NewWriter(dir, CSV)
 	require.NoError(t, writer.Write(category.Password, []record.Record{&record.Login{URL: "https://a.example"}}))
 	require.NoError(t, writer.Close())
+	require.NoError(t, writer.Zip(context.Background()))
 
 	assert.Equal(t, Listing{Dir: dir, Files: []File{{Name: "password.csv", Count: 1}}, ZipName: "results.zip"}, writer.Listing())
 }
 
-// TestClose_ZipIsOwnerOnly gives the zip the category files' owner-only mode, since it holds the same records.
-func TestClose_ZipIsOwnerOnly(t *testing.T) {
+// TestZip_IsOwnerOnly gives the zip the category files' owner-only mode, since it holds the same records.
+func TestZip_IsOwnerOnly(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no mode bits to check")
 	}
@@ -171,39 +160,80 @@ func TestClose_ZipIsOwnerOnly(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
-func TestClose_ZipWithNothingWrittenFails(t *testing.T) {
+func TestZip_WithNothingWrittenFails(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "results")
 	require.Error(t, zipAll(dir))
 	assert.NoDirExists(t, dir)
 }
 
-func TestClose_NothingWrittenRemovesTheDirsItCreated(t *testing.T) {
-	existing := t.TempDir()
-	writeAll(t, filepath.Join(existing, "results", "nested"), JSON)
-	assert.Empty(t, dirNames(t, existing), "the dir the user already had stays, without the ones the run created")
+// TestZip_StoppedKeepsTheFiles guards a fixed bug: Ctrl-C did not keep a run from packing what it had.
+func TestZip_StoppedKeepsTheFiles(t *testing.T) {
+	dir := t.TempDir()
+	writer := NewWriter(dir, JSON)
+	require.NoError(t, writer.Write(category.Password, []record.Record{&record.Login{URL: "https://a.example"}}))
+	require.NoError(t, writer.Close())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	require.ErrorIs(t, writer.Zip(ctx), context.Canceled)
+	assert.Equal(t, []string{"password.json"}, dirNames(t, dir))
+	assert.Equal(t, Listing{Dir: dir, Files: []File{{Name: "password.json", Count: 1}}}, writer.Listing())
 }
 
-// TestClose_NothingWrittenKeepsADirSomethingElseFilled: a file that is not the run's makes the dir not the run's either.
-func TestClose_NothingWrittenKeepsADirSomethingElseFilled(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "results")
-	writer, err := NewWriter(dir, JSON, false, nil)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0o600))
-	require.NoError(t, writer.Close())
-	assert.Equal(t, []string{"notes.txt"}, dirNames(t, dir))
+// TestCreated_ListsWhatIsLeft: a run under sudo gives exactly these to the user who ran it, so none stays root's.
+func TestCreated_ListsWhatIsLeft(t *testing.T) {
+	login := []record.Record{&record.Login{URL: "https://a.example"}}
+	for _, testCase := range []struct {
+		name string
+		want []string
+		run  func(t *testing.T, writer *Writer)
+	}{
+		{name: "loose files", want: []string{"results", "results/nested", "results/nested/password.json"}, run: func(t *testing.T, writer *Writer) {
+			require.NoError(t, writer.Write(category.Password, login))
+			require.NoError(t, writer.Close())
+		}},
+		{name: "zip", want: []string{"results", "results/nested", "results/nested/nested.zip"}, run: func(t *testing.T, writer *Writer) {
+			require.NoError(t, writer.Write(category.Password, login))
+			require.NoError(t, writer.Close())
+			require.NoError(t, writer.Zip(context.Background()))
+		}},
+		{name: "a failed write", want: []string{"results", "results/nested", "results/nested/cookie.json"}, run: func(t *testing.T, writer *Writer) {
+			beyondJSON := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+			require.Error(t, writer.Write(category.Cookie, []record.Record{&record.Cookie{ExpireAt: beyondJSON}}))
+			require.NoError(t, writer.Close())
+		}},
+		{name: "nothing written", run: func(t *testing.T, writer *Writer) {
+			require.NoError(t, writer.Close())
+		}},
+	} {
+		testCase := testCase
+		t.Run(testCase.name, func(t *testing.T) {
+			root := t.TempDir()
+			writer := NewWriter(filepath.Join(root, "results", "nested"), JSON)
+			testCase.run(t, writer)
+
+			var created []string
+			for _, path := range writer.Created() {
+				relativePath, err := filepath.Rel(root, path)
+				require.NoError(t, err)
+				created = append(created, filepath.ToSlash(relativePath))
+			}
+			assert.ElementsMatch(t, testCase.want, created)
+		})
+	}
 }
 
 func zipAll(dir string, extractions ...extraction) error {
-	writer, err := NewWriter(dir, CSV, true, nil)
-	if err != nil {
-		return err
-	}
+	writer := NewWriter(dir, CSV)
 	for _, batch := range extractions {
 		if err := writer.Write(batch.dataCategory, batch.records); err != nil {
 			return errors.Join(err, writer.Close())
 		}
 	}
-	return writer.Close()
+	if err := writer.Close(); err != nil {
+		return err
+	}
+	return writer.Zip(context.Background())
 }
 
 func dirNames(t *testing.T, dir string) []string {

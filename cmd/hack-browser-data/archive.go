@@ -10,39 +10,41 @@ import (
 )
 
 func newArchiveCommand() *cobra.Command {
-	var flags app.ArchiveFlags
+	var options app.ArchiveOptions
 
 	command := &cobra.Command{
 		Use:   "archive",
-		Short: "Pack decryption-relevant profile files into a zip for cross-host restore",
+		Short: "Pack Chromium profile files into a zip for cross-host restore",
 		Example: `  hack-browser-data archive
   hack-browser-data archive -b chrome -c cookie -o chrome-cookies.zip`,
+		PreRunE: func(*cobra.Command, []string) error { return checkProfilePath(options.Search) },
 		RunE: func(command *cobra.Command, args []string) error {
-			options, err := app.ValidateArchive(flags)
+			home, err := homeDir()
 			if err != nil {
 				return err
 			}
-			discovery, summary, err := app.Archive(command.Context(), options)
+			options.Search.HomeDir = home
+			summary, err := app.Archive(command.Context(), options)
 			if err != nil {
 				return err
 			}
-			printFailures(command.ErrOrStderr(), summary.DirFailures, summary.Skipped)
-			if len(discovery.Dirs) == 0 {
-				log.Warnf("%s", nothingFound(options.Search.Browsers, options.Search.ProfilePath))
+			printSummary(command.ErrOrStderr(), summary.DirFailures, nil, summary.Skipped)
+			if summary.DirCount == 0 {
+				log.Warnf("%s", nothingFound("Chromium-based browsers", options.Search))
 				return nil
 			}
-			if summary.Entries == 0 {
-				return errors.New("no decryption-relevant files found to archive")
+			if summary.EntryCount == 0 {
+				return errors.New("no files found to archive")
 			}
-			warnRootOwned(summary.OwnerErr)
-			log.Infof("Archived %d entries to %s", summary.Entries, options.ArchivePath)
+			giveToSudoUser(options.ArchivePath)
+			log.Infof("Archived %d entries to %s", summary.EntryCount, options.ArchivePath)
 			return nil
 		},
 	}
 
-	addBrowserFlags(command, &flags.Browser, &flags.ProfilePath)
-	command.Flags().StringVarP(&flags.Categories, "category", "c", "all", "data categories (comma-separated): all|"+categoryNames())
-	command.Flags().StringVarP(&flags.OutputPath, "output", "o", "browser-data.zip", "output archive of decryption-relevant browser files")
+	addBrowserFlags(command, app.CrossHostBrowsers(), &options.Search)
+	addCategoryFlag(command, &options.Categories)
+	command.Flags().StringVarP(&options.ArchivePath, "output", "o", "browser-data.zip", "output archive")
 
 	return command
 }

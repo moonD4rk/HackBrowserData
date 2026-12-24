@@ -30,7 +30,7 @@ func extractCookies(_ context.Context, path string, out browser.Collector) error
 			IsPersistent: hasExpire,
 			ExpireAt:     cookie.Expires,
 			CreatedAt:    cookie.Created,
-		})
+		}, nil)
 	}
 	return nil
 }

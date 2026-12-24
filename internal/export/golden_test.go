@@ -2,6 +2,7 @@ package export_test
 
 import (
 	"archive/zip"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -115,12 +116,14 @@ func exportWrite(t *testing.T, dir, format string, zipOutput bool, exports []pro
 	t.Helper()
 	parsedFormat, err := export.ParseFormat(format)
 	require.NoError(t, err)
-	writer, err := export.NewWriter(dir, parsedFormat, zipOutput, nil)
-	require.NoError(t, err)
+	writer := export.NewWriter(dir, parsedFormat)
 	for _, batch := range exports {
 		require.NoError(t, writeProfileExport(writer, batch))
 	}
 	require.NoError(t, writer.Close())
+	if zipOutput {
+		require.NoError(t, writer.Zip(context.Background()))
+	}
 }
 
 func exportCategoryFiles(fileExtension string, categories ...category.Category) []string {

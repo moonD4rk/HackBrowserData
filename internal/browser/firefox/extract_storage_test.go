@@ -96,8 +96,8 @@ func TestExtractLocalStorage_ReadsEveryOriginOnce(t *testing.T) {
 		{URL: "https://archived.test:443", Key: "plain", Value: "kept"},
 	}, browsertest.Collected[record.LocalStorage](t, out))
 	require.Len(t, out.Failures, 2, "a broken origin and an unreadable value cost only themselves")
-	require.ErrorContains(t, out.Failures[0], "https+++broken.test")
-	require.ErrorContains(t, out.Failures[1], "unknown compression type 2")
+	assert.NotContains(t, out.Failures[0].Error(), "broken.test", "users paste the reason in issues, so it names no website")
+	require.EqualError(t, out.Failures[1], "unknown compression type 2")
 }
 
 func TestParseOriginKey(t *testing.T) {

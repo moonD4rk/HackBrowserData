@@ -61,7 +61,7 @@ func extractCookies(ctx context.Context, path string, out browser.Collector) err
 			ExpireAt:     timeconv.Unix(expiry),
 			CreatedAt:    timeconv.UnixMicro(createdAt),
 			SameSite:     sameSiteName,
-		})
+		}, nil)
 	}
 	return rows.Err()
 }

@@ -2,7 +2,6 @@ package browser
 
 import (
 	"runtime"
-	"sort"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,10 +40,4 @@ func TestLookup_FindsEveryRowWhateverTheOS(t *testing.T) {
 	}
 	_, ok := Lookup("netscape")
 	assert.False(t, ok)
-}
-
-func TestNames_AreSupportedSorted(t *testing.T) {
-	names := Names()
-	assert.True(t, sort.StringsAreSorted(names), "the -b help has always listed them sorted")
-	assert.ElementsMatch(t, listNames(userDataDirPaths[runtime.GOOS]), names)
 }

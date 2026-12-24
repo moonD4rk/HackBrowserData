@@ -39,7 +39,7 @@ func extractDownloads(ctx context.Context, path string, out browser.Collector) e
 			TotalBytes: totalBytes,
 			StartTime:  timeconv.Chromium(startTime),
 			EndTime:    timeconv.Chromium(endTime),
-		})
+		}, nil)
 	}
 	return rows.Err()
 }

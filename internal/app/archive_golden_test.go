@@ -99,13 +99,13 @@ func TestArchiveGolden(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "browser-data.zip")
-			_, summary, err := app.Archive(context.Background(), app.ArchiveOptions{
+			summary, err := app.Archive(context.Background(), app.ArchiveOptions{
 				Search: app.SearchOptions{Browsers: []browser.Browser{namedBrowser}, HomeDir: home}, Categories: testCase.categories, ArchivePath: out,
 			})
 			require.NoError(t, err)
 			assert.Empty(t, summary.DirFailures)
 			assert.Empty(t, summary.Skipped)
-			golden.Assert(t, testCase.golden, fmt.Sprintf("entries=%d\n", summary.Entries)+golden.ZipListing(t, out))
+			golden.Assert(t, testCase.golden, fmt.Sprintf("entries=%d\n", summary.EntryCount)+golden.ZipListing(t, out))
 
 			prefix := archiveLayoutBrowser + "/"
 			names := archiveLayoutEntryNames(t, out)
@@ -136,7 +136,7 @@ func TestArchive_ReportsWhatItCouldNotCopy(t *testing.T) {
 	require.NoError(t, os.Chmod(filepath.Join(userDataDir, "Profile 1", "History"), 0))
 
 	out := filepath.Join(t.TempDir(), "browser-data.zip")
-	_, summary, err := app.Archive(context.Background(), app.ArchiveOptions{
+	summary, err := app.Archive(context.Background(), app.ArchiveOptions{
 		Search: app.SearchOptions{Browsers: []browser.Browser{chrome}, HomeDir: home}, Categories: []category.Category{category.History}, ArchivePath: out,
 	})
 	require.NoError(t, err)
@@ -169,11 +169,12 @@ func TestArchive_NothingCopiedKeepsTheOldArchive(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "browser-data.zip")
 	require.NoError(t, os.WriteFile(out, []byte("old archive"), 0o600))
 
-	_, summary, err := app.Archive(context.Background(), app.ArchiveOptions{
+	summary, err := app.Archive(context.Background(), app.ArchiveOptions{
 		Search: app.SearchOptions{Browsers: []browser.Browser{chrome}, HomeDir: home}, Categories: category.All(), ArchivePath: out,
 	})
 	require.NoError(t, err)
-	assert.Zero(t, summary.Entries)
+	assert.Equal(t, 1, summary.DirCount)
+	assert.Zero(t, summary.EntryCount)
 	assert.NotEmpty(t, summary.Skipped)
 	content, err := os.ReadFile(out)
 	require.NoError(t, err)

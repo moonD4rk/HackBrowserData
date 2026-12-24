@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/safari"
@@ -19,69 +18,70 @@ type recordWriter interface {
 	Write(dataCategory category.Category, records []record.Record) error
 }
 
-// runner is what every user data dir of one run shares; logProgress logs each dir as it starts.
-type runner struct {
+// secrets are what a run decrypts with, one for each base.
+type secrets struct {
 	keySource              keySource            // Chromium: each dir's master keys
 	firefoxPrimaryPassword string               // Firefox
 	loginKeychain          safari.LoginKeychain // Safari
-	writer                 recordWriter
-	logProgress            bool
-	maxStorageValue        int
 }
 
-// export gives the run its writer; the caller sets each base's secret.
-// It handles one user data dir at a time, so at most one dir's copies are on disk. Its error means nothing ran.
-func (r runner) export(ctx context.Context, discovery Discovery, categories []category.Category, output OutputOptions) (Summary, error) {
-	writer, err := export.NewWriter(output.Dir, output.Format, output.Zip, output.Owner)
-	if err != nil {
-		return Summary{}, err
-	}
-	r.writer, r.logProgress = writer, true
-	r.maxStorageValue = output.MaxStorageValue
-	summary := r.run(ctx, discovery, categories)
+// runner is what every user data dir of one run shares.
+type runner struct {
+	secrets
+	writer          recordWriter
+	maxStorageValue int
+	countOnly       bool // for list, which prints no progress and leaves encrypted values as they are
+}
+
+// runExport writes what the run extracts to the output dir.
+func runExport(
+	ctx context.Context, discovery Discovery, categories []category.Category, runSecrets secrets, output OutputOptions,
+) Summary {
+	writer := export.NewWriter(output.Dir, output.Format)
+	exporter := runner{secrets: runSecrets, writer: writer, maxStorageValue: output.MaxStorageValue}
+	summary := exporter.run(ctx, discovery, categories)
 	summary.Err = errors.Join(summary.Err, writer.Close())
-	summary.Exported = writer.Listing()
-	summary.OwnerErr = writer.OwnerErr()
-	return summary, nil
+	if output.Zip && summary.Err == nil {
+		summary.Err = writer.Zip(ctx)
+	}
+	summary.Exported, summary.Created = writer.Listing(), writer.Created()
+	return summary
 }
 
-// run ends at the first dir whose Summary has an Err, keeping what ran before it.
+// run handles one user data dir at a time, so at most one dir's copies are on disk. It ends at the first error, keeping
+// what ran before it.
 func (r runner) run(ctx context.Context, discovery Discovery, categories []category.Category) Summary {
-	summary := Summary{DirFailures: append([]DirFailure(nil), discovery.DirFailures...)}
+	summary := Summary{DirCount: len(discovery.Dirs), DirFailures: discovery.DirFailures}
 	for _, dir := range discovery.Dirs {
-		if err := ctx.Err(); err != nil {
-			summary.Err = fmt.Errorf("run stopped: %w", err)
-			return summary
-		}
-		dirSummary := r.runExtractions(ctx, dir, categories)
-		summary.Results = append(summary.Results, dirSummary.Results...)
-		summary.DirFailures = append(summary.DirFailures, dirSummary.DirFailures...)
-		if dirSummary.Err != nil {
-			summary.Err = dirSummary.Err
-			return summary
+		if err := r.runDir(ctx, dir, categories, &summary); err != nil {
+			summary.Err = err
+			break
 		}
 	}
 	return summary
 }
 
-func (r runner) runExtractions(ctx context.Context, dir browser.UserDataDir, categories []category.Category) Summary {
-	plan := planExtractions(dir, categories)
-	summary := Summary{Results: plan.skipped}
-	if len(plan.extractions) == 0 {
-		return summary
+// runDir adds what came of the dir to summary. Its error ends the run.
+func (r runner) runDir(ctx context.Context, dir browser.UserDataDir, categories []category.Category, summary *Summary) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	if r.logProgress {
+	plan := planExtractions(dir, categories)
+	summary.Results = append(summary.Results, plan.skipped...)
+	if len(plan.extractions) == 0 {
+		return nil
+	}
+	if !r.countOnly {
 		log.Infof("Extracting %s...", dir.Browser.DisplayName)
 	}
 
 	captured, err := captureFiles(ctx, dir, plan.files())
 	if err != nil {
 		if ctx.Err() != nil {
-			summary.Err = err
-			return summary
+			return err
 		}
 		summary.Results = append(summary.Results, errorResults(plan.extractions, err)...)
-		return summary
+		return nil
 	}
 	defer captured.Close()
 
@@ -90,23 +90,21 @@ func (r runner) runExtractions(ctx context.Context, dir browser.UserDataDir, cat
 		retrieval := r.keySource.MasterKeys(ctx, dir)
 		masterKeys = retrieval.Keys
 		if retrieval.Err != nil {
-			summary.DirFailures = []DirFailure{{DirID: dir.ID, Err: fmt.Errorf("master key retrieval: %w", retrieval.Err)}}
+			summary.KeyFailures = append(summary.KeyFailures, DirFailure{DirID: dir.ID, Err: retrieval.Err})
 		}
 	}
 	for _, planned := range plan.extractions {
 		if err := ctx.Err(); err != nil {
-			summary.Err = fmt.Errorf("run stopped: %w", err)
-			return summary
+			return err
 		}
 		result, err := r.runExtraction(ctx, dir, planned, captured, masterKeys)
 		if err != nil {
 			summary.Results = append(summary.Results, Result{Extraction: planned.Extraction, Outcome: OutcomeError, Err: err})
-			summary.Err = err
-			return summary
+			return err
 		}
 		summary.Results = append(summary.Results, result)
 	}
-	return summary
+	return nil
 }
 
 // runExtraction exports the records emitted before an extraction failed, but none of one that was stopped. Its error
@@ -120,11 +118,11 @@ func (r runner) runExtraction(
 	}
 	recordCollector := &collector{
 		browserName: dir.Browser.DisplayName, profileName: planned.Profile.Name,
-		maxStorageValue: r.maxStorageValue,
+		maxStorageValue: r.maxStorageValue, countOnly: r.countOnly,
 	}
 	err := r.extract(ctx, dir, planned.Extraction, files, masterKeys, recordCollector)
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return Result{}, fmt.Errorf("run stopped: %w", ctxErr)
+		return Result{}, ctxErr
 	}
 	if writeErr := r.writer.Write(planned.Category, recordCollector.records); writeErr != nil {
 		return Result{}, writeErr

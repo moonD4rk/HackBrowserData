@@ -50,7 +50,7 @@ func walkBookmarks(node gjson.Result, folder string, out browser.Collector) {
 			URL:       node.Get("url").String(),
 			Folder:    folder,
 			CreatedAt: timeconv.Chromium(node.Get("date_added").Int()),
-		})
+		}, nil)
 	}
 
 	children := node.Get("children")

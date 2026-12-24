@@ -66,7 +66,7 @@ func walkBookmarks(nodes []bookmarkNode, folder string, leaves *int64, out brows
 				Folder:    folder,
 				Type:      "bookmark",
 				CreatedAt: time.Time{},
-			})
+			}, nil)
 		case bookmarkTypeList:
 			name := node.Title
 			if name == "com.apple.ReadingList" {

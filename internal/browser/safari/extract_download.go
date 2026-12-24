@@ -44,7 +44,7 @@ func extractDownloads(path, profileUUID string, out browser.Collector) error {
 			URL:        entry.URL,
 			TargetPath: entry.Path,
 			TotalBytes: entry.TotalBytes,
-		})
+		}, nil)
 	}
 	return nil
 }

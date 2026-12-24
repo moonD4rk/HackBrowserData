@@ -3,7 +3,6 @@ package browser
 
 import (
 	"runtime"
-	"sort"
 
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
@@ -73,17 +72,6 @@ func Supported() []Browser {
 		}
 	}
 	return out
-}
-
-// Names are this OS's browser names, sorted as the -b help has always listed them.
-func Names() []string {
-	supported := Supported()
-	names := make([]string, len(supported))
-	for i, browser := range supported {
-		names[i] = browser.Name
-	}
-	sort.Strings(names)
-	return names
 }
 
 // Lookup finds a browser by name in the whole table, whatever the OS, so restore resolves another host's vaults.

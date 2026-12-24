@@ -1,17 +1,17 @@
 $ hack-browser-data -b nosuch
-Error: unknown browser "nosuch", available: all|<browsers>
+Error: invalid argument "nosuch" for "-b, --browser" flag: unknown browser "nosuch", available: all|<browsers>
 <usage: hack-browser-data>
 
 $ hack-browser-data dump -b nosuch
-Error: unknown browser "nosuch", available: all|<browsers>
+Error: invalid argument "nosuch" for "-b, --browser" flag: unknown browser "nosuch", available: all|<browsers>
 <usage: hack-browser-data dump>
 
 $ hack-browser-data dump -b chrome,nosuch
-Error: unknown browser "nosuch", available: all|<browsers>
+Error: invalid argument "chrome,nosuch" for "-b, --browser" flag: unknown browser "nosuch", available: all|<browsers>
 <usage: hack-browser-data dump>
 
 $ hack-browser-data dump -b ,
-Error: no browsers specified
+Error: invalid argument "," for "-b, --browser" flag: no browsers specified
 <usage: hack-browser-data dump>
 
 $ hack-browser-data dump -p nosuch
@@ -23,15 +23,19 @@ Error: -p needs -b to name exactly one browser
 <usage: hack-browser-data dump>
 
 $ hack-browser-data dump -c nosuch
-Error: unknown category: "nosuch", available: all|password,cookie,bookmark,history,download,creditcard,extension,localstorage,sessionstorage
+Error: invalid argument "nosuch" for "-c, --category" flag: unknown category: "nosuch", available: all|password,cookie,bookmark,history,download,creditcard,extension,localstorage,sessionstorage
 <usage: hack-browser-data dump>
 
 $ hack-browser-data dump -f xml
-Error: unknown format: "xml", available: csv|json|cookie-editor
+Error: invalid argument "xml" for "-f, --format" flag: unknown format: "xml", available: csv|json|cookie-editor
 <usage: hack-browser-data dump>
 
 $ hack-browser-data dump --max-storage-value -1
-Error: --max-storage-value must be >= 0 (0 means unlimited), got -1
+Error: invalid argument "-1" for "--max-storage-value" flag: must be 0, which means unlimited, or more
+<usage: hack-browser-data dump>
+
+$ hack-browser-data dump --max-storage-value many
+Error: invalid argument "many" for "--max-storage-value" flag: strconv.ParseInt: parsing "many": invalid syntax
 <usage: hack-browser-data dump>
 
 $ hack-browser-data dump --keychain-pw secret --keychain-pw-stdin
@@ -39,15 +43,23 @@ Error: if any flags in the group [keychain-pw keychain-pw-stdin] are set none of
 <usage: hack-browser-data dump>
 
 $ hack-browser-data dumpkeys -b nosuch
-Error: unknown browser "nosuch", available: all|<browsers>
+Error: invalid argument "nosuch" for "-b, --browser" flag: unknown browser "nosuch", available: all|<chromium browsers>
+<usage: hack-browser-data dumpkeys>
+
+$ hack-browser-data dumpkeys -b chrome,firefox
+Error: invalid argument "chrome,firefox" for "-b, --browser" flag: "firefox" is not a Chromium-based browser, available: all|<chromium browsers>
 <usage: hack-browser-data dumpkeys>
 
 $ hack-browser-data dumpkeys -p nosuch
 Error: -p needs -b to name exactly one browser
 <usage: hack-browser-data dumpkeys>
 
+$ hack-browser-data archive -b firefox
+Error: invalid argument "firefox" for "-b, --browser" flag: "firefox" is not a Chromium-based browser, available: all|<chromium browsers>
+<usage: hack-browser-data archive>
+
 $ hack-browser-data archive -c nosuch
-Error: unknown category: "nosuch", available: all|password,cookie,bookmark,history,download,creditcard,extension,localstorage,sessionstorage
+Error: invalid argument "nosuch" for "-c, --category" flag: unknown category: "nosuch", available: all|password,cookie,bookmark,history,download,creditcard,extension,localstorage,sessionstorage
 <usage: hack-browser-data archive>
 
 $ hack-browser-data archive -p nosuch
@@ -59,22 +71,26 @@ Error: required flag(s) "keys" not set
 <usage: hack-browser-data restore>
 
 $ hack-browser-data restore --keys keys.json
-Error: exactly one of --data-dir or --data-zip is required
+Error: at least one of the flags in the group [data-dir data-zip] is required
 <usage: hack-browser-data restore>
 
 $ hack-browser-data restore --keys keys.json --data-dir data --data-zip data.zip
 Error: if any flags in the group [data-dir data-zip] are set none of the others can be; [data-dir data-zip] were all set
 <usage: hack-browser-data restore>
 
+$ hack-browser-data restore --keys keys.json --data-dir data -b ,
+Error: invalid argument "," for "-b, --browser" flag: no browsers specified
+<usage: hack-browser-data restore>
+
 $ hack-browser-data restore --keys keys.json --data-dir nosuch
-Error: data dir "nosuch" does not exist
+Error: data dir: nosuch does not exist
 
 $ hack-browser-data list --nosuch
 Error: unknown flag: --nosuch
 <usage: hack-browser-data list>
 
 $ hack-browser-data list -b nosuch
-Error: unknown browser "nosuch", available: all|<browsers>
+Error: invalid argument "nosuch" for "-b, --browser" flag: unknown browser "nosuch", available: all|<browsers>
 <usage: hack-browser-data list>
 
 $ hack-browser-data list -p nosuch

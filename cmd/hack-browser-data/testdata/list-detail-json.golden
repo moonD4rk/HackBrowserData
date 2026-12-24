@@ -53,378 +53,432 @@
       "profile": "Default",
       "category": "password",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Default",
       "category": "cookie",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Default",
       "category": "bookmark",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Default",
       "category": "history",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Default",
       "category": "download",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Default",
       "category": "creditcard",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Default",
       "category": "extension",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Default",
       "category": "localstorage",
       "outcome": "ok",
-      "records": 5
+      "records": 5,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Default",
       "category": "sessionstorage",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "password",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "cookie",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "bookmark",
       "outcome": "encrypted",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "history",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "download",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "creditcard",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "extension",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "localstorage",
       "outcome": "ok",
-      "records": 5
+      "records": 5,
+      "not_recovered": 0
     },
     {
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "sessionstorage",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Default",
       "category": "password",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Default",
       "category": "cookie",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Default",
       "category": "bookmark",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Default",
       "category": "history",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Default",
       "category": "download",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Default",
       "category": "creditcard",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Default",
       "category": "extension",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Default",
       "category": "localstorage",
       "outcome": "ok",
-      "records": 5
+      "records": 5,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Default",
       "category": "sessionstorage",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Profile 1",
       "category": "password",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Profile 1",
       "category": "cookie",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Profile 1",
       "category": "bookmark",
       "outcome": "encrypted",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Profile 1",
       "category": "history",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Profile 1",
       "category": "download",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Profile 1",
       "category": "creditcard",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Profile 1",
       "category": "extension",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Profile 1",
       "category": "localstorage",
       "outcome": "ok",
-      "records": 5
+      "records": 5,
+      "not_recovered": 0
     },
     {
       "browser": "edge",
       "profile": "Profile 1",
       "category": "sessionstorage",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "abcd1234.default-release",
       "category": "creditcard",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "abcd1234.default-release",
       "category": "sessionstorage",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "wxyz5678.work",
       "category": "creditcard",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "wxyz5678.work",
       "category": "sessionstorage",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "abcd1234.default-release",
       "category": "password",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "abcd1234.default-release",
       "category": "cookie",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "abcd1234.default-release",
       "category": "bookmark",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "abcd1234.default-release",
       "category": "history",
       "outcome": "ok",
-      "records": 9
+      "records": 9,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "abcd1234.default-release",
       "category": "download",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "abcd1234.default-release",
       "category": "extension",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "abcd1234.default-release",
       "category": "localstorage",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "wxyz5678.work",
       "category": "password",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "wxyz5678.work",
       "category": "cookie",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "wxyz5678.work",
       "category": "bookmark",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "wxyz5678.work",
       "category": "history",
       "outcome": "ok",
-      "records": 9
+      "records": 9,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "wxyz5678.work",
       "category": "download",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "wxyz5678.work",
       "category": "extension",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "firefox",
       "profile": "wxyz5678.work",
       "category": "localstorage",
       "outcome": "ok",
-      "records": 3
+      "records": 3,
+      "not_recovered": 0
     }
   ]
 }

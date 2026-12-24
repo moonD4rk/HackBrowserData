@@ -49,7 +49,7 @@ func extractHistory(ctx context.Context, path string, out browser.Collector) err
 			Title:      title,
 			VisitCount: visitCount,
 			LastVisit:  timeconv.CoreData(visitTime),
-		})
+		}, nil)
 	}
 	return rows.Err()
 }

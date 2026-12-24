@@ -17,6 +17,17 @@ type Discovery struct {
 	DirFailures []DirFailure
 }
 
+// CrossHostBrowsers returns this OS's browsers whose data restore can decrypt on another computer.
+func CrossHostBrowsers() []browser.Browser {
+	var crossHost []browser.Browser
+	for _, supported := range browser.Supported() {
+		if supported.Base == browser.Chromium {
+			crossHost = append(crossHost, supported)
+		}
+	}
+	return crossHost
+}
+
 // SearchOptions is where a command looks for browsers.
 type SearchOptions struct {
 	Browsers    []browser.Browser
@@ -24,7 +35,7 @@ type SearchOptions struct {
 	ProfilePath string // -p: a profile, or a user data dir, of the one browser in Browsers; "" searches HomeDir
 }
 
-// discover fails only on a ProfilePath it cannot resolve, and on a stopped run.
+// discover fails only on a ProfilePath that is not a directory, and on a stopped run.
 func discover(ctx context.Context, search SearchOptions) (Discovery, error) {
 	if search.ProfilePath != "" {
 		return discoverPath(ctx, search.Browsers[0], search.ProfilePath)
@@ -46,7 +57,7 @@ func discover(ctx context.Context, search SearchOptions) (Discovery, error) {
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return Discovery{}, fmt.Errorf("run stopped: %w", err)
+		return Discovery{}, err
 	}
 	return discovery, nil
 }
@@ -55,6 +66,9 @@ func discover(ctx context.Context, search SearchOptions) (Discovery, error) {
 func discoverPath(ctx context.Context, targetBrowser browser.Browser, path string) (Discovery, error) {
 	absolutePath, err := filepath.Abs(path)
 	if err != nil {
+		return Discovery{}, fmt.Errorf("profile path: %w", err)
+	}
+	if err := checkDir(absolutePath); err != nil {
 		return Discovery{}, fmt.Errorf("profile path: %w", err)
 	}
 	var discovery Discovery

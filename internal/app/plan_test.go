@@ -148,6 +148,16 @@ func lock(t *testing.T, dir string) {
 	t.Cleanup(func() { assert.NoError(t, os.Chmod(dir, 0o700)) })
 }
 
+// lockWrites lets nothing be created in dir until the test ends.
+func lockWrites(t *testing.T, dir string) {
+	t.Helper()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("directory permissions do not deny writes here")
+	}
+	require.NoError(t, os.Chmod(dir, 0o500))
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(dir, 0o700)) })
+}
+
 func TestPlanExtractions_UnreadableFileIsAnError(t *testing.T) {
 	dir := chromeDir(t, "Default")
 	lock(t, filepath.Join(dir.Path, "Default"))

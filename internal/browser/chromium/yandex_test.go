@@ -181,22 +181,9 @@ func TestExtractYandexPasswords_WrongMasterKey(t *testing.T) {
 	assert.Len(t, out.Failures, 1)
 }
 
-func TestYandexLoginAAD_NoMasterPassword(t *testing.T) {
-	got := yandexLoginAAD("https://example.com/", "user", "alice", "pass", "https://example.com/", nil)
-
-	hasher := sha1.New()
-	hasher.Write([]byte("https://example.com/\x00user\x00alice\x00pass\x00https://example.com/"))
-	want := hasher.Sum(nil)
-
-	assert.Equal(t, want, got)
-}
-
-func TestYandexLoginAAD_WithMasterPassword(t *testing.T) {
-	keyID := []byte("abc123")
-	got := yandexLoginAAD("u", "e1", "v1", "e2", "r", keyID)
-
-	require.Len(t, got, sha1.Size+len(keyID))
-	assert.Equal(t, keyID, got[sha1.Size:])
+func TestYandexLoginAAD(t *testing.T) {
+	want := sha1.Sum([]byte("https://example.com/\x00user\x00alice\x00pass\x00https://example.com/"))
+	assert.Equal(t, want[:], yandexLoginAAD("https://example.com/", "user", "alice", "pass", "https://example.com/"))
 }
 
 func TestExtractYandexCreditCards(t *testing.T) {
@@ -271,17 +258,9 @@ func TestExtractYandexCreditCards_WrongMasterKey(t *testing.T) {
 	assert.Len(t, out.Failures, 1)
 }
 
-func TestYandexCardAAD(t *testing.T) {
-	got := yandexCardAAD("card-guid-1", nil)
-	assert.Equal(t, "card-guid-1", string(got))
-
-	got = yandexCardAAD("g", []byte("ID"))
-	assert.Equal(t, "gID", string(got))
-}
-
-func TestExtractYandexPasswords_EmptyTableNeedsNoKey(t *testing.T) {
+func TestExtractYandexPasswords_EmptyTableMissesNoKey(t *testing.T) {
 	path := setupYandexPasswordDB(t, bytes.Repeat([]byte{0x11}, 32), bytes.Repeat([]byte{0x22}, 32), false)
 	var out browsertest.Collector
 	require.NoError(t, extractYandexPasswords(context.Background(), browser.CopiedFile{Path: path}, nil, &out))
-	assert.Empty(t, out.Failures, "a table without rows loads no data key, so a missing master key fails nothing")
+	assert.Empty(t, out.Failures, "a missing master key costs a table without rows nothing")
 }

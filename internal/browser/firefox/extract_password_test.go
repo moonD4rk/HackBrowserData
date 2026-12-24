@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"io/fs"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,7 +28,7 @@ func loginPBEBase64(t *testing.T) string {
 	return base64.StdEncoding.EncodeToString(raw)
 }
 
-func TestDecryptLogins(t *testing.T) {
+func TestAddLogins(t *testing.T) {
 	encB64 := loginPBEBase64(t)
 
 	json := fmt.Sprintf(`{
@@ -45,7 +44,7 @@ func TestDecryptLogins(t *testing.T) {
 	}`, encB64, encB64)
 
 	var out browsertest.Collector
-	decryptLogins(gjson.Get(json, "logins").Array(), testGlobalSalt, &out)
+	addLogins(gjson.Get(json, "logins").Array(), testGlobalSalt, nil, &out)
 	got := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, got, 1)
 
@@ -55,7 +54,7 @@ func TestDecryptLogins(t *testing.T) {
 	assert.False(t, got[0].CreatedAt.IsZero())
 }
 
-func TestDecryptLogins_FormSubmitURLFallback(t *testing.T) {
+func TestAddLogins_FormSubmitURLFallback(t *testing.T) {
 	encB64 := loginPBEBase64(t)
 
 	// When formSubmitURL is empty, should fall back to hostname
@@ -72,13 +71,13 @@ func TestDecryptLogins_FormSubmitURLFallback(t *testing.T) {
 	}`, encB64, encB64)
 
 	var out browsertest.Collector
-	decryptLogins(gjson.Get(json, "logins").Array(), testGlobalSalt, &out)
+	addLogins(gjson.Get(json, "logins").Array(), testGlobalSalt, nil, &out)
 	got := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, got, 1)
 	assert.Equal(t, "https://fallback.com", got[0].URL)
 }
 
-func TestDecryptLogins_DecryptFailureKeepsEntry(t *testing.T) {
+func TestAddLogins_DecryptFailureKeepsEntry(t *testing.T) {
 	// Invalid base64 — decryptPBE fails, but entry is still kept with empty user/pwd
 	json := `{
 		"logins": [
@@ -92,13 +91,13 @@ func TestDecryptLogins_DecryptFailureKeepsEntry(t *testing.T) {
 	}`
 
 	var out browsertest.Collector
-	decryptLogins(gjson.Get(json, "logins").Array(), testGlobalSalt, &out)
+	addLogins(gjson.Get(json, "logins").Array(), testGlobalSalt, nil, &out)
 	got := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, got, 1)
 	assert.Equal(t, "https://bad.com", got[0].URL)
 	assert.Empty(t, got[0].Username)
 	assert.Empty(t, got[0].Password)
-	assert.Len(t, out.Failures, 2)
+	assert.Len(t, out.Failures, 1, "one login is one loss, though both its name and its password are lost")
 }
 
 // TestExtractPasswords_WithoutKeyStore exports empty secrets without key4.db; a legacy-cipher login once panicked.
@@ -114,8 +113,8 @@ func TestExtractPasswords_WithoutKeyStore(t *testing.T) {
 	assert.Equal(t, "https://a.test", got[0].URL)
 	assert.Empty(t, got[0].Username)
 	assert.Empty(t, got[0].Password)
-	require.Len(t, out.Failures, 3)
-	assert.ErrorIs(t, out.Failures[0], fs.ErrNotExist)
+	require.Len(t, out.Failures, 1, "a login counts once, whatever kept it from being decrypted")
+	assert.EqualError(t, out.Failures[0], "key4.db: file does not exist")
 }
 
 // TestExtractPasswords_NoLoginsNeverReadsTheKey leaves key4.db unread without logins, so an unreadable one is harmless.

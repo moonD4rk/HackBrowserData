@@ -146,6 +146,7 @@
     }
   ],
   "browser_failures": [],
+  "key_failures": [],
   "output_dir": "<results>",
   "files": [
     {

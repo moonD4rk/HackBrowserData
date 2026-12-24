@@ -46,7 +46,7 @@ func extractLocalStorage(ctx context.Context, path string, out browser.Collector
 		if !ok {
 			continue
 		}
-		out.Add(&entry)
+		out.Add(&entry, nil)
 	}
 	return cursor.Error()
 }
@@ -167,7 +167,7 @@ func extractSessionStorage(ctx context.Context, path string, out browser.Collect
 			URL:   origin,
 			Key:   keyName,
 			Value: value,
-		})
+		}, nil)
 	}
 	return mapCursor.Error()
 }

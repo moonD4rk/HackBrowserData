@@ -27,189 +27,216 @@
       "profile": "default",
       "category": "creditcard",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "default",
       "category": "sessionstorage",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "Work",
       "category": "password",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "Work",
       "category": "bookmark",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "Work",
       "category": "creditcard",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "Work",
       "category": "extension",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "Work",
       "category": "sessionstorage",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "profile-9a1b2c3d",
       "category": "password",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "profile-9a1b2c3d",
       "category": "cookie",
       "outcome": "absent",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "profile-9a1b2c3d",
       "category": "bookmark",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "profile-9a1b2c3d",
       "category": "creditcard",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "profile-9a1b2c3d",
       "category": "extension",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "profile-9a1b2c3d",
       "category": "localstorage",
       "outcome": "absent",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "profile-9a1b2c3d",
       "category": "sessionstorage",
       "outcome": "unsupported",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "default",
       "category": "password",
       "outcome": "absent",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "default",
       "category": "cookie",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "default",
       "category": "bookmark",
       "outcome": "ok",
-      "records": 6
+      "records": 6,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "default",
       "category": "history",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "default",
       "category": "download",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "default",
       "category": "extension",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "default",
       "category": "localstorage",
       "outcome": "ok",
-      "records": 4
+      "records": 4,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "Work",
       "category": "cookie",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "Work",
       "category": "history",
       "outcome": "ok",
-      "records": 2
+      "records": 2,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "Work",
       "category": "download",
       "outcome": "ok",
-      "records": 1
+      "records": 1,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "Work",
       "category": "localstorage",
       "outcome": "ok",
-      "records": 1
+      "records": 1,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "profile-9a1b2c3d",
       "category": "history",
       "outcome": "ok",
-      "records": 1
+      "records": 1,
+      "not_recovered": 0
     },
     {
       "browser": "safari",
       "profile": "profile-9a1b2c3d",
       "category": "download",
       "outcome": "ok",
-      "records": 0
+      "records": 0,
+      "not_recovered": 0
     }
   ]
 }

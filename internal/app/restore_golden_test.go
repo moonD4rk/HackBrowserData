@@ -14,6 +14,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/app"
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
+	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/golden"
 
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
@@ -28,13 +29,13 @@ func TestRestoreGolden(t *testing.T) {
 	want := golden.Read(t, "extract-json.golden")
 
 	t.Run("data-dir", func(t *testing.T) {
-		out := restoreGolden(t, app.RestoreFlags{KeyFile: keys, DataDir: data, Output: app.OutputFlags{Dir: t.TempDir()}})
+		out := restoreGolden(t, app.RestoreOptions{KeyFilePath: keys, DataDir: data, Output: app.OutputOptions{Dir: t.TempDir()}})
 		assert.Equal(t, want, golden.ConcatDir(t, out))
 	})
 
 	t.Run("zip", func(t *testing.T) {
 		out := filepath.Join(t.TempDir(), "results")
-		restoreGolden(t, app.RestoreFlags{KeyFile: keys, DataDir: data, Output: app.OutputFlags{Dir: out, Zip: true}})
+		restoreGolden(t, app.RestoreOptions{KeyFilePath: keys, DataDir: data, Output: app.OutputOptions{Dir: out, Zip: true}})
 
 		entries, err := os.ReadDir(out)
 		require.NoError(t, err)
@@ -53,7 +54,7 @@ func TestRestoreGolden(t *testing.T) {
 		dataZip := filepath.Join(t.TempDir(), "data.zip")
 		browsertest.ZipDir(t, data, dataZip)
 
-		out := restoreGolden(t, app.RestoreFlags{KeyFile: keys, DataZip: dataZip, Output: app.OutputFlags{Dir: t.TempDir()}})
+		out := restoreGolden(t, app.RestoreOptions{KeyFilePath: keys, DataZip: dataZip, Output: app.OutputOptions{Dir: t.TempDir()}})
 		assert.Equal(t, want, golden.ConcatDir(t, out))
 	})
 }
@@ -67,13 +68,12 @@ func TestArchiveRestoreRoundTrip(t *testing.T) {
 		browsertest.WriteChromiumUserDataDir(t, filepath.Join(home, filepath.FromSlash(namedBrowser.UserDataDirPaths()[0])), fixture.Name)
 	}
 	archive := filepath.Join(t.TempDir(), "data.zip")
-	options, err := app.ValidateArchive(app.ArchiveFlags{Browser: "all", Categories: "all", OutputPath: archive})
-	require.NoError(t, err)
-	options.Search.HomeDir = home
-	_, _, err = app.Archive(context.Background(), options)
+	_, err := app.Archive(context.Background(), app.ArchiveOptions{
+		Search: app.SearchOptions{Browsers: app.CrossHostBrowsers(), HomeDir: home}, Categories: category.All(), ArchivePath: archive,
+	})
 	require.NoError(t, err)
 
-	out := restoreGolden(t, app.RestoreFlags{KeyFile: chromiumKeyFile(t), DataZip: archive, Output: app.OutputFlags{Dir: t.TempDir()}})
+	out := restoreGolden(t, app.RestoreOptions{KeyFilePath: chromiumKeyFile(t), DataZip: archive, Output: app.OutputOptions{Dir: t.TempDir()}})
 	assert.Equal(t, golden.Read(t, "extract-json.golden"), golden.ConcatDir(t, out))
 }
 
@@ -106,20 +106,12 @@ func chromiumKeyFile(t *testing.T) string {
 	return path
 }
 
-func restoreGolden(t *testing.T, flags app.RestoreFlags) string {
+func restoreGolden(t *testing.T, options app.RestoreOptions) string {
 	t.Helper()
-	if flags.Categories == "" {
-		flags.Categories = "all"
-	}
-	if flags.Output.Format == "" {
-		flags.Output.Format = "json"
-	}
-	flags.Output.MaxStorageValue = app.DefaultMaxStorageValue // match the extract goldens, which cap at the default
-	options, err := app.ValidateRestore(flags, nil)
-	require.NoError(t, err)
-
-	_, summary, err := app.Restore(context.Background(), options)
+	options.Categories = category.All()
+	options.Output.MaxStorageValue = app.DefaultMaxStorageValue // match the extract goldens, which cap at the default
+	summary, err := app.Restore(context.Background(), options, nil)
 	require.NoError(t, err)
 	require.NoError(t, summary.Err)
-	return flags.Output.Dir
+	return options.Output.Dir
 }

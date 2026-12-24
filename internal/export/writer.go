@@ -1,3 +1,4 @@
+// Package export writes records to one file per category, as JSON, CSV, or CookieEditor's JSON, and zips them if asked.
 package export
 
 import (
@@ -12,23 +13,18 @@ import (
 
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
-	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 	"github.com/moond4rk/hackbrowserdata/internal/zipfile"
 )
 
 type Writer struct {
 	dir         string
-	createdDirs []string
 	format      Format
-	zip         bool
-	owner       *sudo.User
-	ownerErr    error
+	createdDirs []string
 	files       map[category.Category]*categoryFile
-	failed      bool
-	listing     Listing
+	zipName     string // "" until the files are packed
 }
 
-// Listing is what a clean Close left in the output dir: each category file in category order, and the zip with --zip.
+// Listing is what a run exported: each category's file in category order, and the zip they were packed in, if any.
 type Listing struct {
 	Dir     string
 	Files   []File
@@ -41,29 +37,133 @@ type File struct {
 }
 
 type categoryFile struct {
-	name     string
-	file     *os.File
-	buffered *bufio.Writer
-	encoder  encoder
-	count    int
+	name       string
+	file       *os.File
+	buffered   *bufio.Writer
+	encoder    encoder
+	count      int
+	incomplete bool // a write failed, so it lacks records it was given
+	packed     bool // the zip replaced it
 }
 
-// NewWriter creates outputDir. With zip, Close packs the files it wrote into <outputDir>/<base of outputDir>.zip.
-// What it creates goes to owner, the user who ran sudo; a nil owner leaves it as created.
-func NewWriter(outputDir string, format Format, zip bool, owner *sudo.User) (*Writer, error) {
-	createdDirs := missingDirs(outputDir)
-	if err := os.MkdirAll(outputDir, 0o750); err != nil {
+// NewWriter leaves creating outputDir to the first record, so a run without one leaves nothing behind.
+func NewWriter(outputDir string, format Format) *Writer {
+	return &Writer{dir: outputDir, format: format, files: make(map[category.Category]*categoryFile)}
+}
+
+// Write reorders records in place.
+func (w *Writer) Write(dataCategory category.Category, records []record.Record) error {
+	if len(records) == 0 {
+		return nil
+	}
+	file, err := w.open(dataCategory)
+	if err != nil {
+		return err
+	}
+	sortRecords(records)
+	return file.write(records)
+}
+
+// Close completes the files even after a failed Write, so that they keep what was written.
+func (w *Writer) Close() error {
+	var errs []error
+	for _, dataCategory := range category.All() {
+		if file, ok := w.files[dataCategory]; ok {
+			errs = append(errs, file.close())
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Zip packs the closed files into <outputDir>/<base of outputDir>.zip. It removes them only after the zip is in place,
+// so a failure leaves every one of them where it was.
+func (w *Writer) Zip(ctx context.Context) error {
+	if len(w.files) == 0 {
+		return fmt.Errorf("zip: no files to zip in %s", w.dir)
+	}
+	files := make([]*categoryFile, 0, len(w.files))
+	for _, file := range w.files {
+		files = append(files, file)
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
+	zipName := filepath.Base(w.dir) + ".zip"
+	if err := w.packFiles(ctx, zipName, files); err != nil {
+		return fmt.Errorf("zip: %w", err)
+	}
+	w.zipName = zipName
+	for _, file := range files {
+		if err := os.Remove(filepath.Join(w.dir, file.name)); err != nil {
+			return fmt.Errorf("zip: remove %s: %w", file.name, err)
+		}
+		file.packed = true
+	}
+	return nil
+}
+
+func (w *Writer) packFiles(ctx context.Context, zipName string, files []*categoryFile) (err error) {
+	archive, err := zipfile.Create(filepath.Join(w.dir, zipName))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, archive.Close()) }()
+	for _, file := range files {
+		if err := archive.AddFile(ctx, file.name, filepath.Join(w.dir, file.name)); err != nil {
+			return err
+		}
+	}
+	return archive.Commit(ctx)
+}
+
+// Listing leaves out a file that a failed write left incomplete.
+func (w *Writer) Listing() Listing {
+	var files []File
+	for _, dataCategory := range category.All() {
+		if file, ok := w.files[dataCategory]; ok && !file.incomplete {
+			files = append(files, File{Name: file.name, Count: file.count})
+		}
+	}
+	if len(files) == 0 {
+		return Listing{}
+	}
+	return Listing{Dir: w.dir, Files: files, ZipName: w.zipName}
+}
+
+// Created lists what the writer made and left behind: its directories, and its files or the zip that replaced them.
+func (w *Writer) Created() []string {
+	created := append([]string(nil), w.createdDirs...)
+	for _, dataCategory := range category.All() {
+		if file, ok := w.files[dataCategory]; ok && !file.packed {
+			created = append(created, filepath.Join(w.dir, file.name))
+		}
+	}
+	if w.zipName != "" {
+		created = append(created, filepath.Join(w.dir, w.zipName))
+	}
+	return created
+}
+
+func (w *Writer) open(dataCategory category.Category) (*categoryFile, error) {
+	if existing, ok := w.files[dataCategory]; ok {
+		return existing, nil
+	}
+	missing := missingDirs(w.dir)
+	if err := os.MkdirAll(w.dir, 0o750); err != nil {
 		return nil, fmt.Errorf("create output dir: %w", err)
 	}
-	writer := &Writer{
-		dir: outputDir, createdDirs: createdDirs, format: format, zip: zip, owner: owner,
-		files: make(map[category.Category]*categoryFile),
+	w.createdDirs = append(w.createdDirs, missing...)
+	name := dataCategory.String() + "." + w.format.ext()
+	path := filepath.Join(w.dir, name)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("create %s: %w", name, err)
 	}
-	writer.chown(createdDirs...)
-	return writer, nil
+	buffered := bufio.NewWriter(file)
+	opened := &categoryFile{name: name, file: file, buffered: buffered, encoder: newEncoder(buffered, w.format, dataCategory)}
+	w.files[dataCategory] = opened
+	return opened, nil
 }
 
-// missingDirs lists outputDir and its ancestors that do not exist yet: only what NewWriter creates is its to give away.
+// missingDirs lists outputDir and its ancestors that do not exist yet.
 func missingDirs(outputDir string) []string {
 	var missing []string
 	for dir := filepath.Clean(outputDir); ; dir = filepath.Dir(dir) {
@@ -77,147 +177,15 @@ func missingDirs(outputDir string) []string {
 	}
 }
 
-// chown keeps the first failure for OwnerErr: output left to root is worth a warning, never the export.
-func (w *Writer) chown(paths ...string) {
-	if err := w.owner.Chown(paths...); err != nil && w.ownerErr == nil {
-		w.ownerErr = err
-	}
-}
-
-// OwnerErr is why something the writer created under sudo stayed root's; nil when all of it reached its owner.
-func (w *Writer) OwnerErr() error {
-	return w.ownerErr
-}
-
-// Write reorders records in place.
-func (w *Writer) Write(dataCategory category.Category, records []record.Record) error {
-	if err := w.write(dataCategory, records); err != nil {
-		w.failed = true
-		return err
-	}
-	return nil
-}
-
-func (w *Writer) write(dataCategory category.Category, records []record.Record) error {
-	if len(records) == 0 {
-		return nil
-	}
-	file, err := w.open(dataCategory)
-	if err != nil {
-		return err
-	}
-	sortRecords(records)
+func (cf *categoryFile) write(records []record.Record) error {
 	for _, row := range records {
-		if err := file.encoder.encode(row); err != nil {
-			return fmt.Errorf("write %s: %w", file.name, err)
+		if err := cf.encoder.encode(row); err != nil {
+			cf.incomplete = true
+			return fmt.Errorf("write %s: %w", cf.name, err)
 		}
-		file.count++
+		cf.count++
 	}
 	return nil
-}
-
-// Close completes the files even after a failed Write, so they keep what was written; only a clean run fills Listing.
-func (w *Writer) Close() error {
-	var (
-		errs  []error
-		files []File
-	)
-	for _, dataCategory := range category.All() {
-		if file, ok := w.files[dataCategory]; ok {
-			errs = append(errs, file.close())
-			files = append(files, File{Name: file.name, Count: file.count})
-		}
-	}
-	if err := errors.Join(errs...); err != nil {
-		return err
-	}
-	if len(w.files) == 0 {
-		err := w.removeCreatedDirs()
-		if w.zip && !w.failed {
-			err = errors.Join(fmt.Errorf("zip: no files to zip in %s", w.dir), err)
-		}
-		return err
-	}
-	if w.failed {
-		return nil
-	}
-	w.listing = Listing{Dir: w.dir, Files: files}
-	if w.zip {
-		return w.writeZip()
-	}
-	return nil
-}
-
-// removeCreatedDirs goes deepest first and stops at a dir that is not empty: what something else filled is not ours.
-func (w *Writer) removeCreatedDirs() error {
-	for _, dir := range w.createdDirs {
-		err := os.Remove(dir)
-		if errors.Is(err, fs.ErrExist) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("remove empty output dir: %w", err)
-		}
-	}
-	return nil
-}
-
-func (w *Writer) Listing() Listing {
-	return w.listing
-}
-
-// writeZip removes the loose files only after the zip is in place, so a failure leaves every one of them where it was.
-func (w *Writer) writeZip() error {
-	names := make([]string, 0, len(w.files))
-	for _, file := range w.files {
-		names = append(names, file.name)
-	}
-	sort.Strings(names)
-	zipName := filepath.Base(w.dir) + ".zip"
-	if err := w.packFiles(zipName, names); err != nil {
-		return fmt.Errorf("zip: %w", err)
-	}
-	w.chown(filepath.Join(w.dir, zipName))
-	for _, name := range names {
-		if err := os.Remove(filepath.Join(w.dir, name)); err != nil {
-			return fmt.Errorf("zip: remove %s: %w", name, err)
-		}
-	}
-	w.listing.ZipName = zipName
-	return nil
-}
-
-// packFiles runs to its end even in a stopped run, whose files are packed as well.
-func (w *Writer) packFiles(zipName string, names []string) (err error) {
-	ctx := context.Background()
-	archive, err := zipfile.Create(filepath.Join(w.dir, zipName))
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, archive.Close()) }()
-	for _, name := range names {
-		if err := archive.AddFile(ctx, name, filepath.Join(w.dir, name)); err != nil {
-			return err
-		}
-	}
-	return archive.Commit(ctx)
-}
-
-func (w *Writer) open(dataCategory category.Category) (*categoryFile, error) {
-	if existing, ok := w.files[dataCategory]; ok {
-		return existing, nil
-	}
-	name := dataCategory.String() + "." + w.format.ext()
-	path := filepath.Join(w.dir, name)
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("create %s: %w", name, err)
-	}
-	w.chown(path)
-	buffered := bufio.NewWriter(file)
-	opened := &categoryFile{name: name, file: file, buffered: buffered, encoder: newEncoder(buffered, w.format, dataCategory)}
-	w.files[dataCategory] = opened
-	return opened, nil
 }
 
 func (cf *categoryFile) close() error {
@@ -226,6 +194,7 @@ func (cf *categoryFile) close() error {
 		err = cf.buffered.Flush()
 	}
 	if err = errors.Join(err, cf.file.Close()); err != nil {
+		cf.incomplete = true
 		return fmt.Errorf("write %s: %w", cf.name, err)
 	}
 	return nil

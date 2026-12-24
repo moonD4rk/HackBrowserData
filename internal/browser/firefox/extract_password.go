@@ -3,6 +3,7 @@ package firefox
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -43,11 +44,8 @@ func extractPasswords(ctx context.Context, files []browser.CopiedFile, primaryPa
 	}
 	logins := gjson.GetBytes(data, "logins").Array()
 	if len(logins) > 0 {
-		key, err := profileKey(ctx, files, logins, primaryPassword)
-		if err != nil {
-			out.Fail(fmt.Errorf("master key: %w", err))
-		}
-		decryptLogins(logins, key, out)
+		key, keyErr := profileKey(ctx, files, logins, primaryPassword)
+		addLogins(logins, key, keyErr, out)
 	}
 	return browser.CheckJSON(stored.Path, data)
 }
@@ -70,28 +68,24 @@ func lookupFile(files []browser.CopiedFile, specPath string) browser.CopiedFile 
 	return browser.CopiedFile{Err: fmt.Errorf("%s: %w", specPath, fs.ErrNotExist)}
 }
 
-func decryptLogins(logins []gjson.Result, key []byte, out browser.Collector) {
+func addLogins(logins []gjson.Result, key []byte, keyErr error, out browser.Collector) {
 	for _, value := range logins {
 		url := value.Get("formSubmitURL").String()
 		if url == "" {
 			url = value.Get("hostname").String()
 		}
-
-		user, err := decryptPBE(value.Get("encryptedUsername").String(), key)
-		if err != nil {
-			out.Fail(fmt.Errorf("decrypt username for %s: %w", url, err))
-		}
-		password, err := decryptPBE(value.Get("encryptedPassword").String(), key)
-		if err != nil {
-			out.Fail(fmt.Errorf("decrypt password for %s: %w", url, err))
-		}
-
-		out.Add(&record.Login{
+		entry := record.Login{
 			URL:       url,
-			Username:  string(user),
-			Password:  string(password),
 			CreatedAt: timeconv.UnixMilli(value.Get("timeCreated").Int()),
 			Store:     record.StoreLocal,
-		})
+		}
+		if keyErr != nil {
+			out.Add(&entry, keyErr)
+			continue
+		}
+		username, usernameErr := decryptPBE(value.Get("encryptedUsername").String(), key)
+		password, passwordErr := decryptPBE(value.Get("encryptedPassword").String(), key)
+		entry.Username, entry.Password = string(username), string(password)
+		out.Add(&entry, errors.Join(usernameErr, passwordErr))
 	}
 }
