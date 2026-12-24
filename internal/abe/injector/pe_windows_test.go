@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"debug/pe"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -72,7 +73,7 @@ func TestFindExportFileOffset_MissingExport(t *testing.T) {
 	}
 }
 
-// TestValidateAndLocateLoader_RejectsBadPayload covers the parse, arch and export gates before any injection.
+// TestValidateAndLocateLoader_RejectsBadPayload covers the parse and export gates before any injection.
 func TestValidateAndLocateLoader_RejectsBadPayload(t *testing.T) {
 	data := readKernel32(t)
 	if len(data) < 128 {
@@ -95,5 +96,17 @@ func TestValidateAndLocateLoader_RejectsBadPayload(t *testing.T) {
 				t.Error("expected an error")
 			}
 		})
+	}
+}
+
+// TestValidateAndLocateLoader_RejectsNonAMD64 feeds a real 32-bit PE so the amd64 gate is exercised, not just parsing.
+func TestValidateAndLocateLoader_RejectsNonAMD64(t *testing.T) {
+	const wow64Kernel32 = `C:\Windows\SysWOW64\kernel32.dll`
+	data, err := os.ReadFile(wow64Kernel32)
+	if err != nil {
+		t.Skipf("no 32-bit PE fixture at %s: %v", wow64Kernel32, err)
+	}
+	if _, err := validateAndLocateLoader(data); err == nil || !strings.Contains(err.Error(), "amd64") {
+		t.Errorf("want an amd64-gate error for a 32-bit payload, got %v", err)
 	}
 }

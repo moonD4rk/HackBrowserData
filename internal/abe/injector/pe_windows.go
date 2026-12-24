@@ -41,12 +41,11 @@ func findExportRVA(file *pe.File, exportName string) (uint32, error) {
 }
 
 func rvaToFileOffset(f *pe.File, rva uint32) (uint32, bool) {
-	for _, s := range f.Sections {
-		if rva >= s.VirtualAddress && rva < s.VirtualAddress+s.VirtualSize {
-			return rva - s.VirtualAddress + s.Offset, true
-		}
+	sect := findSectionForRVA(f, rva)
+	if sect == nil {
+		return 0, false
 	}
-	return 0, false
+	return rva - sect.VirtualAddress + sect.Offset, true
 }
 
 type exportSectionView struct {
