@@ -27,7 +27,8 @@ var appbPrefix = []byte{'A', 'P', 'P', 'B'}
 
 var errNoABEKey = errors.New("abe: Local State has no app_bound_encrypted_key")
 
-func askElevator(localStatePath, executable string, executableFallbacks []string, elevator *ABEElevator) ([]byte, error) {
+// FindAppBoundKey finds the v20 key: it asks the browser's own elevation service to unwrap the app-bound key.
+func FindAppBoundKey(localStatePath, executable string, executableFallbacks []string, elevator *ABEElevator) ([]byte, error) {
 	// Non-ABE forks (Opera/Vivaldi/Yandex) carry no elevator; pre-v20 Chrome takes the errNoABEKey path below.
 	if elevator == nil {
 		return nil, errNotApplicable

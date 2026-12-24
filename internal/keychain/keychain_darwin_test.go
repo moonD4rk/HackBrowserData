@@ -91,6 +91,17 @@ func TestQueries_AskForThePasswordOnce(t *testing.T) {
 	}
 }
 
+// TestGenericPassword_ReportsEveryPlace: when no source has the password, each place's reason is reported, so an
+// unreadable file and a failing security command both appear.
+func TestGenericPassword_ReportsEveryPlace(t *testing.T) {
+	installSecurityCommand(t, "echo denied >&2\nexit 1")
+	loginKeychain := New(t.TempDir(), func(context.Context) (string, error) { return "secret", nil })
+
+	_, err := loginKeychain.GenericPassword(context.Background(), "Chrome Safe Storage")
+	require.ErrorContains(t, err, "open login keychain", "the file's reason")
+	require.ErrorContains(t, err, "denied", "the security command's reason")
+}
+
 func TestFindAccountPassword_Found(t *testing.T) {
 	records := []keychainbreaker.GenericPassword{
 		{Account: "Chrome", Password: []byte("mock-secret")},

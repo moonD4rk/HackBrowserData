@@ -12,23 +12,8 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/winapi"
 )
 
-// Retriever finds the master keys of one run's browsers. It holds nothing, as each browser's Local State has its keys.
-type Retriever struct{}
-
-// NewRetriever needs no login keychain, which only macOS has.
-func NewRetriever(LoginKeychain) *Retriever { return &Retriever{} }
-
-// Retrieve finds both keys, because a profile upgraded past Chrome 127 holds v10 and v20 values side by side.
-func (*Retriever) Retrieve(localStatePath, executable string, executableFallbacks []string, elevator *ABEElevator) Retrieval {
-	return retrieveAll([]lookup{
-		{V10, "Local State", func() ([]byte, error) { return decryptLocalStateKey(localStatePath) }},
-		{V20, "browser's elevation service", func() ([]byte, error) {
-			return askElevator(localStatePath, executable, executableFallbacks, elevator)
-		}},
-	})
-}
-
-func decryptLocalStateKey(localStatePath string) ([]byte, error) {
+// FindDPAPIKey finds the v10 key: a Windows browser keeps it in Local State, wrapped with DPAPI.
+func FindDPAPIKey(localStatePath string) ([]byte, error) {
 	data, err := os.ReadFile(localStatePath)
 	if err != nil {
 		return nil, fmt.Errorf("read Local State: %w", err)

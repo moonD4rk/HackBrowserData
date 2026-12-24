@@ -120,26 +120,31 @@ func TestLookupKWallet_StepsAside(t *testing.T) {
 	require.ErrorIs(t, err, errNotApplicable, "a desktop without KWallet must get no extra error")
 }
 
-func TestLookupKWalletPortal(t *testing.T) {
+// TestFindKeyringKey_FromKWallet reads the v11 key from an open KWallet when the desktop has no Secret Service.
+func TestFindKeyringKey_FromKWallet(t *testing.T) {
+	startKWallet(t, fakeKWallet{open: true, handle: 7, entries: map[string]string{"Chrome Keys/Chrome Safe Storage": "kde"}})
+
+	key, err := FindKeyringKey(context.Background(), "Chrome Safe Storage")
+	require.NoError(t, err)
+	assert.Equal(t, deriveKey([]byte("kde")), key)
+}
+
+// TestFindPortalKey_FromKWallet reads the v12 key from an open KWallet, and steps aside for a profile without v12.
+func TestFindPortalKey_FromKWallet(t *testing.T) {
 	startKWallet(t, fakeKWallet{open: true, handle: 7, entries: map[string]string{"xdg-desktop-portal/com.google.Chrome": "portal"}})
 
-	key, err := lookupKWalletPortal(context.Background(), "com.google.Chrome")
+	key, err := FindPortalKey(context.Background(), "com.google.Chrome")
 	require.NoError(t, err)
 	assert.Equal(t, portalKey([]byte("portal")), key)
 
-	_, err = lookupKWalletPortal(context.Background(), "org.chromium.Chromium")
-	require.ErrorIs(t, err, errNotApplicable, "a browser that never wrote a v12 value must not fail")
+	_, err = FindPortalKey(context.Background(), "org.chromium.Chromium")
+	require.ErrorIs(t, err, errNotApplicable, "a profile that never wrote a v12 value is no failure")
 }
 
-// TestRetriever_OnKDE reads all three versions of a profile whose v11 and v12 keys only KWallet answers for.
-func TestRetriever_OnKDE(t *testing.T) {
-	startKWallet(t, fakeKWallet{open: true, handle: 7, entries: map[string]string{
-		"Chrome Keys/Chrome Safe Storage": "kde", "xdg-desktop-portal/com.google.Chrome": "portal",
-	}})
+// TestFindPortalKey_ClosedWalletStepsAside: a closed KWallet is v11's reason to report, so v12 steps aside, not fails.
+func TestFindPortalKey_ClosedWalletStepsAside(t *testing.T) {
+	startKWallet(t, fakeKWallet{handle: 7}) // open:false, so the wallet stays closed
 
-	retrieval := NewRetriever(nil).Retrieve(context.Background(), "Chrome Safe Storage", "com.google.Chrome")
-	require.NoError(t, retrieval.Err)
-	assert.Equal(t, Set{
-		V10: builtInKey(), V11: deriveKey([]byte("kde")), V12: portalKey([]byte("portal")),
-	}, retrieval.Keys)
+	_, err := FindPortalKey(context.Background(), "com.google.Chrome")
+	require.ErrorIs(t, err, errNotApplicable, "a closed wallet must not add a v12 failure")
 }

@@ -25,16 +25,59 @@ func TestBuiltInKey(t *testing.T) {
 	assert.Equal(t, []byte{
 		0xfd, 0x62, 0x1f, 0xe5, 0xa2, 0xb4, 0x02, 0x53,
 		0x9d, 0xfa, 0x14, 0x7c, 0xa9, 0x27, 0x27, 0x78,
-	}, builtInKey())
+	}, BuiltInKey())
 }
 
-func TestRetriever_WithoutAKeyring(t *testing.T) {
-	startSessionBus(t)
+// TestFindKeyringKey_KeyringAnswers checks that once the keyring has the key, KWallet is never opened, which on a
+// real desktop would raise a dialog.
+func TestFindKeyringKey_KeyringAnswers(t *testing.T) {
+	calls := startKWallet(t, fakeKWallet{open: true, handle: 7, entries: map[string]string{"Chrome Keys/Chrome Safe Storage": "kde"}})
+	exportKeyring(t, fakeKeyring{label: "Chrome Safe Storage", secret: "gnome"})
 
-	retrieval := NewRetriever(nil).Retrieve(context.Background(), "Chrome Safe Storage", "com.google.Chrome")
-	assert.Equal(t, Set{V10: builtInKey()}, retrieval.Keys, "v10 needs no keyring")
-	require.ErrorContains(t, retrieval.Err, "v11")
-	assert.NotContains(t, retrieval.Err.Error(), "v12", "most profiles hold no v12 value, so a missing key is no failure")
+	key, err := FindKeyringKey(context.Background(), "Chrome Safe Storage")
+	require.NoError(t, err)
+	assert.Equal(t, deriveKey([]byte("gnome")), key, "the keyring's secret is used, not the wallet's")
+	assert.Empty(t, calls, "the wallet is never opened once the keyring answers")
+}
+
+// TestFindPortalKey_FromKeyring reads the v12 key from the keyring's portal item (GetSecrets), deriving it, no KWallet.
+func TestFindPortalKey_FromKeyring(t *testing.T) {
+	startSessionBus(t)
+	exportKeyring(t, fakeKeyring{secret: "portal"})
+
+	key, err := FindPortalKey(context.Background(), "com.google.Chrome")
+	require.NoError(t, err)
+	assert.Equal(t, portalKey([]byte("portal")), key, "the portal secret is derived, not used raw")
+}
+
+func TestJoinReasons(t *testing.T) {
+	first := errors.New("keyring: not found")
+	second := errors.New("KWallet: read error")
+
+	t.Run("every reason is reported", func(t *testing.T) {
+		err := joinReasons(first, second)
+		require.ErrorIs(t, err, first)
+		require.ErrorIs(t, err, second)
+	})
+
+	t.Run("errNotApplicable is dropped before the join", func(t *testing.T) {
+		require.ErrorIs(t, joinReasons(errNotApplicable, errNotApplicable), errNotApplicable, "all step-asides join to one step-aside, never a nil key")
+		err := joinReasons(errNotApplicable, second)
+		require.ErrorIs(t, err, second)
+		require.NotErrorIs(t, err, errNotApplicable, "a step-aside must not make the whole join look not-applicable")
+	})
+}
+
+// TestFindKeyringKey_ReportsEveryPlace: when neither place has the key, both reasons are reported, not just the last.
+// The bus has a closed KWallet and no Secret Service, so the keyring fails to connect and the wallet reads as locked.
+func TestFindKeyringKey_ReportsEveryPlace(t *testing.T) {
+	startKWallet(t, fakeKWallet{handle: 7}) // open:false, so the wallet stays closed
+
+	_, err := FindKeyringKey(context.Background(), "Chrome Safe Storage")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, errNotApplicable)
+	require.ErrorIs(t, err, errKeyringLocked, "the closed KWallet's reason is reported")
+	assert.Contains(t, err.Error(), "secret", "the keyring's reason is reported too")
 }
 
 func TestLabelMatches(t *testing.T) {
@@ -232,35 +275,59 @@ func startSessionBus(t *testing.T) {
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", strings.TrimSpace(address))
 }
 
-// fakeKeyring holds the calls that reached the Secret Service, in order.
-type fakeKeyring chan string
+// fakeKeyring stands in for the Secret Service: it answers one storage query with its secret, and when calls is set it
+// records the methods it received, so a test can check the order newSecretService asks them in.
+type fakeKeyring struct {
+	label  string
+	secret string
+	calls  chan<- string
+}
+
+func (k fakeKeyring) record(method string) {
+	if k.calls != nil {
+		k.calls <- method
+	}
+}
 
 func (k fakeKeyring) Get(_, property string) (dbus.Variant, *dbus.Error) {
-	k <- "Get " + property
+	k.record("Get " + property)
+	if property == "Label" {
+		return dbus.MakeVariant(k.label), nil
+	}
 	return dbus.MakeVariant([]dbus.ObjectPath{}), nil
 }
 
-func (k fakeKeyring) OpenSession(_ string, _ dbus.Variant) (dbus.Variant, dbus.ObjectPath, *dbus.Error) {
-	k <- "OpenSession"
+func (k fakeKeyring) OpenSession(string, dbus.Variant) (dbus.Variant, dbus.ObjectPath, *dbus.Error) {
+	k.record("OpenSession")
 	return dbus.MakeVariant(""), "/session", nil
+}
+
+func (fakeKeyring) SearchItems(map[string]string) (unlocked, locked []dbus.ObjectPath, _ *dbus.Error) {
+	return []dbus.ObjectPath{secretItemPath}, nil, nil
+}
+
+func (k fakeKeyring) GetSecret(dbus.ObjectPath) (dbusSecret, *dbus.Error) {
+	return dbusSecret{Session: "/session", Value: []byte(k.secret)}, nil
+}
+
+func (k fakeKeyring) GetSecrets(items []dbus.ObjectPath, _ dbus.ObjectPath) (map[dbus.ObjectPath]dbusSecret, *dbus.Error) {
+	secrets := make(map[dbus.ObjectPath]dbusSecret, len(items))
+	for _, item := range items {
+		secrets[item] = dbusSecret{Session: "/session", Value: []byte(k.secret)}
+	}
+	return secrets, nil
 }
 
 func TestNewSecretService_NeverOpensTheSessionFirst(t *testing.T) {
 	startSessionBus(t)
-	connection, err := dbus.ConnectSessionBus()
-	require.NoError(t, err)
-	defer connection.Close()
-	keyring := make(fakeKeyring, 2)
-	require.NoError(t, connection.Export(keyring, secretServicePath, secretServiceInterface))
-	require.NoError(t, connection.Export(keyring, secretServicePath, "org.freedesktop.DBus.Properties"))
-	_, err = connection.RequestName(secretServiceName, dbus.NameFlagDoNotQueue)
-	require.NoError(t, err)
+	calls := make(chan string, 2)
+	exportKeyring(t, fakeKeyring{calls: calls})
 
 	service, err := newSecretService(context.Background())
 	require.NoError(t, err)
 	defer service.Close()
-	require.Len(t, keyring, 2)
-	assert.Equal(t, []string{"Get Collections", "OpenSession"}, []string{<-keyring, <-keyring})
+	require.Len(t, calls, 2)
+	assert.Equal(t, []string{"Get Collections", "OpenSession"}, []string{<-calls, <-calls})
 }
 
 // fakeItem is one Secret Service item: a locked one reads only once unlocked, and a stale one never does. A
@@ -356,4 +423,21 @@ func hasAttributes(attributes, query map[string]string) bool {
 		}
 	}
 	return true
+}
+
+const secretItemPath dbus.ObjectPath = "/item/0"
+
+// exportKeyring runs keyring as the Secret Service on the test's existing session bus, both the service object and its
+// one item object, so a lookup finds a key without asking KWallet.
+func exportKeyring(t *testing.T, keyring fakeKeyring) {
+	t.Helper()
+	connection, err := dbus.ConnectSessionBus()
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, connection.Close()) })
+	require.NoError(t, connection.Export(keyring, secretServicePath, secretServiceInterface))
+	require.NoError(t, connection.Export(keyring, secretServicePath, "org.freedesktop.DBus.Properties"))
+	require.NoError(t, connection.Export(keyring, secretItemPath, secretItemInterface))
+	require.NoError(t, connection.Export(keyring, secretItemPath, "org.freedesktop.DBus.Properties"))
+	_, err = connection.RequestName(secretServiceName, dbus.NameFlagDoNotQueue)
+	require.NoError(t, err)
 }
