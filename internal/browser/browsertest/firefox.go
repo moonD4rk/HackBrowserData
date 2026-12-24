@@ -49,7 +49,9 @@ func WriteFirefoxUserDataDir(t *testing.T, profilesDir string) {
 	writeFile(t, filepath.Join(profilesDir, "profiles.ini"), "[General]\nStartWithLastProfile=1\n")
 	writeFile(t, filepath.Join(profilesDir, "Crash Reports", "InstallTime20240101000000"), "1704067200")
 	for _, fixtureProfile := range firefoxProfiles {
-		writeFirefoxProfile(t, filepath.Join(profilesDir, fixtureProfile.dir), fixtureProfile.label+".firefox.test", fixtureProfile.start, fixtureProfile.globalSalt, fixtureProfile.keys)
+		noPassword := crypto.NSSPasswordKey(fixtureProfile.globalSalt, nil)
+		writeFirefoxProfile(t, filepath.Join(profilesDir, fixtureProfile.dir), fixtureProfile.label+".firefox.test", fixtureProfile.start,
+			fixtureProfile.globalSalt, noPassword, fixtureProfile.keys)
 	}
 	home := firefoxProfiles[0]
 	writeFirefoxOriginStorage(t, filepath.Join(profilesDir, home.dir), home.label+".firefox.test")
@@ -75,14 +77,10 @@ func writeFirefoxOriginStorage(t *testing.T, dir, site string) {
 func WriteFirefoxPrimaryPasswordProfile(t *testing.T, dir string, globalSalt, password []byte, keys [][]byte) {
 	t.Helper()
 	passwordKey := crypto.NSSPasswordKey(globalSalt, password)
-	writeFirefoxProfileSealed(t, dir, "pw.firefox.test", time.Unix(1704067200, 0).UTC(), globalSalt, passwordKey, keys)
+	writeFirefoxProfile(t, dir, "pw.firefox.test", time.Unix(1704067200, 0).UTC(), globalSalt, passwordKey, keys)
 }
 
-func writeFirefoxProfile(t *testing.T, dir, site string, start time.Time, globalSalt []byte, keys [][]byte) {
-	writeFirefoxProfileSealed(t, dir, site, start, globalSalt, crypto.NSSPasswordKey(globalSalt, nil), keys)
-}
-
-func writeFirefoxProfileSealed(t *testing.T, dir, site string, start time.Time, globalSalt, passwordKey []byte, keys [][]byte) {
+func writeFirefoxProfile(t *testing.T, dir, site string, start time.Time, globalSalt, passwordKey []byte, keys [][]byte) {
 	t.Helper()
 	micros := func(offset time.Duration) int64 { return start.Add(offset).UnixMicro() }
 	millis := func(offset time.Duration) int64 { return start.Add(offset).UnixMilli() }
@@ -94,22 +92,22 @@ func writeFirefoxProfileSealed(t *testing.T, dir, site string, start time.Time, 
 		firefoxMetaDataSchema,
 		firefoxNSSPrivateSchema,
 		fmt.Sprintf(`INSERT INTO metaData (id, item1, item2) VALUES ('password', x'%x', x'%x')`,
-			globalSalt, sealFirefoxPBES2(t, passwordKey, site+"/password-check", []byte("password-check"))),
+			globalSalt, encryptFirefoxPBES2(t, passwordKey, site+"/password-check", []byte("password-check"))),
 	}
 	for i, key := range keys {
 		key4Statements = append(key4Statements, fmt.Sprintf(`INSERT INTO nssPrivate (id, a11, a102) VALUES (%d, x'%x', x'%x')`,
-			i+1, sealFirefoxPBES2(t, passwordKey, fmt.Sprintf("%s/key-%d", site, i), key), firefoxKeyID))
+			i+1, encryptFirefoxPBES2(t, passwordKey, fmt.Sprintf("%s/key-%d", site, i), key), firefoxKeyID))
 	}
 	writeSQLite(t, filepath.Join(dir, "key4.db"), key4Statements...)
 
 	loginKey := keys[len(keys)-1]
-	seal := func(field, plaintext string) string {
-		return sealFirefoxLogin(t, loginKey, site+"/"+field, plaintext)
+	encrypt := func(field, plaintext string) string {
+		return encryptFirefoxLogin(t, loginKey, site+"/"+field, plaintext)
 	}
 	writeFile(t, filepath.Join(dir, "logins.json"), fmt.Sprintf(firefoxLoginsJSON, site,
-		seal("1/username", "alice"), seal("1/password", "correct-horse-battery-staple"), millis(time.Hour+250*time.Millisecond),
-		seal("2/username", "alice@"+site), seal("2/password", `pa,ss"word`), millis(2*time.Hour),
-		seal("3/username", "alice"), seal("3/password", "pässwörd"), millis(90*time.Minute),
+		encrypt("1/username", "alice"), encrypt("1/password", "correct-horse-battery-staple"), millis(time.Hour+250*time.Millisecond),
+		encrypt("2/username", "alice@"+site), encrypt("2/password", `pa,ss"word`), millis(2*time.Hour),
+		encrypt("3/username", "alice"), encrypt("3/password", "pässwörd"), millis(90*time.Minute),
 	))
 
 	domain := "." + site
@@ -164,8 +162,8 @@ func writeFirefoxProfileSealed(t *testing.T, dir, site string, start time.Time, 
 	)
 }
 
-// sealFirefoxValue goes through the decoder's own parser and Encrypt, so only the ASN.1 layout is spelled out here.
-func sealFirefoxValue(t *testing.T, marshal func() ([]byte, error), ciphertext *[]byte, key, plaintext []byte) []byte {
+// encryptFirefoxValue goes through the decoder's own parser and Encrypt, so only the ASN.1 layout is spelled out here.
+func encryptFirefoxValue(t *testing.T, marshal func() ([]byte, error), ciphertext *[]byte, key, plaintext []byte) []byte {
 	t.Helper()
 	template, err := marshal()
 	require.NoError(t, err)
@@ -173,9 +171,9 @@ func sealFirefoxValue(t *testing.T, marshal func() ([]byte, error), ciphertext *
 	require.NoError(t, err)
 	*ciphertext, err = pbe.Encrypt(key, plaintext)
 	require.NoError(t, err)
-	sealed, err := marshal()
+	encoded, err := marshal()
 	require.NoError(t, err)
-	return sealed
+	return encoded
 }
 
 type firefoxPBES2 struct {
@@ -200,7 +198,7 @@ type firefoxPBES2 struct {
 	Ciphertext []byte
 }
 
-func sealFirefoxPBES2(t *testing.T, passwordKey []byte, seed string, plaintext []byte) []byte {
+func encryptFirefoxPBES2(t *testing.T, passwordKey []byte, seed string, plaintext []byte) []byte {
 	t.Helper()
 	var pbe firefoxPBES2
 	pbe.Algorithm.OID = oidPBES2
@@ -212,7 +210,7 @@ func sealFirefoxPBES2(t *testing.T, passwordKey []byte, seed string, plaintext [
 	kdf.Params.PRF.OID = oidHMACWithSHA256
 	pbe.Algorithm.Params.Cipher.OID = oidAES256CBC
 	pbe.Algorithm.Params.Cipher.IV = firefoxBytes(seed+"/iv", 14)
-	return sealFirefoxValue(t, func() ([]byte, error) { return asn1.Marshal(pbe) }, &pbe.Ciphertext, passwordKey, plaintext)
+	return encryptFirefoxValue(t, func() ([]byte, error) { return asn1.Marshal(pbe) }, &pbe.Ciphertext, passwordKey, plaintext)
 }
 
 type firefoxLoginPBE struct {
@@ -224,7 +222,7 @@ type firefoxLoginPBE struct {
 	Ciphertext []byte
 }
 
-func sealFirefoxLogin(t *testing.T, key []byte, seed, plaintext string) string {
+func encryptFirefoxLogin(t *testing.T, key []byte, seed, plaintext string) string {
 	t.Helper()
 	pbe := firefoxLoginPBE{KeyID: firefoxKeyID}
 	if len(key) == 24 {
@@ -234,8 +232,8 @@ func sealFirefoxLogin(t *testing.T, key []byte, seed, plaintext string) string {
 		pbe.Cipher.OID = oidAES256CBC
 		pbe.Cipher.IV = firefoxBytes(seed, 16)
 	}
-	sealed := sealFirefoxValue(t, func() ([]byte, error) { return asn1.Marshal(pbe) }, &pbe.Ciphertext, key, []byte(plaintext))
-	return base64.StdEncoding.EncodeToString(sealed)
+	encoded := encryptFirefoxValue(t, func() ([]byte, error) { return asn1.Marshal(pbe) }, &pbe.Ciphertext, key, []byte(plaintext))
+	return base64.StdEncoding.EncodeToString(encoded)
 }
 
 func firefoxBytes(seed string, length int) []byte {

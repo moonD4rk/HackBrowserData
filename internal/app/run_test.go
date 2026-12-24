@@ -62,7 +62,7 @@ func chromeDir(t *testing.T, profiles ...string) browser.UserDataDir {
 	return dir
 }
 
-// chromeDirWithData holds browsertest's two profiles, whose values are sealed with browsertest.ChromiumKeys.
+// chromeDirWithData holds browsertest's two profiles, whose values are encrypted with browsertest.ChromiumKeys.
 func chromeDirWithData(t *testing.T, id browser.UserDataDirID) browser.UserDataDir {
 	t.Helper()
 	dir := browser.UserDataDir{ID: id, Browser: lookup(t, "chrome"), Path: t.TempDir()}

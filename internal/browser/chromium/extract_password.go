@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	defaultLoginQuery = `SELECT origin_url, username_value, password_value, date_created FROM logins`
+	loginQuery = `SELECT origin_url, username_value, password_value, date_created FROM logins`
 )
 
 func extractPasswords(masterKeys masterkey.Set, path string, out browser.Collector) error {
@@ -26,7 +26,7 @@ func extractPasswords(masterKeys masterkey.Set, path string, out browser.Collect
 	}
 	defer database.Close()
 
-	rows, err := database.Query(defaultLoginQuery)
+	rows, err := database.Query(loginQuery)
 	if err != nil {
 		return err
 	}

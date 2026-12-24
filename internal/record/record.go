@@ -1,3 +1,4 @@
+// Package record holds the rows of the output, whose fields and their order are part of the file format.
 package record
 
 import "time"

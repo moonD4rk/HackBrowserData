@@ -19,10 +19,10 @@ const (
 	fileNameNormalized = 0
 )
 
-var procGetFileSizeEx = Kernel32.NewProc("GetFileSizeEx")
+var procGetFileSizeEx = kernel32.NewProc("GetFileSizeEx")
 
-// SystemHandleEntry mirrors SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX, 40 bytes on 64-bit Windows.
-type SystemHandleEntry struct {
+// systemHandleEntry mirrors SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX, 40 bytes on 64-bit Windows.
+type systemHandleEntry struct {
 	Object                uintptr
 	UniqueProcessID       uintptr
 	HandleValue           uintptr
@@ -33,7 +33,7 @@ type SystemHandleEntry struct {
 	Reserved              uint32
 }
 
-func QuerySystemHandles() ([]SystemHandleEntry, error) {
+func querySystemHandles() ([]systemHandleEntry, error) {
 	bufSize := uint32(initialHandleBuffer)
 
 	for {
@@ -65,23 +65,23 @@ func QuerySystemHandles() ([]SystemHandleEntry, error) {
 
 		count := int(numberOfHandles)
 		const headerSize = unsafe.Sizeof(uintptr(0)) * 2
-		entrySize := unsafe.Sizeof(SystemHandleEntry{})
+		entrySize := unsafe.Sizeof(systemHandleEntry{})
 
 		required := headerSize + uintptr(count)*entrySize
 		if required > uintptr(len(buf)) {
 			return nil, fmt.Errorf("buffer too small: need %d, have %d", required, len(buf))
 		}
 
-		entries := make([]SystemHandleEntry, count)
+		entries := make([]systemHandleEntry, count)
 		for i := 0; i < count; i++ {
 			src := unsafe.Pointer(uintptr(unsafe.Pointer(&buf[0])) + headerSize + uintptr(i)*entrySize)
-			entries[i] = *(*SystemHandleEntry)(src)
+			entries[i] = *(*systemHandleEntry)(src)
 		}
 		return entries, nil
 	}
 }
 
-func GetFileSizeEx(h windows.Handle) (int64, error) {
+func getFileSizeEx(h windows.Handle) (int64, error) {
 	var sz int64
 	r, _, err := procGetFileSizeEx.Call(uintptr(h), uintptr(unsafe.Pointer(&sz)))
 	if r == 0 {
@@ -90,11 +90,11 @@ func GetFileSizeEx(h windows.Handle) (int64, error) {
 	return sz, nil
 }
 
-// ExpandEnvString expands Windows %VAR% placeholders, which os.ExpandEnv leaves untouched.
-func ExpandEnvString(s string) (string, error) {
+// expandEnvString expands Windows %VAR% placeholders, which os.ExpandEnv leaves untouched.
+func expandEnvString(s string) (string, error) {
 	src, err := windows.UTF16PtrFromString(s)
 	if err != nil {
-		return "", fmt.Errorf("ExpandEnvString: %w", err)
+		return "", fmt.Errorf("ExpandEnvironmentStringsW: %w", err)
 	}
 	// 4 KB of UTF-16 easily covers MAX_PATH-bounded install locations.
 	buf := make([]uint16, 4096)
@@ -112,7 +112,7 @@ func ExpandEnvString(s string) (string, error) {
 	return windows.UTF16ToString(buf[:n]), nil
 }
 
-func GetFinalPathName(h windows.Handle) (string, error) {
+func getFinalPathName(h windows.Handle) (string, error) {
 	size := uint32(512)
 	for {
 		buf := make([]uint16, size)
@@ -129,8 +129,8 @@ func GetFinalPathName(h windows.Handle) (string, error) {
 	}
 }
 
-// MapFile copies size bytes of h out of a read-only view, so the result stays valid after the view is unmapped.
-func MapFile(h windows.Handle, size int) ([]byte, error) {
+// mapFile copies size bytes of h out of a read-only view, so the result stays valid after the view is unmapped.
+func mapFile(h windows.Handle, size int) ([]byte, error) {
 	mapping, err := windows.CreateFileMapping(h, nil, windows.PAGE_READONLY, 0, 0, nil)
 	if err != nil {
 		return nil, fmt.Errorf("CreateFileMapping: %w", err)

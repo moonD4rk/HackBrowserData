@@ -17,11 +17,11 @@ import (
 // Source is one file or directory an extraction reads; a * in RelativePath stands for every directory there.
 type Source struct {
 	RelativePath    string   // slash-separated, relative to the profile, or to the user data dir when FromUserDataDir
-	Fallbacks       []Source // tried in order when RelativePath is absent; each sets its own IsDir, FromUserDataDir and Sealed
+	Fallbacks       []Source // tried in order when RelativePath is absent; each sets its own IsDir, FromUserDataDir and Encrypted
 	IsDir           bool
 	FromUserDataDir bool // lives outside the profile, such as Local State, or Safari's files elsewhere under ~/Library
 	Optional        bool // the extraction still runs without it
-	Sealed          bool // holds values sealed with the user data dir's master keys
+	Encrypted       bool // holds values encrypted with the user data dir's master keys
 }
 
 // Candidates lists the source and then its Fallbacks, the order they are tried in.

@@ -19,11 +19,11 @@ func setupMozHistoryDB(t *testing.T) string {
 	)
 }
 
-func TestExtractHistories(t *testing.T) {
+func TestExtractHistory(t *testing.T) {
 	path := setupMozHistoryDB(t)
 
 	var out browsertest.Collector
-	err := extractHistories(path, &out)
+	err := extractHistory(path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -38,7 +38,7 @@ func TestExtractHistories(t *testing.T) {
 	assert.False(t, got[1].LastVisit.IsZero())
 }
 
-func TestExtractHistories_NullFields(t *testing.T) {
+func TestExtractHistory_NullFields(t *testing.T) {
 	path := createTestDB(t, "places.sqlite", []string{mozPlacesSchema},
 		// last_visit_date=NULL, title=NULL — COALESCE should handle
 		`INSERT INTO moz_places (id, url, visit_count, rev_host, guid, url_hash)
@@ -46,7 +46,7 @@ func TestExtractHistories_NullFields(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	err := extractHistories(path, &out)
+	err := extractHistory(path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)

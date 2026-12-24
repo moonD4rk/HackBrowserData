@@ -68,16 +68,16 @@ func isKnownVaultKind(vaultKind string) bool {
 
 // VaultKind names a vault's on-disk format, so a reader without the browser in its table still picks its files.
 func VaultKind(chromiumBrowser browser.Browser) string {
-	if fork, ok := findForkByName(chromiumBrowser.Name); ok && fork.vaultKind != "" {
-		return fork.vaultKind
+	if known, ok := findForkByName(chromiumBrowser.Name); ok && known.vaultKind != "" {
+		return known.vaultKind
 	}
 	return vaultKindChromium
 }
 
 // findFork matches the browser's name first; a restored browser this build does not know matches by its kind.
 func findFork(dir browser.UserDataDir) (fork, bool) {
-	if fork, ok := findForkByName(dir.Browser.Name); ok {
-		return fork, true
+	if known, ok := findForkByName(dir.Browser.Name); ok {
+		return known, true
 	}
 	return findForkByVaultKind(dir.VaultKind)
 }

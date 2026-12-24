@@ -29,7 +29,7 @@ func findFileHandle(targetPath string) (windows.Handle, error) {
 	targetSuffix := extractStableSuffix(targetPath)
 	currentProcess := windows.CurrentProcess()
 
-	handles, err := QuerySystemHandles()
+	handles, err := querySystemHandles()
 	if err != nil {
 		return 0, err
 	}
@@ -64,7 +64,7 @@ func findFileHandle(targetPath string) (windows.Handle, error) {
 			continue
 		}
 
-		name, err := GetFinalPathName(dupHandle)
+		name, err := getFinalPathName(dupHandle)
 		if err != nil {
 			_ = windows.CloseHandle(dupHandle)
 			continue
@@ -80,7 +80,7 @@ func findFileHandle(targetPath string) (windows.Handle, error) {
 }
 
 func readFileContent(handle windows.Handle) ([]byte, error) {
-	fileSize, err := GetFileSizeEx(handle)
+	fileSize, err := getFileSizeEx(handle)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +90,7 @@ func readFileContent(handle windows.Handle) ([]byte, error) {
 
 	size := int(fileSize)
 
-	if data, err := MapFile(handle, size); err == nil {
+	if data, err := mapFile(handle, size); err == nil {
 		return data, nil
 	}
 

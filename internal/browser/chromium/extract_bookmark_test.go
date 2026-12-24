@@ -84,11 +84,11 @@ func TestExtractBookmarks_FoldersExcluded(t *testing.T) {
 	assert.Equal(t, "Bar", got[0].Folder)
 }
 
-// TestExtractBookmarks_WithoutKeysNeverDecrypts seals a file that the empty password opens, as it does some by chance:
+// TestExtractBookmarks_WithoutKeysNeverDecrypts encrypts a file that the empty password opens, as it does some by chance:
 // a run without keys, such as list's count, must still report the missing key.
 func TestExtractBookmarks_WithoutKeysNeverDecrypts(t *testing.T) {
-	sealed, err := crypto.AESCBCEncrypt(emptyPasswordKey, cbcIV, []byte("garbage"))
+	encrypted, err := crypto.AESCBCEncrypt(emptyPasswordKey, cbcIV, []byte("garbage"))
 	require.NoError(t, err)
-	path := createTestJSON(t, "EncryptedBookmarks2", "v11"+string(sealed))
+	path := createTestJSON(t, "EncryptedBookmarks2", "v11"+string(encrypted))
 	require.ErrorIs(t, extractBookmarks(nil, path, &browsertest.Collector{}), ErrNoMasterKey)
 }

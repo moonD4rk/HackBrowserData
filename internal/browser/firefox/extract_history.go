@@ -10,7 +10,7 @@ import (
 const historyQuery = `SELECT url, COALESCE(last_visit_date, 0),
 	COALESCE(title, ''), visit_count FROM moz_places`
 
-func extractHistories(path string, out browser.Collector) error {
+func extractHistory(path string, out browser.Collector) error {
 	database, err := sqlitex.Open(path, sqlitex.JournalOff)
 	if err != nil {
 		return err

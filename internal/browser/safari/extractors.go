@@ -1,0 +1,149 @@
+package safari
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strings"
+
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
+	"github.com/moond4rk/hackbrowserdata/internal/category"
+	"github.com/moond4rk/hackbrowserdata/internal/keychain"
+)
+
+// LoginKeychain is what Safari's password extraction reads from the run's macOS login keychain.
+type LoginKeychain interface {
+	InternetPasswords(ctx context.Context) ([]keychain.InternetPassword, error)
+	Err() error
+}
+
+// extractor is how one category is read: the files it needs, and how it parses them; passwords come from the keychain.
+type extractor struct {
+	sources []browser.Source
+	extract func(ctx context.Context, captured browser.ProfileSnapshot, loginKeychain LoginKeychain, out browser.Collector) error
+}
+
+// Sources lists the files dataCategory is read from in profile; a named profile supports fewer than the default one.
+func Sources(
+	dir browser.UserDataDir, profile browser.Profile, dataCategory category.Category,
+) (sources []browser.Source, supported bool) {
+	categoryExtractor, ok := profileExtractors(dir, profile)[dataCategory]
+	return categoryExtractor.sources, ok
+}
+
+// Extract reads passwords from loginKeychain, which is nil off macOS; locked, it yields metadata only.
+func Extract(
+	ctx context.Context, captured browser.ProfileSnapshot, loginKeychain LoginKeychain, dataCategory category.Category, out browser.Collector,
+) error {
+	categoryExtractor, ok := profileExtractors(captured.UserDataDir, captured.Profile)[dataCategory]
+	if !ok {
+		return fmt.Errorf("%s profile %s has no %s extractor", captured.UserDataDir.Browser.Name, captured.Profile.Name, dataCategory)
+	}
+	return categoryExtractor.extract(ctx, captured, loginKeychain, out)
+}
+
+// profileExtractors leaves the keychain, Bookmarks.plist, and the extension plists, which carry no profile tag, to the
+// default profile.
+func profileExtractors(dir browser.UserDataDir, profile browser.Profile) map[category.Category]extractor {
+	if profile.UUID != "" {
+		return namedProfileExtractors(dir, profile.UUID)
+	}
+	return defaultProfileExtractors()
+}
+
+func defaultProfileExtractors() map[category.Category]extractor {
+	var (
+		history = browser.Source{RelativePath: "History.db"}
+		cookies = browser.Source{
+			RelativePath:    containerDir + "/Cookies/Cookies.binarycookies",
+			Fallbacks:       []browser.Source{{RelativePath: "Cookies/Cookies.binarycookies", FromUserDataDir: true}},
+			FromUserDataDir: true,
+		}
+		bookmarks     = browser.Source{RelativePath: "Bookmarks.plist"}
+		downloads     = browser.Source{RelativePath: "Downloads.plist"}
+		localStorage  = browser.Source{RelativePath: containerDir + "/WebKit/WebsiteData/Default", IsDir: true, FromUserDataDir: true}
+		appExtensions = browser.Source{
+			RelativePath: containerDir + "/Safari/AppExtensions/Extensions.plist", FromUserDataDir: true, Optional: true,
+		}
+		webExtensions = browser.Source{
+			RelativePath: containerDir + "/Safari/WebExtensions/Extensions.plist", FromUserDataDir: true, Optional: true,
+		}
+	)
+	return map[category.Category]extractor{
+		category.Password:     {extract: extractPasswords},
+		category.History:      newPlainExtractor(extractHistory, history),
+		category.Cookie:       newPlainExtractor(extractCookies, cookies),
+		category.Bookmark:     newPlainExtractor(extractBookmarks, bookmarks),
+		category.Download:     newDownloadExtractor(downloads, defaultProfileSentinel),
+		category.LocalStorage: newPlainExtractor(extractLocalStorage, localStorage),
+		category.Extension:    newExtensionExtractor(appExtensions, webExtensions),
+	}
+}
+
+func namedProfileExtractors(dir browser.UserDataDir, uuid string) map[category.Category]extractor {
+	store := containerDir + "/WebKit/WebsiteDataStore/" + strings.ToLower(uuid)
+	var (
+		history      = browser.Source{RelativePath: "History.db"}
+		cookies      = browser.Source{RelativePath: store + "/Cookies/Cookies.binarycookies", FromUserDataDir: true}
+		downloads    = browser.Source{RelativePath: defaultProfileDir(dir) + "/Downloads.plist", FromUserDataDir: true}
+		localStorage = browser.Source{RelativePath: store + "/Origins", IsDir: true, FromUserDataDir: true}
+	)
+	return map[category.Category]extractor{
+		category.History:      newPlainExtractor(extractHistory, history),
+		category.Cookie:       newPlainExtractor(extractCookies, cookies),
+		category.Download:     newDownloadExtractor(downloads, uuid),
+		category.LocalStorage: newPlainExtractor(extractLocalStorage, localStorage),
+	}
+}
+
+// defaultProfileDir is where the default profile lives; its Downloads.plist holds every profile's entries.
+func defaultProfileDir(dir browser.UserDataDir) string {
+	for _, profile := range dir.Profiles {
+		if profile.UUID == "" {
+			return profile.RelativePath
+		}
+	}
+	return "Safari"
+}
+
+func newPlainExtractor(extractFile func(string, browser.Collector) error, source browser.Source) extractor {
+	return extractor{
+		sources: []browser.Source{source},
+		extract: func(_ context.Context, captured browser.ProfileSnapshot, _ LoginKeychain, out browser.Collector) error {
+			capturedPath, err := captured.Path(source)
+			if err != nil {
+				return err
+			}
+			return extractFile(capturedPath, out)
+		},
+	}
+}
+
+// newDownloadExtractor keeps one profile's entries, because Downloads.plist holds every profile's.
+func newDownloadExtractor(source browser.Source, profileUUID string) extractor {
+	return newPlainExtractor(func(path string, out browser.Collector) error {
+		return extractDownloads(path, profileUUID, out)
+	}, source)
+}
+
+// newExtensionExtractor merges every plist, so the extensions come out sorted across both stores.
+func newExtensionExtractor(sources ...browser.Source) extractor {
+	return extractor{
+		sources: sources,
+		extract: func(_ context.Context, captured browser.ProfileSnapshot, _ LoginKeychain, out browser.Collector) error {
+			var paths []string
+			for _, source := range sources {
+				capturedPath, err := captured.Path(source)
+				if errors.Is(err, fs.ErrNotExist) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				paths = append(paths, capturedPath)
+			}
+			return extractExtensions(paths, out)
+		},
+	}
+}

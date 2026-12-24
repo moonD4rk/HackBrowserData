@@ -1,13 +1,21 @@
 package safari
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/moond4rk/plist/v2"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
+
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
+	"github.com/moond4rk/hackbrowserdata/internal/category"
+	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 )
 
 // Real Safari schemas from sqlite3 History.db .schema, so the queries are tested against the columns Safari has.
@@ -72,4 +80,53 @@ func createTestDB(t *testing.T, name string, schemas []string, inserts ...string
 		require.NoError(t, err)
 	}
 	return path
+}
+
+const (
+	workUUID       = "5604E6F5-02ED-4E40-8249-63DE7BC986C8"
+	workHistoryDir = namedProfilesDir + "/C7A1D0B2-6E3F-4B58-9A47-2F1E0D9C8B7A"
+)
+
+func testBrowser() browser.Browser {
+	platform := browser.Platform{UserDataDirPaths: []string{"Library/Safari"}}
+	return browser.Browser{Name: "safari", DisplayName: "Safari", Base: browser.Safari, Darwin: platform, Linux: platform, Windows: platform}
+}
+
+var defaultProfile = browser.Profile{Name: "default", RelativePath: "Safari"}
+
+var (
+	workProfile = browser.Profile{Name: "work", RelativePath: workHistoryDir, UUID: workUUID}
+	libraryDir  = browser.UserDataDir{Browser: testBrowser(), Profiles: []browser.Profile{defaultProfile, workProfile}}
+)
+
+func snapshotOf(t *testing.T, files map[string]string) snapshot.Snapshot {
+	t.Helper()
+	root := t.TempDir()
+	for relativePath, fixturePath := range files {
+		data, err := os.ReadFile(fixturePath)
+		require.NoError(t, err)
+		target := filepath.Join(root, "safari", filepath.FromSlash(relativePath))
+		require.NoError(t, os.MkdirAll(filepath.Dir(target), 0o755))
+		require.NoError(t, os.WriteFile(target, data, 0o644))
+	}
+	return snapshot.Open(root).Snapshot("safari")
+}
+
+func writeTestPlist(t *testing.T, value any) string {
+	t.Helper()
+	plistPath := filepath.Join(t.TempDir(), "fixture.plist")
+	file, err := os.Create(plistPath)
+	require.NoError(t, err)
+	defer file.Close()
+	require.NoError(t, plist.NewEncoder(file, plist.FormatBinary).Encode(value))
+	return plistPath
+}
+
+func extract(t *testing.T, dirSnapshot snapshot.Snapshot, profile browser.Profile, loginKeychain LoginKeychain, dataCategory category.Category) (*browsertest.Collector, error) {
+	t.Helper()
+	_, supported := Sources(libraryDir, profile, dataCategory)
+	require.Truef(t, supported, "no %s extractor for %s", dataCategory, profile.Name)
+	var out browsertest.Collector
+	err := Extract(context.Background(), browser.NewProfileSnapshot(libraryDir, profile, dirSnapshot), loginKeychain, dataCategory, &out)
+	return &out, err
 }

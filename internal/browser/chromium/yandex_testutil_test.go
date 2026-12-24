@@ -58,7 +58,7 @@ var yandexMasterKeyBlobNonce = bytes.Repeat([]byte{0xAB}, 12)
 // yandexSignatureForFixtures is a protobuf header: field 1 varint 1, field 2 length 32.
 var yandexSignatureForFixtures = []byte{0x08, 0x01, 0x12, 0x20}
 
-func yandexSealAESGCM(t *testing.T, key, nonce, plaintext, aad []byte) []byte {
+func encryptYandexAESGCM(t *testing.T, key, nonce, plaintext, aad []byte) []byte {
 	t.Helper()
 	block, err := aes.NewCipher(key)
 	require.NoError(t, err)
@@ -67,41 +67,41 @@ func yandexSealAESGCM(t *testing.T, key, nonce, plaintext, aad []byte) []byte {
 	return aead.Seal(nil, nonce, plaintext, aad)
 }
 
-// yandexTestKeyID stands in for the 32-byte id Yandex stores next to each sealed key.
+// yandexTestKeyID stands in for the 32-byte id Yandex stores next to each encrypted key.
 var yandexTestKeyID = bytes.Repeat([]byte{0x4B}, 32)
 
-// buildYandexLocalEncryptorBlob lays out meta.local_encryptor_data as Yandex on Windows writes it: the data key sealed
-// as a v10 AES-GCM value, then a second entry, sealed without a prefix, that decryption must skip.
+// buildYandexLocalEncryptorBlob lays out meta.local_encryptor_data as Yandex on Windows writes it: the data key
+// encrypted as a v10 AES-GCM value, then a second entry, encrypted without a prefix, that decryption must skip.
 func buildYandexLocalEncryptorBlob(t *testing.T, masterKey, dataKey []byte) []byte {
 	t.Helper()
-	blob := wrapYandexSealedKey(sealYandexKeyGCM(t, masterKey, encodeYandexKey(dataKey)))
+	blob := wrapYandexEncryptedKey(encryptYandexKeyGCM(t, masterKey, encodeYandexKey(dataKey)))
 	secondEntry := appendProtobufBytes(nil, 1, yandexTestKeyID)
 	secondEntry = appendProtobufBytes(secondEntry, 2, bytes.Repeat([]byte{0x5A}, 96))
 	return appendProtobufBytes(blob, 3, secondEntry)
 }
 
-// wrapYandexSealedKey lays out meta.local_encryptor_data as Yandex on macOS and Linux writes it.
-func wrapYandexSealedKey(sealedKey []byte) []byte {
+// wrapYandexEncryptedKey lays out meta.local_encryptor_data as Yandex on macOS and Linux writes it.
+func wrapYandexEncryptedKey(encryptedKey []byte) []byte {
 	keyEntry := appendProtobufBytes(nil, 1, yandexTestKeyID)
-	keyEntry = appendProtobufBytes(keyEntry, 2, sealedKey)
+	keyEntry = appendProtobufBytes(keyEntry, 2, encryptedKey)
 	formatVersion := []byte{0x08, 0x01}
 	return appendProtobufBytes(formatVersion, 2, keyEntry)
 }
 
-// encodeYandexKey pads the signed data key to the 68 bytes Yandex seals.
+// encodeYandexKey pads the signed data key to the 68 bytes Yandex encrypts.
 func encodeYandexKey(dataKey []byte) []byte {
 	plaintext := append([]byte{}, yandexSignatureForFixtures...)
 	plaintext = append(plaintext, dataKey...)
 	return append(plaintext, make([]byte, 68-len(plaintext))...)
 }
 
-func sealYandexKeyGCM(t *testing.T, masterKey, plaintext []byte) []byte {
+func encryptYandexKeyGCM(t *testing.T, masterKey, plaintext []byte) []byte {
 	t.Helper()
-	sealed := append([]byte("v10"), yandexMasterKeyBlobNonce...)
-	return append(sealed, yandexSealAESGCM(t, masterKey, yandexMasterKeyBlobNonce, plaintext, nil)...)
+	prefix := append([]byte("v10"), yandexMasterKeyBlobNonce...)
+	return append(prefix, encryptYandexAESGCM(t, masterKey, yandexMasterKeyBlobNonce, plaintext, nil)...)
 }
 
-func sealYandexKeyCBC(t *testing.T, version masterkey.Version, masterKey, plaintext []byte) []byte {
+func encryptYandexKeyCBC(t *testing.T, version masterkey.Version, masterKey, plaintext []byte) []byte {
 	t.Helper()
 	ciphertext, err := crypto.AESCBCEncrypt(masterKey, cbcIV, plaintext)
 	require.NoError(t, err)
@@ -143,7 +143,7 @@ func setupYandexPasswordDB(t *testing.T, masterKey, dataKey []byte, hasMasterPas
 
 	for _, row := range rows {
 		aad := yandexLoginAAD(row.OriginURL, row.UsernameElem, row.UsernameVal, row.PasswordElem, row.SignonRealm, nil)
-		ciphertext := yandexSealAESGCM(t, dataKey, yandexTestNonce, []byte(row.Password), aad)
+		ciphertext := encryptYandexAESGCM(t, dataKey, yandexTestNonce, []byte(row.Password), aad)
 		passwordBlob := append([]byte{}, yandexTestNonce...)
 		passwordBlob = append(passwordBlob, ciphertext...)
 		statement := fmt.Sprintf(
@@ -200,7 +200,7 @@ func setupYandexCreditCardDB(t *testing.T, masterKey, dataKey []byte, rows ...ya
 		require.NoError(t, err)
 
 		aad := yandexCardAAD(row.GUID, nil)
-		ciphertext := yandexSealAESGCM(t, dataKey, yandexTestNonce, privateJSON, aad)
+		ciphertext := encryptYandexAESGCM(t, dataKey, yandexTestNonce, privateJSON, aad)
 		privateBlob := append([]byte{}, yandexTestNonce...)
 		privateBlob = append(privateBlob, ciphertext...)
 

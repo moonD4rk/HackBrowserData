@@ -51,18 +51,18 @@ func TestSources_ForksWithoutAnExtensionList(t *testing.T) {
 	}
 }
 
-// TestSources_SealedMarksTheFilesThatNeedKeys reads each file alone, with the keys and without: one that needs them and
+// TestSources_EncryptedMarksTheFilesThatNeedKeys reads each file alone, with the keys and without: one that needs them and
 // is not marked exports empty secrets, but only from a run that reads no marked file.
-func TestSources_SealedMarksTheFilesThatNeedKeys(t *testing.T) {
+func TestSources_EncryptedMarksTheFilesThatNeedKeys(t *testing.T) {
 	path := t.TempDir()
 	browsertest.WriteChromiumUserDataDir(t, path, "chrome")
 	defaultProfile := filepath.Join(path, "Default")
-	sealedBookmarksPath := filepath.Join(path, "Profile 1", "EncryptedBookmarks2")
+	encryptedBookmarksPath := filepath.Join(path, "Profile 1", "EncryptedBookmarks2")
 	key := browsertest.ChromiumKeys[masterkey.V10]
 	added := map[string]string{ // the files the fixture lacks, so that Default holds every one an extractor may read
 		"Cookies":                    filepath.Join(defaultProfile, "Network", "Cookies"),
-		"EncryptedBookmarks2":        sealedBookmarksPath,
-		"EncryptedAccountBookmarks2": sealedBookmarksPath,
+		"EncryptedBookmarks2":        encryptedBookmarksPath,
+		"EncryptedAccountBookmarks2": encryptedBookmarksPath,
 		"Preferences":                filepath.Join(defaultProfile, "Secure Preferences"),
 		"Ya Passman Data":            setupYandexPasswordDB(t, key, key, false, yandexPassword{OriginURL: "https://a.test", Password: "x"}),
 		"Ya Credit Cards":            setupYandexCreditCardDB(t, key, key, yandexCreditCard{GUID: "a", FullCardNumber: "4111"}),
@@ -87,7 +87,7 @@ func TestSources_SealedMarksTheFilesThatNeedKeys(t *testing.T) {
 
 					err := Extract(captured, nil, dataCategory, &keyless)
 					needsKeys := err != nil || len(keyless.Failures) > 0
-					assert.Equal(t, needsKeys, file.Sealed, file.RelativePath)
+					assert.Equal(t, needsKeys, file.Encrypted, file.RelativePath)
 					read[file.RelativePath] = true
 				}
 			}
@@ -207,7 +207,7 @@ func TestDecryptingExtractor_EveryFileGoneIsNotExist(t *testing.T) {
 	}
 }
 
-// TestExtractors_DamagedJSONIsAnError cuts a file short in its second entry, which must not cost the first. The sealed
+// TestExtractors_DamagedJSONIsAnError cuts a file short in its second entry, which must not cost the first. The encrypted
 // case holds what a wrong key can leave: CBC has no tag, so decryption alone does not notice.
 func TestExtractors_DamagedJSONIsAnError(t *testing.T) {
 	garbage, err := crypto.AESCBCEncrypt(testAESKey, cbcIV, []byte("no bookmarks in here"))

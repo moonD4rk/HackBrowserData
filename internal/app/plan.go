@@ -15,7 +15,7 @@ import (
 type dirPlan struct {
 	extractions     []Extraction    // in output order
 	files           []snapshot.File // what the extractions read, each listed once, and the key files when needed
-	needsMasterKeys bool            // an extraction reads a sealed file
+	needsMasterKeys bool            // an extraction reads an encrypted file
 	skipped         []Result        // one for each requested extraction that cannot run
 }
 
@@ -40,7 +40,7 @@ func planExtractions(dir browser.UserDataDir, categories []category.Category) di
 				plan.extractions = append(plan.extractions, extraction)
 				for _, source := range located {
 					plan.files = appendNew(plan.files, added, snapshotFile(dir, profile, source))
-					plan.needsMasterKeys = plan.needsMasterKeys || source.Sealed
+					plan.needsMasterKeys = plan.needsMasterKeys || source.Encrypted
 				}
 			}
 		}

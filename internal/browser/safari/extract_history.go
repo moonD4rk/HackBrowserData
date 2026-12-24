@@ -19,7 +19,7 @@ const (
 		)`
 )
 
-func extractHistories(path string, out browser.Collector) error {
+func extractHistory(path string, out browser.Collector) error {
 	database, err := sqlitex.Open(path, sqlitex.JournalOff)
 	if err != nil {
 		return err

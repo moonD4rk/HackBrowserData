@@ -129,7 +129,7 @@
       "browser": "chrome",
       "profile": "Profile 1",
       "category": "bookmark",
-      "outcome": "sealed",
+      "outcome": "encrypted",
       "records": 0
     },
     {
@@ -255,7 +255,7 @@
       "browser": "edge",
       "profile": "Profile 1",
       "category": "bookmark",
-      "outcome": "sealed",
+      "outcome": "encrypted",
       "records": 0
     },
     {

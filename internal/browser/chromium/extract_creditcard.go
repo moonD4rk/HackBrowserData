@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	defaultCreditCardQuery = `SELECT COALESCE(guid, ''), name_on_card, expiration_month, expiration_year,
+	creditCardQuery = `SELECT COALESCE(guid, ''), name_on_card, expiration_month, expiration_year,
 		card_number_encrypted, COALESCE(nickname, ''), COALESCE(billing_address_id, '') FROM credit_cards`
 )
 
@@ -21,7 +21,7 @@ func extractCreditCards(masterKeys masterkey.Set, path string, out browser.Colle
 	}
 	defer database.Close()
 
-	rows, err := database.Query(defaultCreditCardQuery)
+	rows, err := database.Query(creditCardQuery)
 	if err != nil {
 		return err
 	}

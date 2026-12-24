@@ -125,7 +125,7 @@ func recordCount(count app.RecordCount) string {
 	switch count.Outcome {
 	case app.OutcomeOK:
 		return strconv.Itoa(count.Records)
-	case app.OutcomeSealed:
+	case app.OutcomeEncrypted:
 		return "?"
 	case app.OutcomeUnsupported:
 		return "n/a"

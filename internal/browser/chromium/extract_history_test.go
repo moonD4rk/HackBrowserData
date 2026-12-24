@@ -19,11 +19,11 @@ func setupHistoryDB(t *testing.T) string {
 	)
 }
 
-func TestExtractHistories(t *testing.T) {
+func TestExtractHistory(t *testing.T) {
 	path := setupHistoryDB(t)
 
 	var out browsertest.Collector
-	err := extractHistories(path, &out)
+	err := extractHistory(path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -38,7 +38,7 @@ func TestExtractHistories(t *testing.T) {
 	assert.False(t, got[2].LastVisit.IsZero())
 }
 
-func TestExtractHistories_FileNotFound(t *testing.T) {
-	err := extractHistories("/nonexistent/History", &browsertest.Collector{})
+func TestExtractHistory_FileNotFound(t *testing.T) {
+	err := extractHistory("/nonexistent/History", &browsertest.Collector{})
 	require.Error(t, err)
 }
