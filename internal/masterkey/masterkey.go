@@ -28,13 +28,6 @@ type LoginKeychain interface {
 	GenericPassword(ctx context.Context, account string) ([]byte, error)
 }
 
-// ABEElevator identifies a fork's elevation service for the payload, which cannot tell channels apart by exe name.
-type ABEElevator struct {
-	CLSID string   // braced, e.g. "{708860E0-F641-4611-8895-7D867DD3675B}"
-	IIDs  []string // braced, newest first: the payload keeps the first one the service still answers
-	Slot  uint8    // DecryptData's vtable index: Chrome/Brave/CocCoc 5, Edge 8, Avast 13
-}
-
 // Retrieval keeps the keys that worked beside Err, since one version failing never discards another.
 type Retrieval struct {
 	Keys Set

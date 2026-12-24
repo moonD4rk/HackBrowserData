@@ -24,7 +24,7 @@ func RetrieveKeys(ctx context.Context, _ masterkey.LoginKeychain, dir browser.Us
 	var retrieval masterkey.Retrieval
 	v10, err := masterkey.FindDPAPIKey(path)
 	retrieval.Add(masterkey.V10, v10, err)
-	v20, err := masterkey.FindAppBoundKey(path, windows.Executable, windows.ExecutableFallbacks, windows.ABE)
+	v20, err := masterkey.FindAppBoundKey(path, windows.Installation)
 	retrieval.Add(masterkey.V20, v20, err)
 	return retrieval
 }

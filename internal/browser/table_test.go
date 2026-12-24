@@ -54,17 +54,15 @@ func TestTableRows(t *testing.T) {
 			assert.Equal(t, len(browser.Linux.UserDataDirPaths) > 0, browser.Linux.KeyringLabel != "", browser.Name)
 		}
 
-		windows := browser.Windows
-		if windows.ABE == nil {
-			assert.Emptyf(t, windows.Executable, "%s: an executable is only used by ABE", browser.Name)
-			assert.Emptyf(t, windows.ExecutableFallbacks, "%s: executable fallbacks are only used by ABE", browser.Name)
+		installation := browser.Windows.Installation
+		if installation == nil {
 			continue
 		}
 		assert.Equal(t, Chromium, browser.Base, browser.Name)
-		assert.NotEmpty(t, windows.Executable, browser.Name)
-		for _, fallback := range windows.ExecutableFallbacks {
-			assert.Truef(t, strings.HasSuffix(strings.ToLower(fallback), `\`+strings.ToLower(windows.Executable)),
-				"%s: fallback %q does not name %s", browser.Name, fallback, windows.Executable)
+		assert.NotEmpty(t, installation.ExecutableName, browser.Name)
+		for _, location := range installation.ExecutablePaths {
+			assert.Truef(t, strings.HasSuffix(strings.ToLower(location), `\`+strings.ToLower(installation.ExecutableName)),
+				"%s: install path %q does not name %s", browser.Name, location, installation.ExecutableName)
 		}
 	}
 }
@@ -73,10 +71,11 @@ func TestTableRows(t *testing.T) {
 func TestABEElevatorIdentities(t *testing.T) {
 	guid := regexp.MustCompile(`^\{[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}\}$`)
 	for _, browser := range browsers {
-		elevator := browser.Windows.ABE
-		if elevator == nil {
+		installation := browser.Windows.Installation
+		if installation == nil {
 			continue
 		}
+		elevator := installation.Elevator
 		assert.Truef(t, guid.MatchString(elevator.CLSID), "%s: malformed CLSID %q", browser.Name, elevator.CLSID)
 		assert.NotEmptyf(t, elevator.IIDs, "%s: no elevator IIDs", browser.Name)
 		assert.LessOrEqualf(t, len(elevator.IIDs), 4, "%s: more IIDs than the payload's MAX_IIDS (4)", browser.Name)
