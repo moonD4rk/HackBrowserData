@@ -172,7 +172,7 @@ func extractYandexPasswords(ctx context.Context, file browser.CopiedFile, master
 			continue
 		}
 		aad := yandexLoginAAD(originURL, usernameElement, usernameValue, passwordElement, signonRealm)
-		plaintext, err := crypto.AESGCMDecryptBlob(dataKey, passwordValue, aad)
+		plaintext, err := crypto.AESGCMDecrypt(dataKey, passwordValue, aad)
 		entry.Password = string(plaintext)
 		out.Add(&entry, err)
 	}
@@ -245,7 +245,7 @@ func extractYandexCreditCards(ctx context.Context, file browser.CopiedFile, mast
 }
 
 func decryptYandexCard(dataKey []byte, guid string, privateData []byte) (yandexPrivateData, error) {
-	plaintext, err := crypto.AESGCMDecryptBlob(dataKey, privateData, []byte(guid))
+	plaintext, err := crypto.AESGCMDecrypt(dataKey, privateData, []byte(guid))
 	if err != nil {
 		return yandexPrivateData{}, err
 	}

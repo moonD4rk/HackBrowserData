@@ -9,7 +9,6 @@ import (
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
-	"github.com/moond4rk/hackbrowserdata/internal/crypto"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -89,8 +88,7 @@ func TestExtractBookmarks_FoldersExcluded(t *testing.T) {
 // TestExtractBookmarks_WithoutKeysNeverDecrypts encrypts a file that the empty password opens, as it does some by chance:
 // a run without keys, such as list's count, must still report the missing key.
 func TestExtractBookmarks_WithoutKeysNeverDecrypts(t *testing.T) {
-	encrypted, err := crypto.AESCBCEncrypt(emptyPasswordKey, cbcIV, []byte("garbage"))
-	require.NoError(t, err)
+	encrypted := browsertest.EncryptAESCBC(t, emptyPasswordKey, cbcIV, []byte("garbage"))
 	path := createTestJSON(t, "EncryptedBookmarks2", "v11"+string(encrypted))
 	file := browser.CopiedFile{FoundFile: browser.FoundFile{Encrypted: true}, Path: path}
 	require.ErrorIs(t, extractBookmarks(context.Background(), file, nil, &browsertest.Collector{}), ErrNoMasterKey)

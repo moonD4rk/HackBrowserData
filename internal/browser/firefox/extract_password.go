@@ -11,7 +11,6 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
-	"github.com/moond4rk/hackbrowserdata/internal/crypto"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/timeconv"
 )
@@ -21,11 +20,11 @@ func decryptPBE(encoded string, masterKey []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("base64 decode: %w", err)
 	}
-	pbe, err := crypto.NewASN1PBE(raw)
+	encrypted, err := parseEncryptedValue(raw)
 	if err != nil {
 		return nil, fmt.Errorf("parse asn1 pbe: %w", err)
 	}
-	plaintext, err := pbe.Decrypt(masterKey)
+	plaintext, err := encrypted.decrypt(masterKey)
 	if err != nil {
 		return nil, fmt.Errorf("decrypt: %w", err)
 	}

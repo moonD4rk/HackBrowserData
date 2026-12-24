@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/syndtr/goleveldb/leveldb"
 
-	"github.com/moond4rk/hackbrowserdata/internal/crypto"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
@@ -163,8 +162,7 @@ func encryptChromiumValue(t *testing.T, version string, key []byte, plaintext st
 func encryptChromium(t *testing.T, version string, key []byte, plaintext string) []byte {
 	t.Helper()
 	nonce := []byte(version + "_nonce_12")
-	encrypted, err := crypto.AESGCMEncrypt(key, nonce, []byte(plaintext))
-	require.NoError(t, err)
+	encrypted := EncryptAESGCM(t, key, nonce, []byte(plaintext))
 	return append(append([]byte(version), nonce...), encrypted...)
 }
 

@@ -28,7 +28,7 @@ type Host struct {
 	User     string `json:"user,omitempty"`
 }
 
-// Vault names its on-disk format in Kind, so a consumer can read a vault without the browser in its own table.
+// Vault is one user data dir's entry. Kind names its on-disk format, for a build that does not know the browser.
 type Vault struct {
 	Browser string `json:"browser"`
 	// ID names a second user data dir of the same browser ("arc-2"); the first one's is Browser, so it is left out.
@@ -70,13 +70,12 @@ func (k KeyFile) Write(writer io.Writer) error {
 
 // ReadKeyFile rejects a version it cannot interpret, since a silent misparse is worse than an error.
 func ReadKeyFile(reader io.Reader) (KeyFile, error) {
-	var dump KeyFile
-	decoder := json.NewDecoder(reader)
-	if err := decoder.Decode(&dump); err != nil {
+	var keyFile KeyFile
+	if err := json.NewDecoder(reader).Decode(&keyFile); err != nil {
 		return KeyFile{}, fmt.Errorf("decode key file: %w", err)
 	}
-	if dump.Version != keyFileVersion {
-		return KeyFile{}, fmt.Errorf("unsupported key file version %q (this build expects %q)", dump.Version, keyFileVersion)
+	if keyFile.Version != keyFileVersion {
+		return KeyFile{}, fmt.Errorf("unsupported key file version %q (this build expects %q)", keyFile.Version, keyFileVersion)
 	}
-	return dump, nil
+	return keyFile, nil
 }

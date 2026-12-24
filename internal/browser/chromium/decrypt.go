@@ -18,23 +18,24 @@ func decryptValue(masterKeys masterkey.Set, ciphertext []byte) ([]byte, error) {
 	}
 
 	version := detectVersion(ciphertext)
-	key := masterKeys[version]
+	if version == unversioned {
+		return masterkey.DecryptDPAPI(ciphertext)
+	}
+	key, payload := masterKeys[version], ciphertext[len(version):]
 	var plaintext []byte
 	var err error
 	switch version {
 	case masterkey.V10:
 		// Key length tells which platform encrypted v10: 32 bytes is GCM, 16 is CBC, so a key from another OS still works.
 		if len(key) == 32 {
-			plaintext, err = decryptGCM(key, ciphertext)
+			plaintext, err = crypto.AESGCMDecrypt(key, payload, nil)
 		} else {
-			plaintext, err = decryptCBC(key, ciphertext)
+			plaintext, err = decryptCBC(key, payload)
 		}
 	case masterkey.V11:
-		plaintext, err = decryptCBC(key, ciphertext)
+		plaintext, err = decryptCBC(key, payload)
 	case masterkey.V12, masterkey.V20:
-		plaintext, err = decryptGCM(key, ciphertext)
-	case unversioned:
-		return masterkey.DecryptDPAPI(ciphertext)
+		plaintext, err = crypto.AESGCMDecrypt(key, payload, nil)
 	default:
 		return nil, fmt.Errorf("unsupported cipher version: %s", version)
 	}
@@ -71,29 +72,12 @@ func isDigit(b byte) bool {
 // ErrNoMasterKey fails what a missing key leaves encrypted; list's keyless count says nothing of a file it fails whole.
 var ErrNoMasterKey = errors.New("no master key")
 
-var errShortCiphertext = errors.New("ciphertext too short")
-
-const gcmNonceSize = 12
-
 var cbcIV = bytes.Repeat([]byte{0x20}, aes.BlockSize)
 
 // emptyPasswordKey is Chromium's decrypt-only fallback for data a KWallet race corrupted (crbug.com/40055416).
 var emptyPasswordKey = crypto.PBKDF2Key([]byte(""), []byte("saltysalt"), 1, 16, sha1.New)
 
-func decryptGCM(key, ciphertext []byte) ([]byte, error) {
-	if len(ciphertext) < versionPrefixLength+gcmNonceSize {
-		return nil, errShortCiphertext
-	}
-	nonce := ciphertext[versionPrefixLength : versionPrefixLength+gcmNonceSize]
-	payload := ciphertext[versionPrefixLength+gcmNonceSize:]
-	return crypto.AESGCMDecrypt(key, nonce, payload)
-}
-
-func decryptCBC(key, ciphertext []byte) ([]byte, error) {
-	if len(ciphertext) < versionPrefixLength+aes.BlockSize {
-		return nil, errShortCiphertext
-	}
-	payload := ciphertext[versionPrefixLength:]
+func decryptCBC(key, payload []byte) ([]byte, error) {
 	plaintext, err := crypto.AESCBCDecrypt(key, cbcIV, payload)
 	if err == nil {
 		return plaintext, nil

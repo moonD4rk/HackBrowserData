@@ -10,7 +10,7 @@ import (
 )
 
 // RetrieveKeys reads a copy of Local State, where a Windows browser keeps its keys encrypted.
-func RetrieveKeys(ctx context.Context, _ masterkey.LoginKeychain, dir browser.UserDataDir) masterkey.Retrieval {
+func RetrieveKeys(ctx context.Context, retriever *masterkey.Retriever, dir browser.UserDataDir) masterkey.Retrieval {
 	captured, err := snapshot.Capture(ctx, dir.Path, []string{localState})
 	if err != nil {
 		return masterkey.Retrieval{Err: err}
@@ -21,7 +21,5 @@ func RetrieveKeys(ctx context.Context, _ masterkey.LoginKeychain, dir browser.Us
 		return masterkey.Retrieval{Err: fmt.Errorf("local state: %w", err)}
 	}
 	windows := dir.Browser.Windows
-	return masterkey.RetrieveAll(ctx, masterkey.Locator{
-		LocalState: path, Executable: windows.Executable, ExecutableFallbacks: windows.ExecutableFallbacks, ABE: windows.ABE,
-	})
+	return retriever.Retrieve(path, windows.Executable, windows.ExecutableFallbacks, windows.ABE)
 }

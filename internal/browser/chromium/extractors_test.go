@@ -12,7 +12,6 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
-	"github.com/moond4rk/hackbrowserdata/internal/crypto"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
@@ -181,8 +180,7 @@ func TestExtractors_StopWhenCancelled(t *testing.T) {
 // TestExtractors_DamagedJSONIsAnError cuts a file short in its second entry, which must not cost the first. The encrypted
 // case holds what a wrong key can leave: CBC has no tag, so decryption alone does not notice.
 func TestExtractors_DamagedJSONIsAnError(t *testing.T) {
-	garbage, err := crypto.AESCBCEncrypt(testAESKey, cbcIV, []byte("no bookmarks in here"))
-	require.NoError(t, err)
+	garbage := browsertest.EncryptAESCBC(t, testAESKey, cbcIV, []byte("no bookmarks in here"))
 	for _, damaged := range []struct {
 		name         string
 		dataCategory category.Category

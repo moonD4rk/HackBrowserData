@@ -3,7 +3,9 @@
 package masterkey
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,6 +19,11 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/keychain"
 )
 
+// TestDeriveKey_Vector pins the v10 key derivation to Python's hashlib, because the other tests compare it with itself.
+func TestDeriveKey_Vector(t *testing.T) {
+	assert.Equal(t, "0657d81a61867ac09000bb263c64b540", hex.EncodeToString(deriveKey([]byte("mock-secret"))))
+}
+
 func TestFindStorageKey_Found(t *testing.T) {
 	records := []keychainbreaker.GenericPassword{
 		{Account: "Chrome", Password: []byte("mock-secret")},
@@ -25,7 +32,7 @@ func TestFindStorageKey_Found(t *testing.T) {
 
 	key, err := findStorageKey(records, "Chrome")
 	require.NoError(t, err)
-	assert.Equal(t, darwinParams.deriveKey([]byte("mock-secret")), key)
+	assert.Equal(t, deriveKey([]byte("mock-secret")), key)
 }
 
 func TestFindStorageKey_NotFound(t *testing.T) {
@@ -57,66 +64,79 @@ func (k *fakeKeychain) GenericPassword(_ context.Context, account string) ([]byt
 	return secret, nil
 }
 
-func TestKeychainRetriever(t *testing.T) {
+func TestLookupKeychain(t *testing.T) {
 	ctx := context.Background()
-	locatorFor := func(loginKeychain LoginKeychain) Locator {
-		return Locator{SecretLabel: "Chrome", Keychain: loginKeychain}
-	}
 
 	t.Run("no keychain steps aside", func(t *testing.T) {
-		_, err := keychainRetriever{}.Retrieve(ctx, Locator{SecretLabel: "Chrome"})
+		_, err := NewRetriever(nil).lookupKeychain(ctx, "Chrome")
 		require.ErrorIs(t, err, errNotApplicable)
 	})
 
 	t.Run("locked keychain steps aside", func(t *testing.T) {
 		loginKeychain := &fakeKeychain{err: fmt.Errorf("%w: wrong password", keychain.ErrLocked)}
-		_, err := keychainRetriever{}.Retrieve(ctx, locatorFor(loginKeychain))
+		_, err := NewRetriever(loginKeychain).lookupKeychain(ctx, "Chrome")
 		require.ErrorIs(t, err, errNotApplicable)
 	})
 
-	t.Run("secret derives the v10 key", func(t *testing.T) {
-		loginKeychain := &fakeKeychain{secrets: map[string][]byte{"Chrome": []byte("mock-secret")}}
-		key, err := keychainRetriever{}.Retrieve(ctx, locatorFor(loginKeychain))
-		require.NoError(t, err)
-		assert.Equal(t, darwinParams.deriveKey([]byte("mock-secret")), key)
-		assert.Equal(t, []string{"Chrome"}, loginKeychain.asked)
-	})
-
-	t.Run("missing label is an error", func(t *testing.T) {
-		_, err := keychainRetriever{}.Retrieve(ctx, locatorFor(&fakeKeychain{secrets: map[string][]byte{}}))
+	t.Run("missing account is an error", func(t *testing.T) {
+		_, err := NewRetriever(&fakeKeychain{secrets: map[string][]byte{}}).lookupKeychain(ctx, "Chrome")
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, errNotApplicable)
 	})
 }
 
-// TestSecurityRetriever_HintsOnlyAtASilentExit keeps the access-denied hint off a command that never ran.
-func TestSecurityRetriever_HintsOnlyAtASilentExit(t *testing.T) {
-	retrieve := func() error {
-		_, err := (&securityRetriever{cache: make(map[string]securityResult)}).Retrieve(context.Background(), Locator{SecretLabel: "Chrome"})
-		return err
+// installSecurityCommand puts script first in PATH as the security command; each of its runs adds a line to the log.
+func installSecurityCommand(t *testing.T, script string) (runs func() int) {
+	t.Helper()
+	directory := t.TempDir()
+	log := filepath.Join(directory, "log")
+	content := "#!/bin/sh\necho run >> '" + log + "'\n" + script + "\n"
+	require.NoError(t, os.WriteFile(filepath.Join(directory, "security"), []byte(content), 0o700))
+	t.Setenv("PATH", directory)
+	return func() int {
+		data, err := os.ReadFile(log)
+		if err != nil {
+			return 0
+		}
+		return bytes.Count(data, []byte("\n"))
 	}
+}
 
+// TestRetriever_PromptsLastAndOnce: the security command may show a prompt, so it runs only when the login keychain has
+// no answer, and once per account, however many user data dirs share it.
+func TestRetriever_PromptsLastAndOnce(t *testing.T) {
+	runs := installSecurityCommand(t, "echo from-command")
+	ctx := context.Background()
+
+	opened := NewRetriever(&fakeKeychain{secrets: map[string][]byte{"Chrome": []byte("from-keychain")}})
+	retrieval := opened.Retrieve(ctx, "Chrome")
+	require.NoError(t, retrieval.Err)
+	assert.Equal(t, Set{V10: deriveKey([]byte("from-keychain"))}, retrieval.Keys)
+	assert.Zero(t, runs())
+
+	locked := NewRetriever(&fakeKeychain{err: keychain.ErrLocked})
+	for i := 0; i < 2; i++ {
+		retrieval = locked.Retrieve(ctx, "Chrome")
+		require.NoError(t, retrieval.Err)
+		assert.Equal(t, Set{V10: deriveKey([]byte("from-command"))}, retrieval.Keys)
+	}
+	assert.Equal(t, 1, runs())
+	require.NoError(t, locked.Retrieve(ctx, "Brave").Err)
+	assert.Equal(t, 2, runs(), "another account has its own item")
+}
+
+// TestRunSecurityCommand_HintsOnlyAtASilentExit keeps the access-denied hint off a command that never ran.
+func TestRunSecurityCommand_HintsOnlyAtASilentExit(t *testing.T) {
 	t.Run("denied prompt", func(t *testing.T) {
-		directory := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(directory, "security"), []byte("#!/bin/sh\nexit 128\n"), 0o700))
-		t.Setenv("PATH", directory)
-		require.ErrorContains(t, retrieve(), "likely keychain access denied")
+		installSecurityCommand(t, "exit 128")
+		_, err := runSecurityCommand(context.Background(), "Chrome")
+		require.ErrorContains(t, err, "likely keychain access denied")
 	})
 
 	t.Run("no security command", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
-		err := retrieve()
+		_, err := runSecurityCommand(context.Background(), "Chrome")
 		require.ErrorIs(t, err, exec.ErrNotFound)
 		assert.NotContains(t, err.Error(), "denied")
 	})
-}
-
-func TestPlatformRetrievers_Darwin(t *testing.T) {
-	require.Len(t, platformRetrievers, 3)
-	assert.IsType(t, &gcoredumpRetriever{}, platformRetrievers[0])
-	assert.IsType(t, keychainRetriever{}, platformRetrievers[1])
-	assert.IsType(t, &securityRetriever{}, platformRetrievers[2])
-	for _, retriever := range platformRetrievers {
-		assert.Equal(t, V10, retriever.Version())
-	}
 }

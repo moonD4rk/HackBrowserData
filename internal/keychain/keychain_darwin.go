@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"sync"
+	"path/filepath"
 
 	"github.com/moond4rk/keychainbreaker"
 )
@@ -24,40 +24,29 @@ var errEntropyUnreadable = errors.New("the password alone did not unlock it and 
 type Keychain struct {
 	path         string
 	passwordFunc PasswordFunc
-
-	openOnce sync.Once
-	opened   *keychainbreaker.Keychain
-	err      error
-
-	genericOnce sync.Once
-	generic     []keychainbreaker.GenericPassword
-	genericErr  error
+	opened       *keychainbreaker.Keychain // nil until the first query, and when the file cannot be read
+	err          error                     // why it is locked or unreadable
 }
 
-// New does no I/O, so building a handle never prompts; the first query opens the keychain.
-func New(path string, passwordFunc PasswordFunc) *Keychain {
-	return &Keychain{path: path, passwordFunc: passwordFunc}
+// New does no I/O, so building a handle never prompts; the first query opens the login keychain in homeDir.
+func New(homeDir string, passwordFunc PasswordFunc) *Keychain {
+	return &Keychain{path: filepath.Join(homeDir, "Library", "Keychains", "login.keychain-db"), passwordFunc: passwordFunc}
 }
 
 func (k *Keychain) GenericPassword(ctx context.Context, account string) ([]byte, error) {
 	if err := k.open(ctx); err != nil {
 		return nil, err
 	}
-	if !k.opened.Unlocked() {
-		if k.err != nil {
-			return nil, k.err
-		}
-		return nil, ErrLocked
+	if k.err != nil {
+		return nil, k.err
 	}
-	k.genericOnce.Do(func() {
-		k.generic, k.genericErr = k.opened.GenericPasswords()
-	})
-	if k.genericErr != nil {
-		return nil, fmt.Errorf("read generic passwords: %w", k.genericErr)
+	items, err := k.opened.GenericPasswords()
+	if err != nil {
+		return nil, fmt.Errorf("read generic passwords: %w", err)
 	}
-	for _, genericPassword := range k.generic {
-		if genericPassword.Account == account {
-			return genericPassword.Password, nil
+	for _, item := range items {
+		if item.Account == account {
+			return item.Password, nil
 		}
 	}
 	return nil, fmt.Errorf("%q: %w", account, errNotFound)
@@ -92,19 +81,22 @@ func (k *Keychain) Err() error {
 	return k.err
 }
 
+// open acts on the first query only, so it asks for the password at most once. It fails when the file cannot be read;
+// a keychain that stays locked is open, and err keeps why.
 func (k *Keychain) open(ctx context.Context) error {
-	k.openOnce.Do(func() {
-		opened, err := keychainbreaker.Open(k.path)
-		if err != nil {
-			k.err = fmt.Errorf("open login keychain: %w", err)
-			return
-		}
-		k.opened = opened
-		k.err = k.unlock(ctx)
-	})
-	if k.opened == nil {
+	if k.opened != nil {
+		return nil
+	}
+	if k.err != nil {
 		return k.err
 	}
+	opened, err := keychainbreaker.Open(k.path)
+	if err != nil {
+		k.err = fmt.Errorf("open login keychain: %w", err)
+		return k.err
+	}
+	k.opened = opened
+	k.err = k.unlock(ctx)
 	return nil
 }
 

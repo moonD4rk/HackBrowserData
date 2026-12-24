@@ -11,13 +11,9 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 )
 
-// kwalletRetriever asks KWallet itself, as Chromium does on KDE: Plasma 5 does not show these entries in the Secret
+// lookupKWallet asks KWallet itself, as Chromium does on KDE: Plasma 5 does not show these entries in the Secret
 // Service, and Plasma 6 only after another program has unlocked the wallet through it.
-type kwalletRetriever struct{}
-
-func (kwalletRetriever) Version() Version { return V11 }
-
-func (kwalletRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, error) {
+func lookupKWallet(ctx context.Context, keyringLabel string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, secretCallTimeout)
 	defer cancel()
 
@@ -27,25 +23,21 @@ func (kwalletRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, 
 	}
 	defer wallet.Close()
 
-	folder := strings.TrimSuffix(locator.SecretLabel, " Safe Storage") + " Keys" // such as "Chrome Keys"
+	folder := strings.TrimSuffix(keyringLabel, " Safe Storage") + " Keys" // such as "Chrome Keys"
 	var password string
-	call := wallet.call(ctx, "readPassword", wallet.handle, folder, locator.SecretLabel, kwalletAppID)
+	call := wallet.call(ctx, "readPassword", wallet.handle, folder, keyringLabel, kwalletAppID)
 	if err := call.Store(&password); err != nil {
 		return nil, fmt.Errorf("read KWallet: %w", err)
 	}
 	if password == "" {
-		return nil, fmt.Errorf("read KWallet: %q: %w", locator.SecretLabel, errStorageNotFound)
+		return nil, fmt.Errorf("read KWallet: %q: %w", keyringLabel, errStorageNotFound)
 	}
-	return linuxParams.deriveKey([]byte(password)), nil
+	return deriveKey([]byte(password)), nil
 }
 
-// kwalletPortalRetriever reads the v12 app secret, which KDE's portal keeps in the same wallet.
-type kwalletPortalRetriever struct{}
-
-func (kwalletPortalRetriever) Version() Version { return V12 }
-
-func (kwalletPortalRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, error) {
-	if locator.PortalAppID == "" {
+// lookupKWalletPortal reads the v12 app secret, which KDE's portal keeps in the same wallet.
+func lookupKWalletPortal(ctx context.Context, portalAppID string) ([]byte, error) {
+	if portalAppID == "" {
 		return nil, errNotApplicable
 	}
 	ctx, cancel := context.WithTimeout(ctx, secretCallTimeout)
@@ -59,7 +51,7 @@ func (kwalletPortalRetriever) Retrieve(ctx context.Context, locator Locator) ([]
 	defer wallet.Close()
 
 	var secret []byte
-	call := wallet.call(ctx, "readEntry", wallet.handle, "xdg-desktop-portal", locator.PortalAppID, kwalletAppID)
+	call := wallet.call(ctx, "readEntry", wallet.handle, "xdg-desktop-portal", portalAppID, kwalletAppID)
 	if err := call.Store(&secret); err != nil {
 		return nil, fmt.Errorf("read KWallet: %w", err)
 	}
@@ -94,7 +86,7 @@ type kwallet struct {
 func openKWallet(ctx context.Context) (*kwallet, error) {
 	connection, err := connectSessionBus(ctx)
 	if err != nil {
-		return nil, errNotApplicable // dbusRetriever reports it
+		return nil, errNotApplicable // lookupKeyring reports it
 	}
 	for _, daemon := range kwalletDaemons {
 		wallet := &kwallet{connection: connection, object: connection.Object(daemon.name, daemon.path)}

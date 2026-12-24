@@ -3,7 +3,6 @@
 package masterkey
 
 import (
-	"context"
 	"encoding/base64"
 	"fmt"
 	"os"
@@ -13,15 +12,24 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/winapi"
 )
 
-// platformRetrievers run both: a profile upgraded past Chrome 127 holds v10 and v20 values side by side.
-var platformRetrievers = []keyRetriever{dpapiRetriever{}, abeRetriever{}}
+// Retriever finds the master keys of one run's browsers. It holds nothing, as each browser's Local State has its keys.
+type Retriever struct{}
 
-type dpapiRetriever struct{}
+// NewRetriever needs no login keychain, which only macOS has.
+func NewRetriever(LoginKeychain) *Retriever { return &Retriever{} }
 
-func (dpapiRetriever) Version() Version { return V10 }
+// Retrieve finds both keys, because a profile upgraded past Chrome 127 holds v10 and v20 values side by side.
+func (*Retriever) Retrieve(localStatePath, executable string, executableFallbacks []string, elevator *ABEElevator) Retrieval {
+	return retrieveAll([]lookup{
+		{V10, "Local State", func() ([]byte, error) { return decryptLocalStateKey(localStatePath) }},
+		{V20, "browser's elevation service", func() ([]byte, error) {
+			return askElevator(localStatePath, executable, executableFallbacks, elevator)
+		}},
+	})
+}
 
-func (dpapiRetriever) Retrieve(_ context.Context, locator Locator) ([]byte, error) {
-	data, err := os.ReadFile(locator.LocalState)
+func decryptLocalStateKey(localStatePath string) ([]byte, error) {
+	data, err := os.ReadFile(localStatePath)
 	if err != nil {
 		return nil, fmt.Errorf("read Local State: %w", err)
 	}

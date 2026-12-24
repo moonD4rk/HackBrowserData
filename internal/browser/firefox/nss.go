@@ -1,4 +1,4 @@
-package crypto
+package firefox
 
 import (
 	"crypto/aes"
@@ -8,18 +8,27 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/asn1"
+	"errors"
+
+	"github.com/moond4rk/hackbrowserdata/internal/crypto"
 )
 
 const des3KeySize = 24 // 3DES uses 24-byte (192-bit) keys
 
-// ASN1PBE keys privateKeyPBE and passwordCheckPBE with an NSSPasswordKey, and credentialPBE with the master key.
-type ASN1PBE interface {
-	Decrypt(key []byte) ([]byte, error)
-	Encrypt(key, plaintext []byte) ([]byte, error)
+var (
+	errDecodeASN1          = errors.New("failed to decode ASN1 data")
+	errShortKey            = errors.New("key is shorter than the cipher needs")
+	errUnsupportedIVLength = errors.New("unsupported IV length")
+)
+
+// encryptedValue is a value as key4.db and logins.json store it. privateKeyPBE and passwordCheckPBE open with an
+// nssPasswordKey, and credentialPBE with the profile's master key.
+type encryptedValue interface {
+	decrypt(key []byte) ([]byte, error)
 }
 
-// NSSPasswordKey hashes globalSalt+password as NSS does: a newly set primary password gets a 48-byte salt and SHA-384.
-func NSSPasswordKey(globalSalt, password []byte) []byte {
+// nssPasswordKey hashes globalSalt+password as NSS does: a newly set primary password gets a 48-byte salt and SHA-384.
+func nssPasswordKey(globalSalt, password []byte) []byte {
 	input := make([]byte, 0, len(globalSalt)+len(password))
 	input = append(append(input, globalSalt...), password...)
 	if len(globalSalt) == sha512.Size384 {
@@ -30,17 +39,17 @@ func NSSPasswordKey(globalSalt, password []byte) []byte {
 	return sum[:]
 }
 
-func NewASN1PBE(encoded []byte) (pbe ASN1PBE, err error) {
+func parseEncryptedValue(encoded []byte) (encryptedValue, error) {
 	var (
-		nss   privateKeyPBE
-		meta  passwordCheckPBE
+		key   privateKeyPBE
+		check passwordCheckPBE
 		login credentialPBE
 	)
-	if _, err := asn1.Unmarshal(encoded, &nss); err == nil {
-		return nss, nil
+	if _, err := asn1.Unmarshal(encoded, &key); err == nil {
+		return key, nil
 	}
-	if _, err := asn1.Unmarshal(encoded, &meta); err == nil {
-		return meta, nil
+	if _, err := asn1.Unmarshal(encoded, &check); err == nil {
+		return check, nil
 	}
 	if _, err := asn1.Unmarshal(encoded, &login); err == nil {
 		return login, nil
@@ -59,14 +68,9 @@ type privateKeyPBE struct {
 	Encrypted []byte
 }
 
-func (pbe privateKeyPBE) Decrypt(passwordKey []byte) ([]byte, error) {
+func (pbe privateKeyPBE) decrypt(passwordKey []byte) ([]byte, error) {
 	key, iv := pbe.deriveKeyAndIV(passwordKey)
-	return des3Decrypt(key, iv, pbe.Encrypted)
-}
-
-func (pbe privateKeyPBE) Encrypt(passwordKey, plaintext []byte) ([]byte, error) {
-	key, iv := pbe.deriveKeyAndIV(passwordKey)
-	return des3Encrypt(key, iv, plaintext)
+	return crypto.DES3CBCDecrypt(key, iv, pbe.Encrypted)
 }
 
 // deriveKeyAndIV follows https://searchfox.org/mozilla-central/source/security/nss/lib/softoken/lowpbe.c
@@ -118,19 +122,14 @@ type saltAttributes struct {
 	}
 }
 
-func (pbe passwordCheckPBE) Decrypt(passwordKey []byte) ([]byte, error) {
+func (pbe passwordCheckPBE) decrypt(passwordKey []byte) ([]byte, error) {
 	key, iv := pbe.deriveKeyAndIV(passwordKey)
-	return AESCBCDecrypt(key, iv, pbe.Encrypted)
-}
-
-func (pbe passwordCheckPBE) Encrypt(passwordKey, plaintext []byte) ([]byte, error) {
-	key, iv := pbe.deriveKeyAndIV(passwordKey)
-	return AESCBCEncrypt(key, iv, plaintext)
+	return crypto.AESCBCDecrypt(key, iv, pbe.Encrypted)
 }
 
 func (pbe passwordCheckPBE) deriveKeyAndIV(passwordKey []byte) ([]byte, []byte) {
 	params := pbe.Algorithm.KDFParams.PBKDF2.Salt
-	key := PBKDF2Key(passwordKey, params.EntrySalt, params.IterationCount, params.KeySize, sha256.New)
+	key := crypto.PBKDF2Key(passwordKey, params.EntrySalt, params.IterationCount, params.KeySize, sha256.New)
 
 	// Firefox stores the IV with its ASN.1 OCTET STRING header (tag=0x04, length=0x0E).
 	// The full 16-byte IV = [0x04, 0x0E] + 14-byte IV value from the parsed structure.
@@ -147,37 +146,28 @@ type credentialPBE struct {
 	Encrypted []byte
 }
 
-func (pbe credentialPBE) Decrypt(masterKey []byte) ([]byte, error) {
-	key, iv := pbe.deriveKeyAndIV(masterKey)
+func (pbe credentialPBE) decrypt(masterKey []byte) ([]byte, error) {
+	iv := pbe.Algorithm.IV
 	// The cipher is inferred from IV length (avoids fragile OID checks):
 	switch len(iv) {
 	case des.BlockSize: // 8: 3DES-CBC (legacy Firefox)
-		if len(key) < des3KeySize {
+		if len(masterKey) < des3KeySize {
 			return nil, errShortKey
 		}
-		return des3Decrypt(key[:des3KeySize], iv, pbe.Encrypted)
+		return crypto.DES3CBCDecrypt(masterKey[:des3KeySize], iv, pbe.Encrypted)
 	case aes.BlockSize: // 16: AES-256-CBC (Firefox 144+)
-		return AESCBCDecrypt(key, iv, pbe.Encrypted)
+		return crypto.AESCBCDecrypt(masterKey, iv, pbe.Encrypted)
 	default:
 		return nil, errUnsupportedIVLength
 	}
 }
 
-func (pbe credentialPBE) Encrypt(masterKey, plaintext []byte) ([]byte, error) {
-	key, iv := pbe.deriveKeyAndIV(masterKey)
-	switch len(iv) {
-	case des.BlockSize:
-		if len(key) < des3KeySize {
-			return nil, errShortKey
-		}
-		return des3Encrypt(key[:des3KeySize], iv, plaintext)
-	case aes.BlockSize:
-		return AESCBCEncrypt(key, iv, plaintext)
-	default:
-		return nil, errUnsupportedIVLength
+// zeroPad returns data unchanged if already long enough; otherwise a zero-padded new slice.
+func zeroPad(data []byte, length int) []byte {
+	if len(data) >= length {
+		return data
 	}
-}
-
-func (pbe credentialPBE) deriveKeyAndIV(masterKey []byte) ([]byte, []byte) {
-	return masterKey, pbe.Algorithm.IV
+	padded := make([]byte, length)
+	copy(padded, data)
+	return padded
 }

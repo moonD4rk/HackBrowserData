@@ -9,7 +9,6 @@ import (
 
 	"github.com/tidwall/gjson"
 
-	"github.com/moond4rk/hackbrowserdata/internal/crypto"
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 	"github.com/moond4rk/hackbrowserdata/internal/sqlitex"
 )
@@ -60,10 +59,10 @@ func readKey4DB(ctx context.Context, path string) (*key4DB, error) {
 	}
 	defer database.Close()
 
-	var record key4DB
+	var key4 key4DB
 
 	const metaQuery = `SELECT item1, item2 FROM metaData WHERE id = 'password'`
-	if err := database.QueryRowContext(ctx, metaQuery).Scan(&record.globalSalt, &record.passwordCheck); err != nil {
+	if err := database.QueryRowContext(ctx, metaQuery).Scan(&key4.globalSalt, &key4.passwordCheck); err != nil {
 		return nil, fmt.Errorf("query metaData: %w", err)
 	}
 
@@ -79,16 +78,16 @@ func readKey4DB(ctx context.Context, path string) (*key4DB, error) {
 		if err := rows.Scan(&entry.encrypted, &entry.typeTag); err != nil {
 			return nil, fmt.Errorf("scan nssPrivate row: %w", err)
 		}
-		record.privateKeys = append(record.privateKeys, entry)
+		key4.privateKeys = append(key4.privateKeys, entry)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate nssPrivate: %w", err)
 	}
-	if len(record.privateKeys) == 0 {
+	if len(key4.privateKeys) == 0 {
 		return nil, errors.New("nssPrivate table is empty")
 	}
 
-	return &record, nil
+	return &key4, nil
 }
 
 // ErrPrimaryPasswordRequired is why a protected profile's logins stay encrypted when no password was given.
@@ -120,14 +119,14 @@ func (k *key4DB) deriveKeys(primaryPassword []byte) ([][]byte, error) {
 // selectPassword uses the empty password for a profile with no primary password, else the user's once it checks out.
 // A passwordCheck that will not parse is a corrupt DB, reported as such rather than as a wrong password.
 func (k *key4DB) selectPassword(primaryPassword []byte) ([]byte, error) {
-	pbe, err := crypto.NewASN1PBE(k.passwordCheck)
+	check, err := parseEncryptedValue(k.passwordCheck)
 	if err != nil {
 		return nil, fmt.Errorf("parse key4.db password check: %w", err)
 	}
-	if passwordChecks(pbe, crypto.NSSPasswordKey(k.globalSalt, nil)) {
+	if passwordMatches(check, nssPasswordKey(k.globalSalt, nil)) {
 		return nil, nil
 	}
-	if len(primaryPassword) > 0 && passwordChecks(pbe, crypto.NSSPasswordKey(k.globalSalt, primaryPassword)) {
+	if len(primaryPassword) > 0 && passwordMatches(check, nssPasswordKey(k.globalSalt, primaryPassword)) {
 		return primaryPassword, nil
 	}
 	if len(primaryPassword) == 0 {
@@ -136,18 +135,18 @@ func (k *key4DB) selectPassword(primaryPassword []byte) ([]byte, error) {
 	return nil, errPrimaryPasswordWrong
 }
 
-// passwordChecks reports whether passwordKey decrypts the "password-check" marker the profile stored in metaData.item2.
-func passwordChecks(pbe crypto.ASN1PBE, passwordKey []byte) bool {
-	plain, err := pbe.Decrypt(passwordKey)
+// passwordMatches reports whether passwordKey decrypts the "password-check" marker the profile stored in metaData.item2.
+func passwordMatches(check encryptedValue, passwordKey []byte) bool {
+	plain, err := check.decrypt(passwordKey)
 	return err == nil && bytes.Contains(plain, []byte("password-check"))
 }
 
 func (k *key4DB) decryptPrivateKey(entry privateKey, password []byte) ([]byte, error) {
-	pbe, err := crypto.NewASN1PBE(entry.encrypted)
+	encrypted, err := parseEncryptedValue(entry.encrypted)
 	if err != nil {
 		return nil, fmt.Errorf("parse private key: %w", err)
 	}
-	derivedKey, err := pbe.Decrypt(crypto.NSSPasswordKey(k.globalSalt, password))
+	derivedKey, err := encrypted.decrypt(nssPasswordKey(k.globalSalt, password))
 	if err != nil {
 		return nil, fmt.Errorf("decrypt private key: %w", err)
 	}
@@ -167,15 +166,15 @@ type encryptedLogin struct {
 func sampleEncryptedLogins(logins []gjson.Result) []encryptedLogin {
 	var samples []encryptedLogin
 	for _, value := range logins {
-		userRaw, err := base64.StdEncoding.DecodeString(value.Get("encryptedUsername").String())
+		username, err := base64.StdEncoding.DecodeString(value.Get("encryptedUsername").String())
 		if err != nil {
 			continue
 		}
-		pwdRaw, err := base64.StdEncoding.DecodeString(value.Get("encryptedPassword").String())
+		password, err := base64.StdEncoding.DecodeString(value.Get("encryptedPassword").String())
 		if err != nil {
 			continue
 		}
-		samples = append(samples, encryptedLogin{username: userRaw, password: pwdRaw})
+		samples = append(samples, encryptedLogin{username: username, password: password})
 		if len(samples) >= 5 {
 			break
 		}
@@ -185,18 +184,18 @@ func sampleEncryptedLogins(logins []gjson.Result) []encryptedLogin {
 
 func tryDecryptLogins(masterKey []byte, samples []encryptedLogin) bool {
 	for _, login := range samples {
-		userPBE, err := crypto.NewASN1PBE(login.username)
+		username, err := parseEncryptedValue(login.username)
 		if err != nil {
 			continue
 		}
-		if _, err := userPBE.Decrypt(masterKey); err != nil {
+		if _, err := username.decrypt(masterKey); err != nil {
 			continue
 		}
-		pwdPBE, err := crypto.NewASN1PBE(login.password)
+		password, err := parseEncryptedValue(login.password)
 		if err != nil {
 			continue
 		}
-		if _, err := pwdPBE.Decrypt(masterKey); err == nil {
+		if _, err := password.decrypt(masterKey); err == nil {
 			return true
 		}
 	}

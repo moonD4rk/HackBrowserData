@@ -5,6 +5,7 @@ import (
 
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/keychain"
+	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
 type DumpOptions struct {
@@ -29,12 +30,12 @@ func Dump(ctx context.Context, options DumpOptions) (Summary, error) {
 	if len(discovery.Dirs) == 0 {
 		return Summary{DirFailures: discovery.DirFailures}, nil
 	}
-	loginKeychain := newLoginKeychain(options.Search.HomeDir, options.KeychainPasswordFunc)
+	loginKeychain := keychain.New(options.Search.HomeDir, options.KeychainPasswordFunc)
 	summary := runExport(ctx, discovery, options.Categories, secrets{
-		keySource:              machineKeys{loginKeychain: loginKeychain},
+		keySource:              machineKeys{retriever: masterkey.NewRetriever(loginKeychain)},
 		firefoxPrimaryPassword: options.FirefoxPrimaryPassword,
 		loginKeychain:          loginKeychain,
 	}, options.Output)
-	summary.KeychainErr = keychainErr(loginKeychain)
+	summary.KeychainErr = loginKeychain.Err()
 	return summary, nil
 }
