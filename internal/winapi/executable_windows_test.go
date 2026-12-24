@@ -77,8 +77,8 @@ func TestExecutablePath_InstallsElsewhereFallBackInOrder(t *testing.T) {
 
 func TestExecutablePath_NotFound(t *testing.T) {
 	_, err := executablePath("chrome.exe", nil, appPathsAt(nil), runningAt(""))
-	require.ErrorIs(t, err, ErrExecutableNotFound)
+	require.ErrorIs(t, err, errExecutableNotFound)
 
 	_, err = executablePath("", nil, appPathsAt(nil), runningAt(""))
-	require.ErrorIs(t, err, ErrExecutableNotFound)
+	require.ErrorIs(t, err, errExecutableNotFound)
 }

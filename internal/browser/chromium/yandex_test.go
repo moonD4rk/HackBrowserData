@@ -28,7 +28,7 @@ func TestDecryptYandexIntermediateKey_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestDecryptYandexIntermediateKey_CBC unseals the key as Yandex seals it on macOS (v10) and Linux (v11).
+// TestDecryptYandexIntermediateKey_CBC decrypts the key as Yandex encrypts it on macOS (v10) and Linux (v11).
 func TestDecryptYandexIntermediateKey_CBC(t *testing.T) {
 	v10Key := bytes.Repeat([]byte{0x10}, 16)
 	v11Key := bytes.Repeat([]byte{0x11}, 16)
@@ -37,7 +37,7 @@ func TestDecryptYandexIntermediateKey_CBC(t *testing.T) {
 
 	for version, key := range map[masterkey.Version][]byte{masterkey.V10: v10Key, masterkey.V11: v11Key} {
 		t.Run(string(version), func(t *testing.T) {
-			blob := wrapYandexSealedKey(sealYandexKeyCBC(t, version, key, encodeYandexKey(dataKey)))
+			blob := wrapYandexEncryptedKey(encryptYandexKeyCBC(t, version, key, encodeYandexKey(dataKey)))
 			got, err := decryptYandexIntermediateKey(masterKeys, blob)
 			require.NoError(t, err)
 			assert.Equal(t, dataKey, got)
@@ -45,10 +45,10 @@ func TestDecryptYandexIntermediateKey_CBC(t *testing.T) {
 	}
 }
 
-func TestDecryptYandexIntermediateKey_NoSealedKey(t *testing.T) {
-	_, err := decryptYandexIntermediateKey(masterkey.Set{masterkey.V10: bytes.Repeat([]byte{0x11}, 32)}, []byte("no sealed key here"))
-	if !errors.Is(err, errYandexSealedKeyNotFound) {
-		t.Fatalf("expected errYandexSealedKeyNotFound, got %v", err)
+func TestDecryptYandexIntermediateKey_NoEncryptedKey(t *testing.T) {
+	_, err := decryptYandexIntermediateKey(masterkey.Set{masterkey.V10: bytes.Repeat([]byte{0x11}, 32)}, []byte("no encrypted key here"))
+	if !errors.Is(err, errYandexEncryptedKeyNotFound) {
+		t.Fatalf("expected errYandexEncryptedKeyNotFound, got %v", err)
 	}
 }
 
@@ -56,15 +56,15 @@ func TestDecryptYandexIntermediateKey_Truncated(t *testing.T) {
 	masterKey := bytes.Repeat([]byte{0x11}, 32)
 	blob := buildYandexLocalEncryptorBlob(t, masterKey, bytes.Repeat([]byte{0x22}, yandexDataKeyLength))
 	_, err := decryptYandexIntermediateKey(masterkey.Set{masterkey.V10: masterKey}, blob[:60])
-	if !errors.Is(err, errYandexSealedKeyNotFound) {
-		t.Fatalf("expected errYandexSealedKeyNotFound, got %v", err)
+	if !errors.Is(err, errYandexEncryptedKeyNotFound) {
+		t.Fatalf("expected errYandexEncryptedKeyNotFound, got %v", err)
 	}
 }
 
 func TestDecryptYandexIntermediateKey_BadSignature(t *testing.T) {
 	masterKey := bytes.Repeat([]byte{0x11}, 32)
 	plaintext := append([]byte{0xDE, 0xAD, 0xBE, 0xEF}, bytes.Repeat([]byte{0x22}, yandexDataKeyLength)...)
-	blob := wrapYandexSealedKey(sealYandexKeyGCM(t, masterKey, plaintext))
+	blob := wrapYandexEncryptedKey(encryptYandexKeyGCM(t, masterKey, plaintext))
 
 	_, err := decryptYandexIntermediateKey(masterkey.Set{masterkey.V10: masterKey}, blob)
 	if !errors.Is(err, errYandexBadSignature) {
@@ -74,7 +74,7 @@ func TestDecryptYandexIntermediateKey_BadSignature(t *testing.T) {
 
 func TestDecryptYandexIntermediateKey_TrailingDataIgnored(t *testing.T) {
 	masterKey := bytes.Repeat([]byte{0x11}, 32)
-	blob := wrapYandexSealedKey(sealYandexKeyGCM(t, masterKey, encodeYandexKey(bytes.Repeat([]byte{0x22}, 16))))
+	blob := wrapYandexEncryptedKey(encryptYandexKeyGCM(t, masterKey, encodeYandexKey(bytes.Repeat([]byte{0x22}, 16))))
 
 	got, err := decryptYandexIntermediateKey(masterkey.Set{masterkey.V10: masterKey}, blob)
 	if err != nil {

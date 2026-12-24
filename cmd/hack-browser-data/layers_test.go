@@ -19,8 +19,8 @@ const modulePath = "github.com/moond4rk/hackbrowserdata"
 type layer struct {
 	name     string
 	packages []string
-	// sealed packages are imported only by the layer right above them, and never by each other.
-	sealed bool
+	// isolated packages are imported only by the layer right above them, and never by each other.
+	isolated bool
 }
 
 // layers runs from the top down, and a package imports only from its own layer or a lower one. Test support sits on
@@ -29,7 +29,7 @@ var layers = []layer{
 	{name: "test support", packages: []string{"internal/browser/browsertest", "internal/golden"}},
 	{name: "command", packages: []string{"cmd/hack-browser-data"}},
 	{name: "pipeline", packages: []string{"internal/app"}},
-	{name: "bases", sealed: true, packages: []string{
+	{name: "bases", isolated: true, packages: []string{
 		"internal/browser/chromium", "internal/browser/firefox", "internal/browser/safari",
 	}},
 	{name: "browser table", packages: []string{"internal/browser"}},
@@ -67,7 +67,7 @@ func TestImportsFollowTheLayers(t *testing.T) {
 			}
 			assert.GreaterOrEqualf(t, target, from, "%s (%s) imports %s from the higher %s layer",
 				packagePath, layers[from].name, importedPath, layers[target].name)
-			if layers[target].sealed {
+			if layers[target].isolated {
 				assert.Equalf(t, target-1, from, "%s imports %s, which only the %s layer may import",
 					packagePath, importedPath, layers[target-1].name)
 			}

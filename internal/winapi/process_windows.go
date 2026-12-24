@@ -9,22 +9,22 @@ import (
 )
 
 var (
-	procVirtualAllocEx        = Kernel32.NewProc("VirtualAllocEx")
-	procFlushInstructionCache = Kernel32.NewProc("FlushInstructionCache")
-	procCreateRemoteThread    = Kernel32.NewProc("CreateRemoteThread")
+	procVirtualAllocEx        = kernel32.NewProc("VirtualAllocEx")
+	procFlushInstructionCache = kernel32.NewProc("FlushInstructionCache")
+	procCreateRemoteThread    = kernel32.NewProc("CreateRemoteThread")
 )
 
 // These procs are never called here: the injector passes their addresses to the loader in the target process.
 var (
-	procLoadLibraryA   = Kernel32.NewProc("LoadLibraryA")
-	procGetProcAddress = Kernel32.NewProc("GetProcAddress")
-	procVirtualAlloc   = Kernel32.NewProc("VirtualAlloc")
-	procVirtualProtect = Kernel32.NewProc("VirtualProtect")
-	procNtFlushIC      = Ntdll.NewProc("NtFlushInstructionCache")
+	procLoadLibraryA   = kernel32.NewProc("LoadLibraryA")
+	procGetProcAddress = kernel32.NewProc("GetProcAddress")
+	procVirtualAlloc   = kernel32.NewProc("VirtualAlloc")
+	procVirtualProtect = kernel32.NewProc("VirtualProtect")
+	procNtFlushIC      = ntdll.NewProc("NtFlushInstructionCache")
 )
 
 func VirtualAllocEx(proc windows.Handle, size uintptr, flAllocType, flProtect uint32) (uintptr, error) {
-	return CallBoolErr(procVirtualAllocEx,
+	return callBoolErr(procVirtualAllocEx,
 		uintptr(proc), 0, size,
 		uintptr(flAllocType), uintptr(flProtect),
 	)
@@ -32,13 +32,13 @@ func VirtualAllocEx(proc windows.Handle, size uintptr, flAllocType, flProtect ui
 
 // FlushInstructionCache is required after writing code: amd64 happens to be coherent, but the API contract is not.
 func FlushInstructionCache(proc windows.Handle, addr, size uintptr) error {
-	_, err := CallBoolErr(procFlushInstructionCache, uintptr(proc), addr, size)
+	_, err := callBoolErr(procFlushInstructionCache, uintptr(proc), addr, size)
 	return err
 }
 
 // CreateRemoteThread returns a thread handle the caller must close.
 func CreateRemoteThread(proc windows.Handle, startAddr, param uintptr) (windows.Handle, error) {
-	h, err := CallBoolErr(procCreateRemoteThread,
+	h, err := callBoolErr(procCreateRemoteThread,
 		uintptr(proc), 0, 0,
 		startAddr, param, 0, 0,
 	)
@@ -56,7 +56,7 @@ func AddrVirtualAlloc() uintptr            { return procVirtualAlloc.Addr() }
 func AddrVirtualProtect() uintptr          { return procVirtualProtect.Addr() }
 func AddrNtFlushInstructionCache() uintptr { return procNtFlushIC.Addr() }
 
-func EnumProcesses() ([]uint32, error) {
+func enumProcesses() ([]uint32, error) {
 	size := uint32(1024)
 	for {
 		pids := make([]uint32, size)
@@ -76,8 +76,8 @@ func EnumProcesses() ([]uint32, error) {
 	}
 }
 
-// QueryFullProcessImageName needs only PROCESS_QUERY_LIMITED_INFORMATION, which non-admin callers can get.
-func QueryFullProcessImageName(h windows.Handle) (string, error) {
+// queryFullProcessImageName needs only PROCESS_QUERY_LIMITED_INFORMATION, which non-admin callers can get.
+func queryFullProcessImageName(h windows.Handle) (string, error) {
 	buf := make([]uint16, windows.MAX_PATH)
 	size := uint32(len(buf))
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err != nil {

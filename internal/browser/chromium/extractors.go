@@ -11,25 +11,25 @@ import (
 )
 
 var (
-	localState             = browser.Source{RelativePath: "Local State", FromUserDataDir: true}
-	loginData              = browser.Source{RelativePath: "Login Data", Optional: true, Sealed: true}
-	accountLoginData       = browser.Source{RelativePath: "Login Data For Account", Optional: true, Sealed: true} // the signed-in account's
-	legacyCookies          = browser.Source{RelativePath: "Cookies", Sealed: true}
-	cookies                = browser.Source{RelativePath: "Network/Cookies", Sealed: true, Fallbacks: []browser.Source{legacyCookies}}
-	sealedBookmarks        = browser.Source{RelativePath: "EncryptedBookmarks2", Sealed: true} // the Bookmarks JSON, sealed as one value
-	bookmarks              = browser.Source{RelativePath: "Bookmarks", Optional: true, Fallbacks: []browser.Source{sealedBookmarks}}
-	sealedAccountBookmarks = browser.Source{RelativePath: "EncryptedAccountBookmarks2", Sealed: true}
-	accountBookmarks       = browser.Source{
-		RelativePath: "AccountBookmarks", Optional: true, Fallbacks: []browser.Source{sealedAccountBookmarks},
+	localState                = browser.Source{RelativePath: "Local State", FromUserDataDir: true}
+	loginData                 = browser.Source{RelativePath: "Login Data", Optional: true, Encrypted: true}
+	accountLoginData          = browser.Source{RelativePath: "Login Data For Account", Optional: true, Encrypted: true} // the signed-in one's
+	legacyCookies             = browser.Source{RelativePath: "Cookies", Encrypted: true}
+	cookies                   = browser.Source{RelativePath: "Network/Cookies", Encrypted: true, Fallbacks: []browser.Source{legacyCookies}}
+	encryptedBookmarks        = browser.Source{RelativePath: "EncryptedBookmarks2", Encrypted: true} // the Bookmarks JSON as one value
+	bookmarks                 = browser.Source{RelativePath: "Bookmarks", Optional: true, Fallbacks: []browser.Source{encryptedBookmarks}}
+	encryptedAccountBookmarks = browser.Source{RelativePath: "EncryptedAccountBookmarks2", Encrypted: true}
+	accountBookmarks          = browser.Source{
+		RelativePath: "AccountBookmarks", Optional: true, Fallbacks: []browser.Source{encryptedAccountBookmarks},
 	}
 	history           = browser.Source{RelativePath: "History"}
-	webData           = browser.Source{RelativePath: "Web Data", Sealed: true}
+	webData           = browser.Source{RelativePath: "Web Data", Encrypted: true}
 	securePreferences = browser.Source{RelativePath: "Secure Preferences"}
 	preferences       = browser.Source{RelativePath: "Preferences", Optional: true}
 	localStorage      = browser.Source{RelativePath: "Local Storage/leveldb", IsDir: true}
 	sessionStorage    = browser.Source{RelativePath: "Session Storage", IsDir: true}
-	yaPassmanData     = browser.Source{RelativePath: "Ya Passman Data", Sealed: true}
-	yaCreditCards     = browser.Source{RelativePath: "Ya Credit Cards", Sealed: true}
+	yaPassmanData     = browser.Source{RelativePath: "Ya Passman Data", Encrypted: true}
+	yaCreditCards     = browser.Source{RelativePath: "Ya Credit Cards", Encrypted: true}
 )
 
 // extractor is how one category is read: the files it needs, and how it parses them with the dir's master keys.
@@ -42,7 +42,7 @@ var defaultExtractors = map[category.Category]extractor{
 	category.Password:       newDecryptingExtractor(extractPasswords, loginData, accountLoginData),
 	category.Cookie:         newDecryptingExtractor(extractCookies, cookies),
 	category.Bookmark:       newDecryptingExtractor(extractBookmarks, bookmarks, accountBookmarks),
-	category.History:        newPlainExtractor(extractHistories, history),
+	category.History:        newPlainExtractor(extractHistory, history),
 	category.Download:       newPlainExtractor(extractDownloads, history),
 	category.CreditCard:     newDecryptingExtractor(extractCreditCards, webData),
 	category.Extension:      newExtensionExtractor(extensionSettingsKeys...),
@@ -52,29 +52,29 @@ var defaultExtractors = map[category.Category]extractor{
 
 // Sources lists the files dataCategory is read from in any profile of dir; the dir's browser may not support it.
 func Sources(dir browser.UserDataDir, dataCategory category.Category) (sources []browser.Source, supported bool) {
-	extractor, ok := dirExtractors(dir)[dataCategory]
-	return extractor.sources, ok
+	categoryExtractor, ok := dirExtractors(dir)[dataCategory]
+	return categoryExtractor.sources, ok
 }
 
 // Extract decrypts with masterKeys, which lack each key version that could not be retrieved.
 func Extract(captured browser.ProfileSnapshot, masterKeys masterkey.Set, dataCategory category.Category, out browser.Collector) error {
-	extractor, ok := dirExtractors(captured.UserDataDir)[dataCategory]
+	categoryExtractor, ok := dirExtractors(captured.UserDataDir)[dataCategory]
 	if !ok {
 		return fmt.Errorf("%s has no %s extractor", captured.UserDataDir.Browser.Name, dataCategory)
 	}
-	return extractor.extract(captured, masterKeys, out)
+	return categoryExtractor.extract(captured, masterKeys, out)
 }
 
 func dirExtractors(dir browser.UserDataDir) map[category.Category]extractor {
 	extractors := make(map[category.Category]extractor, len(defaultExtractors))
-	for dataCategory, extractor := range defaultExtractors {
-		extractors[dataCategory] = extractor
+	for dataCategory, categoryExtractor := range defaultExtractors {
+		extractors[dataCategory] = categoryExtractor
 	}
-	if fork, ok := findFork(dir); ok {
-		for dataCategory, extractor := range fork.extractors {
-			extractors[dataCategory] = extractor
+	if known, ok := findFork(dir); ok {
+		for dataCategory, categoryExtractor := range known.extractors {
+			extractors[dataCategory] = categoryExtractor
 		}
-		for _, dataCategory := range fork.unsupported {
+		for _, dataCategory := range known.unsupported {
 			delete(extractors, dataCategory)
 		}
 	}

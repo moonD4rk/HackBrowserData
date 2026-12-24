@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-var ErrExecutableNotFound = errors.New("browser executable not found")
+var errExecutableNotFound = errors.New("browser executable not found")
 
 // ExecutablePath tries the vendor's install locations first, since vendors share names such as browser.exe.
 func ExecutablePath(exeName string, fallbacks []string) (string, error) {
@@ -24,11 +24,11 @@ func executablePath(exeName string, fallbacks []string, lookupAppPath func(strin
 	findRunningPath func(string) string,
 ) (string, error) {
 	if exeName == "" {
-		return "", fmt.Errorf("%w: no executable name", ErrExecutableNotFound)
+		return "", fmt.Errorf("%w: no executable name", errExecutableNotFound)
 	}
 
 	for _, candidate := range fallbacks {
-		expanded, err := ExpandEnvString(candidate)
+		expanded, err := expandEnvString(candidate)
 		if err != nil {
 			continue
 		}
@@ -49,12 +49,12 @@ func executablePath(exeName string, fallbacks []string, lookupAppPath func(strin
 	}
 
 	return "", fmt.Errorf("%w: %q (no install location, registry miss, no running process)",
-		ErrExecutableNotFound, exeName)
+		errExecutableNotFound, exeName)
 }
 
 // runningProcessPath is a best-effort last probe for portable installs missing from App Paths, so it ignores errors.
 func runningProcessPath(exeName string) string {
-	pids, err := EnumProcesses()
+	pids, err := enumProcesses()
 	if err != nil {
 		return ""
 	}
@@ -66,7 +66,7 @@ func runningProcessPath(exeName string) string {
 		if err != nil {
 			continue
 		}
-		path, err := QueryFullProcessImageName(h)
+		path, err := queryFullProcessImageName(h)
 		_ = windows.CloseHandle(h)
 		if err != nil || path == "" {
 			continue

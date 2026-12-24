@@ -17,7 +17,7 @@ func setupSafariHistoryDB(t *testing.T) string {
 		insertHistoryItem(1, "https://github.com", "github.com", 100),
 		insertHistoryItem(2, "https://go.dev", "go.dev", 50),
 		insertHistoryItem(3, "https://example.com", "example.com", 200),
-		// Item 1 has two visits — extractHistories must deduplicate.
+		// Item 1 has two visits — extractHistory must deduplicate.
 		insertHistoryVisit(1, 1, 704067600.0, "GitHub"),
 		insertHistoryVisit(2, 1, 705067600.0, "GitHub - Latest"),
 		insertHistoryVisit(3, 2, 703067600.0, "The Go Programming Language"),
@@ -25,11 +25,11 @@ func setupSafariHistoryDB(t *testing.T) string {
 	)
 }
 
-func TestExtractHistories(t *testing.T) {
+func TestExtractHistory(t *testing.T) {
 	path := setupSafariHistoryDB(t)
 
 	var out browsertest.Collector
-	err := extractHistories(path, &out)
+	err := extractHistory(path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -45,11 +45,11 @@ func TestExtractHistories(t *testing.T) {
 	assert.False(t, got[2].LastVisit.IsZero())
 }
 
-func TestExtractHistories_Dedup(t *testing.T) {
+func TestExtractHistory_Dedup(t *testing.T) {
 	path := setupSafariHistoryDB(t)
 
 	var out browsertest.Collector
-	err := extractHistories(path, &out)
+	err := extractHistory(path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	// 3 history_items, not 4 visits.
@@ -68,7 +68,7 @@ func TestExtractHistories_Dedup(t *testing.T) {
 	t.Fatal("expected https://github.com in results")
 }
 
-func TestExtractHistories_NullTitle(t *testing.T) {
+func TestExtractHistory_NullTitle(t *testing.T) {
 	path := createTestDB(t, "History.db",
 		[]string{safariHistoryItemsSchema, safariHistoryVisitsSchema},
 		insertHistoryItem(1, "https://null.test", "null.test", 1),
@@ -77,7 +77,7 @@ func TestExtractHistories_NullTitle(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	err := extractHistories(path, &out)
+	err := extractHistory(path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)

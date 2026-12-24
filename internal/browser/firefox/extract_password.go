@@ -50,6 +50,14 @@ func extractPasswords(captured browser.ProfileSnapshot, primaryPassword string, 
 	return browser.CheckJSON(path, data)
 }
 
+func profileKey(captured browser.ProfileSnapshot, loginsPath, primaryPassword string) ([]byte, error) {
+	key4Path, err := captured.Path(keyStore)
+	if err != nil {
+		return nil, err
+	}
+	return retrieveMasterKey(key4Path, loginsPath, []byte(primaryPassword))
+}
+
 func decryptLogins(logins []gjson.Result, key []byte, out browser.Collector) {
 	for _, value := range logins {
 		url := value.Get("formSubmitURL").String()

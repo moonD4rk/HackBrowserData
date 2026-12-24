@@ -45,7 +45,7 @@ func ValidateList(flags ListFlags) (ListOptions, error) {
 type RecordCount struct {
 	Extraction
 	Outcome Outcome // never OutcomePartial
-	Records int     // leaves out what a sealed file holds
+	Records int     // leaves out what an encrypted file holds
 	Err     error   // set when Outcome is OutcomeError
 }
 
@@ -66,7 +66,7 @@ func List(ctx context.Context, options ListOptions) (Discovery, []RecordCount, e
 }
 
 // newRecordCounts drops what a keyless run reports about decryption: every encrypted value fails in it by design, and
-// so does a file sealed whole.
+// so does a file encrypted whole.
 func newRecordCounts(results []Result) []RecordCount {
 	counts := make([]RecordCount, len(results))
 	for i, result := range results {
@@ -75,7 +75,7 @@ func newRecordCounts(results []Result) []RecordCount {
 		case outcome == OutcomePartial:
 			outcome = OutcomeOK
 		case errors.Is(err, chromium.ErrNoMasterKey):
-			outcome, err = OutcomeSealed, nil
+			outcome, err = OutcomeEncrypted, nil
 		}
 		counts[i] = RecordCount{Extraction: result.Extraction, Outcome: outcome, Records: result.Records, Err: err}
 	}

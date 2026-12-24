@@ -1,5 +1,9 @@
 package browser
 
+import (
+	"fmt"
+)
+
 // DiscoverOptions is everything discovery would otherwise read from the environment.
 type DiscoverOptions struct {
 	HomeDir     string // the user's home directory; tests pass a temp dir
@@ -25,4 +29,12 @@ type Profile struct {
 	Name         string
 	RelativePath string // slash-separated, relative to UserDataDir.Path; "" when the user data dir itself is the profile
 	UUID         string // set on a named Safari profile, whose website data and downloads are filed under it
+}
+
+// UserDataDirID numbers by path order among a browser's user data dirs, so IDs stay the same from run to run.
+func (b Browser) UserDataDirID(index int) UserDataDirID {
+	if index == 0 {
+		return UserDataDirID(b.Name)
+	}
+	return UserDataDirID(fmt.Sprintf("%s-%d", b.Name, index+1))
 }

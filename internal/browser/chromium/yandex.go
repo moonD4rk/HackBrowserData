@@ -49,7 +49,7 @@ func yandexCardAAD(guid string, keyID []byte) []byte {
 	return out
 }
 
-// errYandexMasterPasswordSet fails the extraction; unsealing a master-password profile is deferred.
+// errYandexMasterPasswordSet fails the extraction; decrypting a master-password profile is deferred.
 var errYandexMasterPasswordSet = errors.New("yandex: profile protected by master password, skipping")
 
 func loadYandexDataKey(dbPath string, masterKeys masterkey.Set) ([]byte, error) {
@@ -80,11 +80,11 @@ func loadYandexDataKey(dbPath string, masterKeys masterkey.Set) ([]byte, error) 
 
 // hasMasterPassword: missing table (Ya Credit Cards) or empty sealed_key both mean false.
 func hasMasterPassword(database *sql.DB) bool {
-	var sealed sql.NullString
-	if err := database.QueryRow("SELECT sealed_key FROM active_keys").Scan(&sealed); err != nil {
+	var sealedKey sql.NullString
+	if err := database.QueryRow("SELECT sealed_key FROM active_keys").Scan(&sealedKey); err != nil {
 		return false
 	}
-	return sealed.Valid && strings.TrimSpace(sealed.String) != ""
+	return sealedKey.Valid && strings.TrimSpace(sealedKey.String) != ""
 }
 
 // yandexSignature is the protobuf wire-format header (field1 varint=1, field2 len=32) on every wrapped key.
@@ -93,28 +93,28 @@ var yandexSignature = []byte{0x08, 0x01, 0x12, 0x20}
 const yandexDataKeyLength = 32
 
 var (
-	errYandexSealedKeyNotFound = errors.New("yandex: sealed key not found in local_encryptor_data")
-	errYandexBadSignature      = errors.New("yandex: invalid protobuf signature on decrypted key")
-	errYandexKeyTooShort       = errors.New("yandex: decrypted intermediate key shorter than 32 bytes")
+	errYandexEncryptedKeyNotFound = errors.New("yandex: encrypted key not found in local_encryptor_data")
+	errYandexBadSignature         = errors.New("yandex: invalid protobuf signature on decrypted key")
+	errYandexKeyTooShort          = errors.New("yandex: decrypted intermediate key shorter than 32 bytes")
 )
 
 const (
-	yandexKeyEntryField  = 2
-	yandexSealedKeyField = 2
+	yandexKeyEntryField     = 2
+	yandexEncryptedKeyField = 2
 )
 
-// decryptYandexIntermediateKey leaves the cipher to the version prefix the sealed key carries, as any value does.
+// decryptYandexIntermediateKey leaves the cipher to the version prefix the encrypted key carries, as any value does.
 func decryptYandexIntermediateKey(masterKeys masterkey.Set, blob []byte) ([]byte, error) {
 	keyEntry, ok := findProtobufBytes(blob, yandexKeyEntryField)
 	if !ok {
-		return nil, errYandexSealedKeyNotFound
+		return nil, errYandexEncryptedKeyNotFound
 	}
-	sealedKey, ok := findProtobufBytes(keyEntry, yandexSealedKeyField)
+	encryptedKey, ok := findProtobufBytes(keyEntry, yandexEncryptedKeyField)
 	if !ok {
-		return nil, errYandexSealedKeyNotFound
+		return nil, errYandexEncryptedKeyNotFound
 	}
 
-	plaintext, err := decryptValue(masterKeys, sealedKey)
+	plaintext, err := decryptValue(masterKeys, encryptedKey)
 	if err != nil {
 		return nil, err
 	}

@@ -53,7 +53,7 @@ func TestDecryptValue_V10(t *testing.T) {
 	}
 }
 
-// TestDecryptValue_V10_CrossHostGCM decrypts a v10 value sealed with a 32-byte key, as on Windows, on any host.
+// TestDecryptValue_V10_CrossHostGCM decrypts a v10 value encrypted with a 32-byte key, as on Windows, on any host.
 func TestDecryptValue_V10_CrossHostGCM(t *testing.T) {
 	aesKey := []byte("0123456789abcdef0123456789abcdef") // 32 bytes
 	plaintext := []byte("v10_cross_host")
@@ -68,7 +68,7 @@ func TestDecryptValue_V10_CrossHostGCM(t *testing.T) {
 	assert.Equal(t, plaintext, got)
 }
 
-// TestDecryptValue_V12 seals a value as Chromium's SecretPortalKeyProvider does and decrypts it via the V12 slot.
+// TestDecryptValue_V12 encrypts a value as Chromium's SecretPortalKeyProvider does and decrypts it via the V12 slot.
 func TestDecryptValue_V12(t *testing.T) {
 	key := []byte("0123456789abcdef0123456789abcdef") // 32-byte HKDF-SHA256 output
 	plaintext := []byte("portal_cookie_value")
@@ -238,8 +238,8 @@ func TestDecryptCBC_EmptyKeyFallback(t *testing.T) {
 func TestDecryptValue_MissingKeyNamesTheVersion(t *testing.T) {
 	v10Only := masterkey.Set{masterkey.V10: testAESKey}
 	for _, version := range []masterkey.Version{masterkey.V11, masterkey.V12, masterkey.V20} {
-		sealed := append([]byte(version), bytes.Repeat([]byte{0x42}, 32)...)
-		_, err := decryptValue(v10Only, sealed)
+		ciphertext := append([]byte(version), bytes.Repeat([]byte{0x42}, 32)...)
+		_, err := decryptValue(v10Only, ciphertext)
 		require.ErrorIs(t, err, ErrNoMasterKey)
 		require.EqualError(t, err, "no master key for "+string(version))
 	}

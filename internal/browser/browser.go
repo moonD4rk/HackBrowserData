@@ -2,7 +2,6 @@
 package browser
 
 import (
-	"fmt"
 	"sort"
 
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
@@ -58,14 +57,6 @@ func Names() []string {
 	}
 	sort.Strings(names)
 	return names
-}
-
-// UserDataDirID numbers by path order among a browser's user data dirs, so IDs stay the same from run to run.
-func (b Browser) UserDataDirID(index int) UserDataDirID {
-	if index == 0 {
-		return UserDataDirID(b.Name)
-	}
-	return UserDataDirID(fmt.Sprintf("%s-%d", b.Name, index+1))
 }
 
 // Lookup finds a browser by name in the whole table, whatever the OS, so restore resolves another host's vaults.

@@ -9,6 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
+
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
+	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 )
 
 // Real Firefox schemas from sqlite3 .schema, so the queries are tested against the columns browsers have.
@@ -161,4 +164,19 @@ func createTestJSON(t *testing.T, name, content string) string {
 	path := filepath.Join(t.TempDir(), name)
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 	return path
+}
+
+func snapshotOf(t *testing.T, files map[string]string) snapshot.Snapshot {
+	t.Helper()
+	root := t.TempDir()
+	for relativePath, fixturePath := range files {
+		dir := filepath.Join(root, "firefox", filepath.Dir(filepath.FromSlash(relativePath)))
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+		installFile(t, dir, fixturePath, filepath.Base(relativePath))
+	}
+	return snapshot.Open(root).Snapshot("firefox")
+}
+
+func profileP(dirSnapshot snapshot.Snapshot) browser.ProfileSnapshot {
+	return browser.NewProfileSnapshot(browser.UserDataDir{Browser: testBrowser()}, browser.Profile{Name: "p", RelativePath: "p"}, dirSnapshot)
 }

@@ -8,11 +8,10 @@ import (
 	"fmt"
 
 	"github.com/moond4rk/hackbrowserdata/internal/crypto"
-
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
-// decryptValue fails only the values sealed under a version whose key is missing, since a profile can mix versions.
+// decryptValue fails only the values encrypted under a version whose key is missing, since a profile can mix versions.
 func decryptValue(masterKeys masterkey.Set, ciphertext []byte) ([]byte, error) {
 	if len(ciphertext) == 0 {
 		return nil, nil
@@ -24,7 +23,7 @@ func decryptValue(masterKeys masterkey.Set, ciphertext []byte) ([]byte, error) {
 	var err error
 	switch version {
 	case masterkey.V10:
-		// Key length tells which platform sealed v10: 32 bytes is GCM, 16 is CBC, so a key from another OS still works.
+		// Key length tells which platform encrypted v10: 32 bytes is GCM, 16 is CBC, so a key from another OS still works.
 		if len(key) == 32 {
 			plaintext, err = decryptGCM(key, ciphertext)
 		} else {
@@ -39,7 +38,7 @@ func decryptValue(masterKeys masterkey.Set, ciphertext []byte) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("unsupported cipher version: %s", version)
 	}
-	// The key is tried even when missing, since decryptCBC still opens a value sealed with the empty password.
+	// The key is tried even when missing, since decryptCBC still opens a value encrypted with the empty password.
 	if err != nil && len(key) == 0 {
 		return nil, fmt.Errorf("%w for %s", ErrNoMasterKey, version)
 	}
@@ -47,7 +46,7 @@ func decryptValue(masterKeys masterkey.Set, ciphertext []byte) ([]byte, error) {
 }
 
 const (
-	// unversioned is a value without a version prefix, which Chromium on Windows sealed with DPAPI.
+	// unversioned is a value without a version prefix, which Chromium on Windows encrypted with DPAPI.
 	unversioned masterkey.Version = ""
 
 	versionPrefixLength = 3
@@ -69,7 +68,7 @@ func isDigit(b byte) bool {
 	return '0' <= b && b <= '9'
 }
 
-// ErrNoMasterKey fails what a missing key leaves sealed; list's keyless count says nothing of a file it fails whole.
+// ErrNoMasterKey fails what a missing key leaves encrypted; list's keyless count says nothing of a file it fails whole.
 var ErrNoMasterKey = errors.New("no master key")
 
 var errShortCiphertext = errors.New("ciphertext too short")

@@ -1,3 +1,4 @@
+// Package category names the kinds of browser data, which the -c flag and the output files are named for.
 package category
 
 import "fmt"

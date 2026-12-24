@@ -168,7 +168,7 @@ func TestPlanExtractions_UnreadableFileIsAnError(t *testing.T) {
 }
 
 // TestPlanExtractions_BookmarkFileDecidesTheKeys covers Chromium's move to EncryptedBookmarks2: a profile that still
-// has Bookmarks is read from it with no key, and only one left with the sealed file costs a key retrieval.
+// has Bookmarks is read from it with no key, and only one left with the encrypted file costs a key retrieval.
 func TestPlanExtractions_BookmarkFileDecidesTheKeys(t *testing.T) {
 	path := t.TempDir()
 	touch(t, path, "Local State")

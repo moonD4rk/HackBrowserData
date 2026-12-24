@@ -9,7 +9,7 @@ import (
 
 const historyQuery = `SELECT url, title, visit_count, last_visit_time FROM urls`
 
-func extractHistories(path string, out browser.Collector) error {
+func extractHistory(path string, out browser.Collector) error {
 	database, err := sqlitex.Open(path)
 	if err != nil {
 		return err

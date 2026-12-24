@@ -2,12 +2,15 @@ package safari
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
+
+var errNoKeychain = errors.New("no login keychain")
 
 // extractPasswords reads no file, so it always runs; a locked keychain's logins lack a password and count as failures.
 func extractPasswords(ctx context.Context, _ browser.ProfileSnapshot, loginKeychain LoginKeychain, out browser.Collector) error {

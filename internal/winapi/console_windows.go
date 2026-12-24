@@ -3,8 +3,8 @@
 package winapi
 
 var (
-	procGetConsoleWindow = Kernel32.NewProc("GetConsoleWindow")
-	procShowWindow       = User32.NewProc("ShowWindow")
+	procGetConsoleWindow = kernel32.NewProc("GetConsoleWindow")
+	procShowWindow       = user32.NewProc("ShowWindow")
 )
 
 const swHide = 0
