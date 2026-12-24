@@ -33,6 +33,10 @@ jobs:
         if: matrix.os != 'windows-latest'
         run: go test -v -race -coverprofile=coverage.out ./...
 
+      - name: Vet the keychain gcore dump, which the default build leaves out
+        if: matrix.os == 'macos-latest'
+        run: go vet -tags keychain_gcore ./...
+
       - name: Upload coverage
         if: matrix.os == 'ubuntu-latest'
         uses: codecov/codecov-action@v7

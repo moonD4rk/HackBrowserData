@@ -32,7 +32,7 @@ type lookup struct {
 // errNotApplicable is a lookup's way of stepping aside; it never counts as a failure.
 var errNotApplicable = errors.New("retriever not applicable")
 
-var errStorageNotFound = errors.New("not found in credential store") //nolint:unused // only used on darwin and linux
+var errStorageNotFound = errors.New("not found in credential store") //nolint:unused // only used on linux
 
 // LoginKeychain is what key retrieval reads from the run's login keychain, on macOS.
 type LoginKeychain interface {

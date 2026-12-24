@@ -182,7 +182,7 @@ linters:
       - legacy
     rules:
       # The Windows API and ABE packages keep their short names until they get their own pass.
-      - path: internal/(winapi|abe)/|internal/masterkey/(abe_windows|gcoredump_darwin)\.go
+      - path: internal/(winapi|abe)/|internal/masterkey/abe_windows\.go|internal/keychain/gcoredump_darwin\.go
         linters:
           - varnamelen
       - path: _test\.go
@@ -208,7 +208,7 @@ linters:
       - text: "SELECT"
         linters:
           - gosec
-      - path: "masterkey/gcoredump_darwin.go"
+      - path: "keychain/gcoredump_darwin.go"
         linters:
           - gocognit
       - path-except: "^internal/(record|masterkey)/"

