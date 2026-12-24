@@ -7,6 +7,6 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
-func RetrieveKeys(ctx context.Context, loginKeychain masterkey.LoginKeychain, dir browser.UserDataDir) masterkey.Retrieval {
-	return masterkey.RetrieveAll(ctx, masterkey.Locator{SecretLabel: dir.Browser.Darwin.KeychainAccount, Keychain: loginKeychain})
+func RetrieveKeys(ctx context.Context, retriever *masterkey.Retriever, dir browser.UserDataDir) masterkey.Retrieval {
+	return retriever.Retrieve(ctx, dir.Browser.Darwin.KeychainAccount)
 }

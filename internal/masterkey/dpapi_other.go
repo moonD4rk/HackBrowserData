@@ -2,11 +2,8 @@
 
 package masterkey
 
-import (
-	"fmt"
-	"runtime"
-)
+import "errors"
 
 func DecryptDPAPI(_ []byte) ([]byte, error) {
-	return nil, fmt.Errorf("DPAPI on %s: %w", runtime.GOOS, errNotApplicable)
+	return nil, errors.New("DPAPI values open only on Windows")
 }

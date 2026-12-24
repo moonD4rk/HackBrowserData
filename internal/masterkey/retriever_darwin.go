@@ -5,12 +5,10 @@ package masterkey
 import (
 	"bytes"
 	"context"
-	"crypto/sha1"
 	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/moond4rk/keychainbreaker"
@@ -19,44 +17,57 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 )
 
-// darwinParams follow Chromium's os_crypt_mac.mm:
+// pbkdf2Iterations follows Chromium's os_crypt_mac.mm:
 // https://source.chromium.org/chromium/chromium/src/+/master:components/os_crypt/os_crypt_mac.mm;l=157
-var darwinParams = pbkdf2Params{
-	salt:       []byte("saltysalt"),
-	iterations: 1003,
-	keySize:    16,
-	newHash:    sha1.New,
-}
+const pbkdf2Iterations = 1003
 
 const securityCmdTimeout = 30 * time.Second
 
-// platformRetrievers stop at the first success; the security CLI goes last because it may prompt.
-var platformRetrievers = []keyRetriever{
-	&gcoredumpRetriever{},
-	keychainRetriever{},
-	&securityRetriever{cache: make(map[string]securityResult)},
+// Retriever finds the master keys of one run's browsers. It keeps the answers of the lookups that are slow or prompt,
+// so each is asked once, however many user data dirs need the same key.
+type Retriever struct {
+	keychain LoginKeychain
+	dump     *keychainDump // nil until the first lookup
+	answers  map[string]commandAnswer
 }
 
-// gcoredumpRetriever reads records once (sync.Once), so the dump runs a single time for all browsers.
-type gcoredumpRetriever struct {
-	once    sync.Once
+type keychainDump struct {
 	records []keychainbreaker.GenericPassword
 	err     error
 }
 
-func (*gcoredumpRetriever) Version() Version { return V10 }
+// commandAnswer is what the security command said about one keychain account.
+type commandAnswer struct {
+	key []byte
+	err error
+}
 
-// Retrieve steps aside on failure: the common "needs root" case isn't warning-worthy and would drown real warnings.
-func (r *gcoredumpRetriever) Retrieve(_ context.Context, locator Locator) ([]byte, error) {
-	r.once.Do(func() {
-		r.records, r.err = decryptKeychainRecords()
+// NewRetriever takes the run's login keychain; nil leaves its keys to the other lookups.
+func NewRetriever(loginKeychain LoginKeychain) *Retriever {
+	return &Retriever{keychain: loginKeychain, answers: make(map[string]commandAnswer)}
+}
+
+// Retrieve finds the v10 key, the only one on macOS. The security command goes last, because it may prompt.
+func (r *Retriever) Retrieve(ctx context.Context, keychainAccount string) Retrieval {
+	return retrieveAll([]lookup{
+		{V10, "securityd dump", func() ([]byte, error) { return r.lookupDump(keychainAccount) }},
+		{V10, "login keychain", func() ([]byte, error) { return r.lookupKeychain(ctx, keychainAccount) }},
+		{V10, "security command", func() ([]byte, error) { return r.askSecurityCommand(ctx, keychainAccount) }},
 	})
-	if r.err != nil {
-		log.Debugf("gcoredump: %v", r.err)
+}
+
+// lookupDump steps aside on failure: the common "needs root" case isn't warning-worthy and would drown real warnings.
+func (r *Retriever) lookupDump(keychainAccount string) ([]byte, error) {
+	if r.dump == nil {
+		records, err := decryptKeychainRecords()
+		r.dump = &keychainDump{records: records, err: err}
+	}
+	if r.dump.err != nil {
+		log.Debugf("gcoredump: %v", r.dump.err)
 		return nil, errNotApplicable
 	}
 
-	key, err := findStorageKey(r.records, locator.SecretLabel)
+	key, err := findStorageKey(r.dump.records, keychainAccount)
 	if err != nil {
 		log.Debugf("gcoredump: %v", err)
 		return nil, errNotApplicable
@@ -64,67 +75,46 @@ func (r *gcoredumpRetriever) Retrieve(_ context.Context, locator Locator) ([]byt
 	return key, nil
 }
 
-func findStorageKey(records []keychainbreaker.GenericPassword, storage string) ([]byte, error) {
+func findStorageKey(records []keychainbreaker.GenericPassword, keychainAccount string) ([]byte, error) {
 	for _, genericPassword := range records {
-		if genericPassword.Account == storage {
-			return darwinParams.deriveKey(genericPassword.Password), nil
+		if genericPassword.Account == keychainAccount {
+			return deriveKey(genericPassword.Password), nil
 		}
 	}
-	return nil, fmt.Errorf("%q: %w", storage, errStorageNotFound)
+	return nil, fmt.Errorf("%q: %w", keychainAccount, errStorageNotFound)
 }
 
-// keychainRetriever steps aside without a keychain or with a locked one; the keychain reports why once for the run.
-type keychainRetriever struct{}
-
-func (keychainRetriever) Version() Version { return V10 }
-
-func (keychainRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, error) {
-	if locator.Keychain == nil {
+// lookupKeychain steps aside without a keychain or with a locked one; the keychain reports why once for the run.
+func (r *Retriever) lookupKeychain(ctx context.Context, keychainAccount string) ([]byte, error) {
+	if r.keychain == nil {
 		return nil, errNotApplicable
 	}
-	secret, err := locator.Keychain.GenericPassword(ctx, locator.SecretLabel)
+	secret, err := r.keychain.GenericPassword(ctx, keychainAccount)
 	if errors.Is(err, keychain.ErrLocked) {
 		return nil, errNotApplicable
 	}
 	if err != nil {
 		return nil, err
 	}
-	return darwinParams.deriveKey(secret), nil
+	return deriveKey(secret), nil
 }
 
-// securityRetriever caches results per storage name, so each browser's key is fetched, and prompted for, once.
-type securityRetriever struct {
-	mutex sync.Mutex
-	cache map[string]securityResult
-}
-
-type securityResult struct {
-	key []byte
-	err error
-}
-
-func (*securityRetriever) Version() Version { return V10 }
-
-func (r *securityRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, error) {
-	storage := locator.SecretLabel
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
-
-	if cached, ok := r.cache[storage]; ok {
-		return cached.key, cached.err
+// askSecurityCommand asks once per account: a second dir with the same one would prompt again.
+func (r *Retriever) askSecurityCommand(ctx context.Context, keychainAccount string) ([]byte, error) {
+	if answer, ok := r.answers[keychainAccount]; ok {
+		return answer.key, answer.err
 	}
-
-	key, err := r.retrieveKeyOnce(ctx, storage)
-	r.cache[storage] = securityResult{key: key, err: err}
+	key, err := runSecurityCommand(ctx, keychainAccount)
+	r.answers[keychainAccount] = commandAnswer{key: key, err: err}
 	return key, err
 }
 
-func (r *securityRetriever) retrieveKeyOnce(ctx context.Context, storage string) ([]byte, error) {
+func runSecurityCommand(ctx context.Context, keychainAccount string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, securityCmdTimeout)
 	defer cancel()
 
 	var stdout, stderr bytes.Buffer
-	command := exec.CommandContext(ctx, "security", "find-generic-password", "-wa", strings.TrimSpace(storage)) //nolint:gosec
+	command := exec.CommandContext(ctx, "security", "find-generic-password", "-wa", strings.TrimSpace(keychainAccount)) //nolint:gosec
 	command.Stdout = &stdout
 	command.Stderr = &stderr
 
@@ -132,11 +122,11 @@ func (r *securityRetriever) retrieveKeyOnce(ctx context.Context, storage string)
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, fmt.Errorf("security command timed out after %s", securityCmdTimeout)
 		}
-		stderrStr := strings.TrimSpace(stderr.String())
+		message := strings.TrimSpace(stderr.String())
 		var exitErr *exec.ExitError
 		switch {
-		case stderrStr != "":
-			return nil, fmt.Errorf("security command: %w (%s)", err, stderrStr)
+		case message != "":
+			return nil, fmt.Errorf("security command: %w (%s)", err, message)
 		case errors.As(err, &exitErr):
 			// `security` exits non-zero with empty stderr when the prompt is denied; say so instead of a bare exit status.
 			return nil, fmt.Errorf("security command: %w (likely keychain access denied or wrong password)", err)
@@ -150,8 +140,8 @@ func (r *securityRetriever) retrieveKeyOnce(ctx context.Context, storage string)
 
 	secret := bytes.TrimSpace(stdout.Bytes())
 	if len(secret) == 0 {
-		return nil, fmt.Errorf("keychain: empty secret for %s", storage)
+		return nil, fmt.Errorf("keychain: empty secret for %s", keychainAccount)
 	}
 
-	return darwinParams.deriveKey(secret), nil
+	return deriveKey(secret), nil
 }

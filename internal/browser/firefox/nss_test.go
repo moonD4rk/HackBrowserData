@@ -1,4 +1,4 @@
-package crypto
+package firefox
 
 import (
 	"bytes"
@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 )
 
 var (
@@ -26,7 +28,7 @@ var (
 	}{
 		{
 			RawHexPBE:        "303e302a06092a864886f70d01050d301d04186d6f6f6e6434726b6d6f6f6e6434726b6d6f6f6e6434726b020114041095183a14c752e7b1d0aaa47f53e05097",
-			GlobalSalt:       bytes.Repeat([]byte(baseKey), 3),
+			GlobalSalt:       bytes.Repeat([]byte("moond4rk"), 3),
 			Encrypted:        []byte{0x95, 0x18, 0x3a, 0x14, 0xc7, 0x52, 0xe7, 0xb1, 0xd0, 0xaa, 0xa4, 0x7f, 0x53, 0xe0, 0x50, 0x97},
 			Plaintext:        pbePlaintext,
 			ObjectIdentifier: objWithSHA1AndAES,
@@ -42,7 +44,7 @@ var (
 	}{
 		{
 			RawHexPBE:        "307a3066060960864801650304012e3059303a060960864801650304012e302d04186d6f6f6e6434726b6d6f6f6e6434726b6d6f6f6e6434726b020101020120300b060960864801650304012e301b060960864801650304012e040e303132333435363730313233343504100474679f2e6256518b7adb877beaa154",
-			GlobalSalt:       bytes.Repeat([]byte(baseKey), 3),
+			GlobalSalt:       bytes.Repeat([]byte("moond4rk"), 3),
 			Encrypted:        []byte{0x4, 0x74, 0x67, 0x9f, 0x2e, 0x62, 0x56, 0x51, 0x8b, 0x7a, 0xdb, 0x87, 0x7b, 0xea, 0xa1, 0x54},
 			IV:               bytes.Repeat(pbeIV, 2)[:14],
 			Plaintext:        pbePlaintext,
@@ -60,7 +62,7 @@ var (
 		{
 			RawHexPBE:        "303b0410f8000000000000000000000000000001301506092a864886f70d010503040830313233343536370410fe968b6565149114ea688defd6683e45303b0410f8000000000000000000000000000001301506092a864886f70d010503040830313233343536370410fe968b6565149114ea688defd6683e45303b0410f8000000000000000000000000000001301506092a864886f70d010503040830313233343536370410fe968b6565149114ea688defd6683e45",
 			Encrypted:        []byte{0xfe, 0x96, 0x8b, 0x65, 0x65, 0x14, 0x91, 0x14, 0xea, 0x68, 0x8d, 0xef, 0xd6, 0x68, 0x3e, 0x45},
-			GlobalSalt:       bytes.Repeat([]byte(baseKey), 3),
+			GlobalSalt:       bytes.Repeat([]byte("moond4rk"), 3),
 			IV:               pbeIV,
 			Plaintext:        pbePlaintext,
 			ObjectIdentifier: objWithMD5AndDESCBC,
@@ -68,52 +70,24 @@ var (
 	}
 )
 
-func TestNewASN1PBE_PrivateKeyPBE(t *testing.T) {
+func TestParseEncryptedValue_PrivateKeyPBE(t *testing.T) {
 	for _, testCase := range privateKeyPBETestCases {
-		nssRaw, err := hex.DecodeString(testCase.RawHexPBE)
+		raw, err := hex.DecodeString(testCase.RawHexPBE)
 		require.NoError(t, err)
-		pbe, err := NewASN1PBE(nssRaw)
+		encrypted, err := parseEncryptedValue(raw)
 		require.NoError(t, err)
-		privateKeyPBETC, ok := pbe.(privateKeyPBE)
+		parsed, ok := encrypted.(privateKeyPBE)
 		assert.True(t, ok)
-		assert.Equal(t, privateKeyPBETC.Encrypted, testCase.Encrypted)
-		assert.Equal(t, privateKeyPBETC.Algorithm.Salt.EntrySalt, testCase.GlobalSalt)
-		assert.Equal(t, 20, privateKeyPBETC.Algorithm.Salt.KeyLength)
-		assert.Equal(t, privateKeyPBETC.Algorithm.ObjectIdentifier, testCase.ObjectIdentifier)
-	}
-}
-
-func TestPrivateKeyPBE_Encrypt(t *testing.T) {
-	for _, testCase := range privateKeyPBETestCases {
-		privateKeyPBETC := privateKeyPBE{
-			Encrypted: testCase.Encrypted,
-			Algorithm: struct {
-				asn1.ObjectIdentifier
-				Salt struct {
-					EntrySalt []byte
-					KeyLength int
-				}
-			}{
-				ObjectIdentifier: testCase.ObjectIdentifier,
-				Salt: struct {
-					EntrySalt []byte
-					KeyLength int
-				}{
-					EntrySalt: testCase.GlobalSalt,
-					KeyLength: 20,
-				},
-			},
-		}
-		encrypted, err := privateKeyPBETC.Encrypt(NSSPasswordKey(testCase.GlobalSalt, nil), testCase.Plaintext)
-		require.NoError(t, err)
-		assert.NotEmpty(t, encrypted)
-		assert.Equal(t, privateKeyPBETC.Encrypted, encrypted)
+		assert.Equal(t, parsed.Encrypted, testCase.Encrypted)
+		assert.Equal(t, parsed.Algorithm.Salt.EntrySalt, testCase.GlobalSalt)
+		assert.Equal(t, 20, parsed.Algorithm.Salt.KeyLength)
+		assert.Equal(t, parsed.Algorithm.ObjectIdentifier, testCase.ObjectIdentifier)
 	}
 }
 
 func TestPrivateKeyPBE_Decrypt(t *testing.T) {
 	for _, testCase := range privateKeyPBETestCases {
-		privateKeyPBETC := privateKeyPBE{
+		pbe := privateKeyPBE{
 			Encrypted: testCase.Encrypted,
 			Algorithm: struct {
 				asn1.ObjectIdentifier
@@ -132,73 +106,30 @@ func TestPrivateKeyPBE_Decrypt(t *testing.T) {
 				},
 			},
 		}
-		decrypted, err := privateKeyPBETC.Decrypt(NSSPasswordKey(testCase.GlobalSalt, nil))
+		decrypted, err := pbe.decrypt(nssPasswordKey(testCase.GlobalSalt, nil))
 		require.NoError(t, err)
 		assert.NotEmpty(t, decrypted)
 		assert.Equal(t, pbePlaintext, decrypted)
 	}
 }
 
-func TestNewASN1PBE_PasswordCheckPBE(t *testing.T) {
+func TestParseEncryptedValue_PasswordCheckPBE(t *testing.T) {
 	for _, testCase := range passwordCheckPBETestCases {
-		metaRaw, err := hex.DecodeString(testCase.RawHexPBE)
+		raw, err := hex.DecodeString(testCase.RawHexPBE)
 		require.NoError(t, err)
-		pbe, err := NewASN1PBE(metaRaw)
+		encrypted, err := parseEncryptedValue(raw)
 		require.NoError(t, err)
-		passwordCheckPBETC, ok := pbe.(passwordCheckPBE)
+		parsed, ok := encrypted.(passwordCheckPBE)
 		assert.True(t, ok)
-		assert.Equal(t, passwordCheckPBETC.Encrypted, testCase.Encrypted)
-		assert.Equal(t, passwordCheckPBETC.Algorithm.KDFParams.IVData.IV, testCase.IV)
-		assert.Equal(t, passwordCheckPBETC.Algorithm.KDFParams.IVData.ObjectIdentifier, objWithSHA256AndAES)
-	}
-}
-
-func TestPasswordCheckPBE_Encrypt(t *testing.T) {
-	for _, testCase := range passwordCheckPBETestCases {
-		passwordCheckPBETC := passwordCheckPBE{
-			Algorithm: algorithmAttributes{
-				ObjectIdentifier: testCase.ObjectIdentifier,
-				KDFParams: struct {
-					PBKDF2 struct {
-						asn1.ObjectIdentifier
-						Salt saltAttributes
-					}
-					IVData ivAttributes
-				}{
-					PBKDF2: struct {
-						asn1.ObjectIdentifier
-						Salt saltAttributes
-					}{
-						ObjectIdentifier: testCase.ObjectIdentifier,
-						Salt: saltAttributes{
-							EntrySalt:      testCase.GlobalSalt,
-							IterationCount: 1,
-							KeySize:        32,
-							Algorithm: struct {
-								asn1.ObjectIdentifier
-							}{
-								ObjectIdentifier: testCase.ObjectIdentifier,
-							},
-						},
-					},
-					IVData: ivAttributes{
-						ObjectIdentifier: testCase.ObjectIdentifier,
-						IV:               testCase.IV,
-					},
-				},
-			},
-			Encrypted: testCase.Encrypted,
-		}
-		encrypted, err := passwordCheckPBETC.Encrypt(NSSPasswordKey(testCase.GlobalSalt, nil), testCase.Plaintext)
-		require.NoError(t, err)
-		assert.NotEmpty(t, encrypted)
-		assert.Equal(t, passwordCheckPBETC.Encrypted, encrypted)
+		assert.Equal(t, parsed.Encrypted, testCase.Encrypted)
+		assert.Equal(t, parsed.Algorithm.KDFParams.IVData.IV, testCase.IV)
+		assert.Equal(t, parsed.Algorithm.KDFParams.IVData.ObjectIdentifier, objWithSHA256AndAES)
 	}
 }
 
 func TestPasswordCheckPBE_Decrypt(t *testing.T) {
 	for _, testCase := range passwordCheckPBETestCases {
-		passwordCheckPBETC := passwordCheckPBE{
+		pbe := passwordCheckPBE{
 			Algorithm: algorithmAttributes{
 				ObjectIdentifier: testCase.ObjectIdentifier,
 				KDFParams: struct {
@@ -232,50 +163,30 @@ func TestPasswordCheckPBE_Decrypt(t *testing.T) {
 			},
 			Encrypted: testCase.Encrypted,
 		}
-		decrypted, err := passwordCheckPBETC.Decrypt(NSSPasswordKey(testCase.GlobalSalt, nil))
+		decrypted, err := pbe.decrypt(nssPasswordKey(testCase.GlobalSalt, nil))
 		require.NoError(t, err)
 		assert.NotEmpty(t, decrypted)
 		assert.Equal(t, pbePlaintext, decrypted)
 	}
 }
 
-func TestNewASN1PBE_CredentialPBE(t *testing.T) {
+func TestParseEncryptedValue_CredentialPBE(t *testing.T) {
 	for _, testCase := range credentialPBETestCases {
-		loginRaw, err := hex.DecodeString(testCase.RawHexPBE)
+		raw, err := hex.DecodeString(testCase.RawHexPBE)
 		require.NoError(t, err)
-		pbe, err := NewASN1PBE(loginRaw)
+		encrypted, err := parseEncryptedValue(raw)
 		require.NoError(t, err)
-		credentialPBETC, ok := pbe.(credentialPBE)
+		parsed, ok := encrypted.(credentialPBE)
 		assert.True(t, ok)
-		assert.Equal(t, credentialPBETC.Encrypted, testCase.Encrypted)
-		assert.Equal(t, credentialPBETC.Algorithm.IV, testCase.IV)
-		assert.Equal(t, credentialPBETC.Algorithm.ObjectIdentifier, objWithMD5AndDESCBC)
-	}
-}
-
-func TestCredentialPBE_Encrypt(t *testing.T) {
-	for _, testCase := range credentialPBETestCases {
-		credentialPBETC := credentialPBE{
-			KeyCheck: pbeKeyCheck,
-			Algorithm: struct {
-				asn1.ObjectIdentifier
-				IV []byte
-			}{
-				ObjectIdentifier: testCase.ObjectIdentifier,
-				IV:               testCase.IV,
-			},
-			Encrypted: testCase.Encrypted,
-		}
-		encrypted, err := credentialPBETC.Encrypt(testCase.GlobalSalt, testCase.Plaintext)
-		require.NoError(t, err)
-		assert.NotEmpty(t, encrypted)
-		assert.Equal(t, credentialPBETC.Encrypted, encrypted)
+		assert.Equal(t, parsed.Encrypted, testCase.Encrypted)
+		assert.Equal(t, parsed.Algorithm.IV, testCase.IV)
+		assert.Equal(t, parsed.Algorithm.ObjectIdentifier, objWithMD5AndDESCBC)
 	}
 }
 
 func TestCredentialPBE_Decrypt(t *testing.T) {
 	for _, testCase := range credentialPBETestCases {
-		credentialPBETC := credentialPBE{
+		pbe := credentialPBE{
 			KeyCheck: pbeKeyCheck,
 			Algorithm: struct {
 				asn1.ObjectIdentifier
@@ -286,15 +197,15 @@ func TestCredentialPBE_Decrypt(t *testing.T) {
 			},
 			Encrypted: testCase.Encrypted,
 		}
-		decrypted, err := credentialPBETC.Decrypt(testCase.GlobalSalt)
+		decrypted, err := pbe.decrypt(testCase.GlobalSalt)
 		require.NoError(t, err)
 		assert.NotEmpty(t, decrypted)
 		assert.Equal(t, pbePlaintext, decrypted)
 	}
 }
 
-func TestNewASN1PBE_InvalidData(t *testing.T) {
-	_, err := NewASN1PBE([]byte{0xFF, 0xFF})
+func TestParseEncryptedValue_InvalidData(t *testing.T) {
+	_, err := parseEncryptedValue([]byte{0xFF, 0xFF})
 	assert.ErrorIs(t, err, errDecodeASN1)
 }
 
@@ -303,9 +214,7 @@ func TestCredentialPBE_AES256CBC(t *testing.T) {
 	masterKey := bytes.Repeat([]byte("k"), 32)
 	iv := bytes.Repeat([]byte{0x01}, 16)
 
-	encrypted, err := AESCBCEncrypt(masterKey, iv, pbePlaintext)
-	require.NoError(t, err)
-
+	encrypted := browsertest.EncryptAESCBC(t, masterKey, iv, pbePlaintext)
 	pbe := credentialPBE{
 		KeyCheck: pbeKeyCheck,
 		Algorithm: struct {
@@ -318,13 +227,9 @@ func TestCredentialPBE_AES256CBC(t *testing.T) {
 		Encrypted: encrypted,
 	}
 
-	decrypted, err := pbe.Decrypt(masterKey)
+	decrypted, err := pbe.decrypt(masterKey)
 	require.NoError(t, err)
 	assert.Equal(t, pbePlaintext, decrypted)
-
-	reEncrypted, err := pbe.Encrypt(masterKey, pbePlaintext)
-	require.NoError(t, err)
-	assert.Equal(t, encrypted, reEncrypted)
 }
 
 func TestCredentialPBE_UnsupportedIVLength(t *testing.T) {
@@ -337,10 +242,7 @@ func TestCredentialPBE_UnsupportedIVLength(t *testing.T) {
 		},
 		Encrypted: []byte("data"),
 	}
-	_, err := pbe.Decrypt([]byte("key"))
-	require.ErrorIs(t, err, errUnsupportedIVLength)
-
-	_, err = pbe.Encrypt([]byte("key"), []byte("data"))
+	_, err := pbe.decrypt([]byte("key"))
 	require.ErrorIs(t, err, errUnsupportedIVLength)
 }
 
@@ -348,12 +250,10 @@ func TestCredentialPBE_UnsupportedIVLength(t *testing.T) {
 func TestCredentialPBE_ShortKey(t *testing.T) {
 	raw, err := hex.DecodeString(credentialPBETestCases[0].RawHexPBE)
 	require.NoError(t, err)
-	pbe, err := NewASN1PBE(raw)
+	encrypted, err := parseEncryptedValue(raw)
 	require.NoError(t, err)
 	for _, key := range [][]byte{nil, make([]byte, des3KeySize-1)} {
-		_, err := pbe.Decrypt(key)
-		require.ErrorIs(t, err, errShortKey)
-		_, err = pbe.Encrypt(key, pbePlaintext)
+		_, err := encrypted.decrypt(key)
 		require.ErrorIs(t, err, errShortKey)
 	}
 }
@@ -364,10 +264,24 @@ func TestNSSPasswordKey_Firefox159(t *testing.T) {
 	require.NoError(t, err)
 	passwordCheck, err := hex.DecodeString("308182306e06092a864886f70d01050d3061304206092a864886f70d01050c30350420b0b57ba501bea653854e421326e74e1180dfd92b529603d95e1156918b5ffae302022710020120300a06082a864886f70d0209301b060960864801650304012a040eb9c12e8fdb6ccde8a9a117776dfc041062cd23dfb1de6cee18cfc11a817f3f61")
 	require.NoError(t, err)
-	pbe, err := NewASN1PBE(passwordCheck)
+	encrypted, err := parseEncryptedValue(passwordCheck)
 	require.NoError(t, err)
 
-	plain, err := pbe.Decrypt(NSSPasswordKey(globalSalt, []byte("hunter2")))
+	plain, err := encrypted.decrypt(nssPasswordKey(globalSalt, []byte("hunter2")))
 	require.NoError(t, err)
 	assert.Contains(t, string(plain), "password-check")
+}
+
+func TestZeroPad_NoMutation(t *testing.T) {
+	data := make([]byte, 3, 32)
+	copy(data, "abc")
+	backup := make([]byte, cap(data))
+	copy(backup, data[:cap(data)])
+
+	padded := zeroPad(data, 20)
+	assert.Equal(t, append([]byte("abc"), make([]byte, 17)...), padded)
+
+	current := make([]byte, cap(data))
+	copy(current, data[:cap(data)])
+	assert.Equal(t, backup, current, "zeroPad mutated the original slice backing array")
 }

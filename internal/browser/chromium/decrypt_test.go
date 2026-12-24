@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/moond4rk/hackbrowserdata/internal/crypto"
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
@@ -16,8 +16,7 @@ var testAESKey = []byte("0123456789abcdef")
 func TestDecryptValue_V10(t *testing.T) {
 	plaintext := []byte("test_secret_value")
 	testCBCIV := bytes.Repeat([]byte{0x20}, 16)
-	cbcEncrypted, err := crypto.AESCBCEncrypt(testAESKey, testCBCIV, plaintext)
-	require.NoError(t, err)
+	cbcEncrypted := browsertest.EncryptAESCBC(t, testAESKey, testCBCIV, plaintext)
 	v10Ciphertext := append([]byte("v10"), cbcEncrypted...)
 
 	tests := []struct {
@@ -59,8 +58,7 @@ func TestDecryptValue_V10_CrossHostGCM(t *testing.T) {
 	plaintext := []byte("v10_cross_host")
 	nonce := []byte("v10_nonce_12") // 12-byte AES-GCM nonce
 
-	gcm, err := crypto.AESGCMEncrypt(aesKey, nonce, plaintext)
-	require.NoError(t, err)
+	gcm := browsertest.EncryptAESGCM(t, aesKey, nonce, plaintext)
 	ciphertext := append([]byte("v10"), append(nonce, gcm...)...)
 
 	got, err := decryptValue(masterkey.Set{masterkey.V10: aesKey}, ciphertext)
@@ -73,8 +71,7 @@ func TestDecryptValue_V12(t *testing.T) {
 	key := []byte("0123456789abcdef0123456789abcdef") // 32-byte HKDF-SHA256 output
 	plaintext := []byte("portal_cookie_value")
 	nonce := []byte("v12_nonce_12")
-	gcm, err := crypto.AESGCMEncrypt(key, nonce, plaintext)
-	require.NoError(t, err)
+	gcm := browsertest.EncryptAESGCM(t, key, nonce, plaintext)
 	ciphertext := append([]byte("v12"), append(nonce, gcm...)...)
 
 	t.Run("decrypts via the V12 slot", func(t *testing.T) {
@@ -104,12 +101,10 @@ func TestDecryptValue_V10_V11_SlotSeparation(t *testing.T) {
 	v10plain := []byte("password-from-v10-era")
 	v11plain := []byte("password-from-v11-era")
 
-	v10Enc, err := crypto.AESCBCEncrypt(v10Key, iv, v10plain)
-	require.NoError(t, err)
+	v10Enc := browsertest.EncryptAESCBC(t, v10Key, iv, v10plain)
 	v10Ciphertext := append([]byte("v10"), v10Enc...)
 
-	v11Enc, err := crypto.AESCBCEncrypt(v11Key, iv, v11plain)
-	require.NoError(t, err)
+	v11Enc := browsertest.EncryptAESCBC(t, v11Key, iv, v11plain)
 	v11Ciphertext := append([]byte("v11"), v11Enc...)
 
 	masterKeys := masterkey.Set{masterkey.V10: v10Key, masterkey.V11: v11Key}
@@ -144,8 +139,7 @@ func TestDecryptValue_MixedTier(t *testing.T) {
 	plaintext := []byte("cookie-value-encrypted-with-k20")
 	nonce := []byte("v20_nonce_12") // 12-byte AES-GCM nonce
 
-	gcmEnc, err := crypto.AESGCMEncrypt(v20Key, nonce, plaintext)
-	require.NoError(t, err)
+	gcmEnc := browsertest.EncryptAESGCM(t, v20Key, nonce, plaintext)
 	v20Ciphertext := append([]byte("v20"), append(nonce, gcmEnc...)...)
 
 	t.Run("all tiers populated: v20 picks V20, decrypts", func(t *testing.T) {
@@ -220,12 +214,11 @@ func TestEmptyPasswordKey_MatchesChromium(t *testing.T) {
 
 func TestDecryptCBC_EmptyKeyFallback(t *testing.T) {
 	plaintext := []byte("legacy_kwallet_value")
-	encrypted, err := crypto.AESCBCEncrypt(emptyPasswordKey, cbcIV, plaintext)
-	require.NoError(t, err)
+	encrypted := browsertest.EncryptAESCBC(t, emptyPasswordKey, cbcIV, plaintext)
 	ciphertext := append([]byte("v11"), encrypted...)
 
 	wrongKey := bytes.Repeat([]byte{0xAA}, 16)
-	got, err := decryptCBC(wrongKey, ciphertext)
+	got, err := decryptCBC(wrongKey, encrypted)
 	require.NoError(t, err)
 	assert.Equal(t, plaintext, got)
 
@@ -248,13 +241,10 @@ func TestDecryptValue_MissingKeyNamesTheVersion(t *testing.T) {
 func TestDecrypt_ShortCiphertext(t *testing.T) {
 	cbcKey := bytes.Repeat([]byte("moond4rk"), 2)
 	gcmKey := bytes.Repeat([]byte("moond4rk"), 4)
-	// GCM minimum is prefix(3)+nonce(12) = 15 bytes.
-	_, err := decryptGCM(gcmKey, []byte("v10nonce11"))
-	require.ErrorIs(t, err, errShortCiphertext)
-
-	// CBC minimum is prefix(3)+block(16) = 19 bytes.
-	_, err = decryptCBC(cbcKey, []byte("v11short"))
-	require.ErrorIs(t, err, errShortCiphertext)
+	for ciphertext, key := range map[string][]byte{"v10nonce11": gcmKey, "v11short": cbcKey, "v10": gcmKey, "v11": cbcKey} {
+		_, err := decryptValue(masterkey.Set{masterkey.Version(ciphertext[:3]): key}, []byte(ciphertext))
+		require.ErrorContains(t, err, "ciphertext too short", ciphertext)
+	}
 }
 
 func TestDecryptValue_EmptyValueNeedsNoKey(t *testing.T) {

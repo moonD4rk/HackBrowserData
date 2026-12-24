@@ -61,7 +61,7 @@ func startKWallet(t *testing.T, fake fakeKWallet) <-chan string {
 	return fake.calls
 }
 
-func TestKWalletRetriever(t *testing.T) {
+func TestLookupKWallet(t *testing.T) {
 	const opened, closed = "open(sxs) kdewallet as hack-browser-data", "close 7 force=false as hack-browser-data"
 	entries := map[string]string{"Chrome Keys/Chrome Safe Storage": "kde"}
 	tests := []struct {
@@ -97,7 +97,7 @@ func TestKWalletRetriever(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			calls := startKWallet(t, testCase.wallet)
 
-			key, err := kwalletRetriever{}.Retrieve(context.Background(), Locator{SecretLabel: "Chrome Safe Storage"})
+			key, err := lookupKWallet(context.Background(), "Chrome Safe Storage")
 			var gotCalls []string
 			for len(calls) > 0 {
 				gotCalls = append(gotCalls, <-calls)
@@ -108,25 +108,38 @@ func TestKWalletRetriever(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, linuxParams.deriveKey([]byte("kde")), key)
+			assert.Equal(t, deriveKey([]byte("kde")), key)
 		})
 	}
 }
 
-func TestKWalletRetriever_StepsAside(t *testing.T) {
+func TestLookupKWallet_StepsAside(t *testing.T) {
 	startSessionBus(t)
 
-	_, err := kwalletRetriever{}.Retrieve(context.Background(), Locator{SecretLabel: "Chrome Safe Storage"})
+	_, err := lookupKWallet(context.Background(), "Chrome Safe Storage")
 	require.ErrorIs(t, err, errNotApplicable, "a desktop without KWallet must get no extra error")
 }
 
-func TestKWalletPortalRetriever(t *testing.T) {
+func TestLookupKWalletPortal(t *testing.T) {
 	startKWallet(t, fakeKWallet{open: true, handle: 7, entries: map[string]string{"xdg-desktop-portal/com.google.Chrome": "portal"}})
 
-	key, err := kwalletPortalRetriever{}.Retrieve(context.Background(), Locator{PortalAppID: "com.google.Chrome"})
+	key, err := lookupKWalletPortal(context.Background(), "com.google.Chrome")
 	require.NoError(t, err)
 	assert.Equal(t, portalKey([]byte("portal")), key)
 
-	_, err = kwalletPortalRetriever{}.Retrieve(context.Background(), Locator{PortalAppID: "org.chromium.Chromium"})
+	_, err = lookupKWalletPortal(context.Background(), "org.chromium.Chromium")
 	require.ErrorIs(t, err, errNotApplicable, "a browser that never wrote a v12 value must not fail")
+}
+
+// TestRetriever_OnKDE reads all three versions of a profile whose v11 and v12 keys only KWallet answers for.
+func TestRetriever_OnKDE(t *testing.T) {
+	startKWallet(t, fakeKWallet{open: true, handle: 7, entries: map[string]string{
+		"Chrome Keys/Chrome Safe Storage": "kde", "xdg-desktop-portal/com.google.Chrome": "portal",
+	}})
+
+	retrieval := NewRetriever(nil).Retrieve(context.Background(), "Chrome Safe Storage", "com.google.Chrome")
+	require.NoError(t, retrieval.Err)
+	assert.Equal(t, Set{
+		V10: builtInKey(), V11: deriveKey([]byte("kde")), V12: portalKey([]byte("portal")),
+	}, retrieval.Keys)
 }

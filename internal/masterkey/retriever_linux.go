@@ -4,7 +4,6 @@ package masterkey
 
 import (
 	"context"
-	"crypto/sha1"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -17,27 +16,37 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 )
 
-// linuxParams follow https://source.chromium.org/chromium/chromium/src/+/main:components/os_crypt/os_crypt_linux.cc
-var linuxParams = pbkdf2Params{
-	salt:       []byte("saltysalt"),
-	iterations: 1,
-	keySize:    16,
-	newHash:    sha1.New,
-}
+// pbkdf2Iterations follows https://source.chromium.org/chromium/chromium/src/+/main:components/os_crypt/os_crypt_linux.cc
+const pbkdf2Iterations = 1
 
 // portalKey derives the v12 key from the XDG portal app secret, matching Chromium's SecretPortalKeyProvider.
 func portalKey(secret []byte) []byte {
 	return crypto.HKDFKey(secret, []byte("fdo_portal_secret_salt"), []byte("HKDF-SHA-256 AES-256-GCM"), 32, sha256.New)
 }
 
-// platformRetrievers run in order: v10 headless, v11 keyring or KWallet, v12 XDG portal; a profile can hold each.
-var platformRetrievers = []keyRetriever{
-	posixRetriever{}, dbusRetriever{}, kwalletRetriever{}, portalRetriever{}, kwalletPortalRetriever{},
+// Retriever finds the master keys of one run's browsers. It holds nothing, as each lookup opens and closes its own
+// D-Bus connection.
+type Retriever struct{}
+
+// NewRetriever needs no login keychain, which only macOS has.
+func NewRetriever(LoginKeychain) *Retriever { return &Retriever{} }
+
+// Retrieve finds a key per version, because one profile can hold them all: v10 needs no keyring, v11 is in the keyring
+// or KWallet, and v12 comes from the XDG portal's secret, kept in either one.
+func (*Retriever) Retrieve(ctx context.Context, keyringLabel, portalAppID string) Retrieval {
+	return retrieveAll([]lookup{
+		{V10, "browser's own password", func() ([]byte, error) { return builtInKey(), nil }},
+		{V11, "keyring", func() ([]byte, error) { return lookupKeyring(ctx, keyringLabel) }},
+		{V11, "KWallet", func() ([]byte, error) { return lookupKWallet(ctx, keyringLabel) }},
+		{V12, "keyring", func() ([]byte, error) { return lookupKeyringPortal(ctx, portalAppID) }},
+		{V12, "KWallet", func() ([]byte, error) { return lookupKWalletPortal(ctx, portalAppID) }},
+	})
 }
 
-type dbusRetriever struct{}
-
-func (dbusRetriever) Version() Version { return V11 }
+// builtInKey covers hosts without a keyring (headless, Docker, CI), mirroring Chromium's PosixKeyProvider.
+func builtInKey() []byte {
+	return deriveKey([]byte("peanuts"))
+}
 
 const (
 	secretServiceName      = "org.freedesktop.secrets"
@@ -51,7 +60,7 @@ const (
 
 var errKeyringLocked = errors.New("keyring or wallet is locked")
 
-func (dbusRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, error) {
+func lookupKeyring(ctx context.Context, keyringLabel string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, secretCallTimeout)
 	defer cancel()
 
@@ -61,11 +70,11 @@ func (dbusRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, err
 	}
 	defer service.Close()
 
-	secret, err := findStorageSecret(ctx, service, locator.SecretLabel)
+	secret, err := findStorageSecret(ctx, service, keyringLabel)
 	if err != nil {
-		return nil, fmt.Errorf("%q: %w", locator.SecretLabel, err)
+		return nil, fmt.Errorf("%q: %w", keyringLabel, err)
 	}
-	return linuxParams.deriveKey(secret), nil
+	return deriveKey(secret), nil
 }
 
 // secretStore is what the lookups need from the Secret Service, so tests can stand in for D-Bus. itemSecrets reads a
@@ -327,14 +336,10 @@ type dbusSecret struct {
 	ContentType string
 }
 
-// portalRetriever reads the XDG desktop portal app secret (Chromium's SecretPortalKeyProvider, the v12 scheme). It
+// lookupKeyringPortal reads the XDG desktop portal app secret (Chromium's SecretPortalKeyProvider, the v12 scheme). It
 // reads only a secret the portal already stored; it never calls RetrieveSecret, which would create one when missing.
-type portalRetriever struct{}
-
-func (portalRetriever) Version() Version { return V12 }
-
-func (portalRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, error) {
-	if locator.PortalAppID == "" {
+func lookupKeyringPortal(ctx context.Context, portalAppID string) ([]byte, error) {
+	if portalAppID == "" {
 		return nil, errNotApplicable
 	}
 	ctx, cancel := context.WithTimeout(ctx, secretCallTimeout)
@@ -347,7 +352,7 @@ func (portalRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, e
 	}
 	defer service.Close()
 
-	secret, err := findPortalSecret(ctx, service, locator.PortalAppID)
+	secret, err := findPortalSecret(ctx, service, portalAppID)
 	switch {
 	case errors.Is(err, errStorageNotFound):
 		return nil, errNotApplicable
@@ -355,13 +360,4 @@ func (portalRetriever) Retrieve(ctx context.Context, locator Locator) ([]byte, e
 		return nil, err
 	}
 	return portalKey(secret), nil
-}
-
-// posixRetriever covers hosts without a keyring (headless, Docker, CI), mirroring Chromium's PosixKeyProvider.
-type posixRetriever struct{}
-
-func (posixRetriever) Version() Version { return V10 }
-
-func (posixRetriever) Retrieve(context.Context, Locator) ([]byte, error) {
-	return linuxParams.deriveKey([]byte("peanuts")), nil
 }

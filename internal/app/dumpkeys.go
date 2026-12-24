@@ -37,14 +37,14 @@ func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (K
 	if err != nil {
 		return KeyFileSummary{}, err
 	}
-	loginKeychain := newLoginKeychain(options.Search.HomeDir, options.KeychainPasswordFunc)
-	keyFile, keyFailures, err := buildKeyFile(ctx, discovery.Dirs, machineKeys{loginKeychain: loginKeychain})
+	loginKeychain := keychain.New(options.Search.HomeDir, options.KeychainPasswordFunc)
+	keyFile, keyFailures, err := buildKeyFile(ctx, discovery.Dirs, machineKeys{retriever: masterkey.NewRetriever(loginKeychain)})
 	if err != nil {
 		return KeyFileSummary{}, err
 	}
 	summary := KeyFileSummary{
 		DirCount: len(discovery.Dirs), VaultCount: len(keyFile.Vaults),
-		DirFailures: discovery.DirFailures, KeyFailures: keyFailures, KeychainErr: keychainErr(loginKeychain),
+		DirFailures: discovery.DirFailures, KeyFailures: keyFailures, KeychainErr: loginKeychain.Err(),
 	}
 	if summary.VaultCount == 0 {
 		return summary, nil

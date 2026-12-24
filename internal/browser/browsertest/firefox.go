@@ -1,7 +1,9 @@
 package browsertest
 
 import (
+	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/asn1"
 	"encoding/base64"
 	"fmt"
@@ -49,7 +51,7 @@ func WriteFirefoxUserDataDir(t *testing.T, profilesDir string) {
 	writeFile(t, filepath.Join(profilesDir, "profiles.ini"), "[General]\nStartWithLastProfile=1\n")
 	writeFile(t, filepath.Join(profilesDir, "Crash Reports", "InstallTime20240101000000"), "1704067200")
 	for _, fixtureProfile := range firefoxProfiles {
-		noPassword := crypto.NSSPasswordKey(fixtureProfile.globalSalt, nil)
+		noPassword := nssPasswordKey(fixtureProfile.globalSalt, nil)
 		writeFirefoxProfile(t, filepath.Join(profilesDir, fixtureProfile.dir), fixtureProfile.label+".firefox.test", fixtureProfile.start,
 			fixtureProfile.globalSalt, noPassword, fixtureProfile.keys)
 	}
@@ -76,7 +78,7 @@ func writeFirefoxOriginStorage(t *testing.T, dir, site string) {
 // WriteFirefoxPrimaryPasswordProfile writes one profile at dir whose key4.db opens only with password.
 func WriteFirefoxPrimaryPasswordProfile(t *testing.T, dir string, globalSalt, password []byte, keys [][]byte) {
 	t.Helper()
-	passwordKey := crypto.NSSPasswordKey(globalSalt, password)
+	passwordKey := nssPasswordKey(globalSalt, password)
 	writeFirefoxProfile(t, dir, "pw.firefox.test", time.Unix(1704067200, 0).UTC(), globalSalt, passwordKey, keys)
 }
 
@@ -162,18 +164,21 @@ func writeFirefoxProfile(t *testing.T, dir, site string, start time.Time, global
 	)
 }
 
-// encryptFirefoxValue goes through the decoder's own parser and Encrypt, so only the ASN.1 layout is spelled out here.
-func encryptFirefoxValue(t *testing.T, marshal func() ([]byte, error), ciphertext *[]byte, key, plaintext []byte) []byte {
+// EncryptFirefoxPasswordCheck is the marker key4.db keeps, which opens only with the primary password; nil means none.
+func EncryptFirefoxPasswordCheck(t *testing.T, globalSalt, password []byte) []byte {
 	t.Helper()
-	template, err := marshal()
-	require.NoError(t, err)
-	pbe, err := crypto.NewASN1PBE(template)
-	require.NoError(t, err)
-	*ciphertext, err = pbe.Encrypt(key, plaintext)
-	require.NoError(t, err)
-	encoded, err := marshal()
-	require.NoError(t, err)
-	return encoded
+	return encryptFirefoxPBES2(t, nssPasswordKey(globalSalt, password), "password-check", []byte("password-check"))
+}
+
+// nssPasswordKey hashes as NSS does: SHA-384 for the 48-byte salt of a newly set primary password, else SHA-1.
+func nssPasswordKey(globalSalt, password []byte) []byte {
+	salted := append(append([]byte(nil), globalSalt...), password...)
+	if len(globalSalt) == sha512.Size384 {
+		sum := sha512.Sum384(salted)
+		return sum[:]
+	}
+	sum := sha1.Sum(salted)
+	return sum[:]
 }
 
 type firefoxPBES2 struct {
@@ -210,7 +215,12 @@ func encryptFirefoxPBES2(t *testing.T, passwordKey []byte, seed string, plaintex
 	kdf.Params.PRF.OID = oidHMACWithSHA256
 	pbe.Algorithm.Params.Cipher.OID = oidAES256CBC
 	pbe.Algorithm.Params.Cipher.IV = firefoxBytes(seed+"/iv", 14)
-	return encryptFirefoxValue(t, func() ([]byte, error) { return asn1.Marshal(pbe) }, &pbe.Ciphertext, passwordKey, plaintext)
+	key := crypto.PBKDF2Key(passwordKey, kdf.Params.Salt, kdf.Params.Iterations, kdf.Params.KeyLength, sha256.New)
+	iv := append([]byte{0x04, 0x0e}, pbe.Algorithm.Params.Cipher.IV...) // Firefox encrypts with the IV's ASN.1 header in front
+	pbe.Ciphertext = EncryptAESCBC(t, key, iv, plaintext)
+	encoded, err := asn1.Marshal(pbe)
+	require.NoError(t, err)
+	return encoded
 }
 
 type firefoxLoginPBE struct {
@@ -228,11 +238,14 @@ func encryptFirefoxLogin(t *testing.T, key []byte, seed, plaintext string) strin
 	if len(key) == 24 {
 		pbe.Cipher.OID = oidDESEDE3CBC
 		pbe.Cipher.IV = firefoxBytes(seed, 8)
+		pbe.Ciphertext = EncryptDES3CBC(t, key, pbe.Cipher.IV, []byte(plaintext))
 	} else {
 		pbe.Cipher.OID = oidAES256CBC
 		pbe.Cipher.IV = firefoxBytes(seed, 16)
+		pbe.Ciphertext = EncryptAESCBC(t, key, pbe.Cipher.IV, []byte(plaintext))
 	}
-	encoded := encryptFirefoxValue(t, func() ([]byte, error) { return asn1.Marshal(pbe) }, &pbe.Ciphertext, key, []byte(plaintext))
+	encoded, err := asn1.Marshal(pbe)
+	require.NoError(t, err)
 	return base64.StdEncoding.EncodeToString(encoded)
 }
 

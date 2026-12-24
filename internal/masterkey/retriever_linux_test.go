@@ -7,7 +7,10 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,52 +20,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPosixRetriever(t *testing.T) {
-	retriever := posixRetriever{}
-
-	key, err := retriever.Retrieve(context.Background(), Locator{SecretLabel: "Chrome"})
-	require.NoError(t, err)
-	assert.Equal(t, linuxParams.deriveKey([]byte("peanuts")), key)
-	assert.Len(t, key, linuxParams.keySize)
-
-	allZero := true
-	for _, keyByte := range key {
-		if keyByte != 0 {
-			allZero = false
-			break
-		}
-	}
-	assert.False(t, allZero, "derived key should not be all zeros")
-
-	// The password is fixed, so the key is the same for any locator and on every call.
-	braveKey, err := retriever.Retrieve(context.Background(), Locator{SecretLabel: "Brave"})
-	require.NoError(t, err)
-	assert.Equal(t, key, braveKey, "kV10Key should be constant across any storage label")
-}
-
-// TestPosixRetriever_MatchesChromiumKV10Key pins the output to Chromium's kV10Key reference bytes.
-func TestPosixRetriever_MatchesChromiumKV10Key(t *testing.T) {
-	want := []byte{
+// TestBuiltInKey pins the v10 key to Chromium's kV10Key reference bytes.
+func TestBuiltInKey(t *testing.T) {
+	assert.Equal(t, []byte{
 		0xfd, 0x62, 0x1f, 0xe5, 0xa2, 0xb4, 0x02, 0x53,
 		0x9d, 0xfa, 0x14, 0x7c, 0xa9, 0x27, 0x27, 0x78,
-	}
-	key, err := posixRetriever{}.Retrieve(context.Background(), Locator{})
-	require.NoError(t, err)
-	assert.Equal(t, want, key)
+	}, builtInKey())
 }
 
-func TestPlatformRetrievers_Linux(t *testing.T) {
-	require.Len(t, platformRetrievers, 5)
-	assert.IsType(t, posixRetriever{}, platformRetrievers[0], "v10 is the peanuts kV10Key")
-	assert.IsType(t, dbusRetriever{}, platformRetrievers[1], "v11 is the D-Bus keyring kV11Key")
-	assert.IsType(t, kwalletRetriever{}, platformRetrievers[2], "v11 on KDE is in KWallet")
-	assert.IsType(t, portalRetriever{}, platformRetrievers[3], "v12 is the XDG portal app key")
-	assert.IsType(t, kwalletPortalRetriever{}, platformRetrievers[4], "v12 on KDE is in KWallet")
-	assert.Equal(t, V10, platformRetrievers[0].Version())
-	assert.Equal(t, V11, platformRetrievers[1].Version())
-	assert.Equal(t, V11, platformRetrievers[2].Version())
-	assert.Equal(t, V12, platformRetrievers[3].Version())
-	assert.Equal(t, V12, platformRetrievers[4].Version())
+func TestRetriever_WithoutAKeyring(t *testing.T) {
+	startSessionBus(t)
+
+	retrieval := NewRetriever(nil).Retrieve(context.Background(), "Chrome Safe Storage", "com.google.Chrome")
+	assert.Equal(t, Set{V10: builtInKey()}, retrieval.Keys, "v10 needs no keyring")
+	require.ErrorContains(t, retrieval.Err, "v11")
+	assert.NotContains(t, retrieval.Err.Error(), "v12", "most profiles hold no v12 value, so a missing key is no failure")
 }
 
 func TestLabelMatches(t *testing.T) {
@@ -209,9 +181,9 @@ func TestPortalKey_Vector(t *testing.T) {
 	assert.Equal(t, want, hex.EncodeToString(portalKey(secret)))
 }
 
-func TestPortalRetriever_StepsAside(t *testing.T) {
-	_, err := portalRetriever{}.Retrieve(context.Background(), Locator{})
-	require.ErrorIs(t, err, errNotApplicable, "no portal app id means no v12, so the retriever must step aside")
+func TestLookupKeyringPortal_StepsAside(t *testing.T) {
+	_, err := lookupKeyringPortal(context.Background(), "")
+	require.ErrorIs(t, err, errNotApplicable, "no portal app id means no v12")
 }
 
 func TestFindStorageSecret_Timeout(t *testing.T) {
@@ -224,6 +196,17 @@ func TestFindStorageSecret_Timeout(t *testing.T) {
 	assert.NotErrorIs(t, err, errStorageNotFound, "a lookup that ran out of time must not read as not found")
 }
 
+// busConfig names no service directory, so the bus starts no program: the system's would launch a real keyring.
+const busConfig = `<busconfig>
+  <type>session</type>
+  <listen>unix:tmpdir=%s</listen>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>`
+
 // startSessionBus gives the test a private session bus, so no real keyring is ever asked.
 func startSessionBus(t *testing.T) {
 	t.Helper()
@@ -231,7 +214,12 @@ func startSessionBus(t *testing.T) {
 	if err != nil {
 		t.Skip("dbus-daemon is not installed")
 	}
-	daemon := exec.Command(path, "--session", "--nofork", "--print-address")
+	directory, err := os.MkdirTemp("", "hbd-bus-*") // t.TempDir can be longer than a socket's path may be
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, os.RemoveAll(directory)) })
+	config := filepath.Join(directory, "bus.conf")
+	require.NoError(t, os.WriteFile(config, []byte(fmt.Sprintf(busConfig, directory)), 0o600))
+	daemon := exec.Command(path, "--config-file="+config, "--nofork", "--print-address")
 	output, err := daemon.StdoutPipe()
 	require.NoError(t, err)
 	require.NoError(t, daemon.Start())

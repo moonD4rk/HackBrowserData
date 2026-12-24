@@ -9,11 +9,9 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
-func RetrieveKeys(ctx context.Context, _ masterkey.LoginKeychain, dir browser.UserDataDir) masterkey.Retrieval {
+func RetrieveKeys(ctx context.Context, retriever *masterkey.Retriever, dir browser.UserDataDir) masterkey.Retrieval {
 	linux := dir.Browser.Linux
-	return masterkey.RetrieveAll(ctx, masterkey.Locator{
-		SecretLabel: linux.KeyringLabel, PortalAppID: portalAppID(dir.Path, linux.PortalAppID),
-	})
+	return retriever.Retrieve(ctx, linux.KeyringLabel, portalAppID(dir.Path, linux.PortalAppID))
 }
 
 // portalAppID is the v12 app id for a dir: a Flatpak install's id is fixed by its sandbox, taken from the

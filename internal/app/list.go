@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/moond4rk/hackbrowserdata/internal/category"
+	"github.com/moond4rk/hackbrowserdata/internal/keychain"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -22,7 +23,7 @@ func List(ctx context.Context, options ListOptions) (Discovery, []Result, error)
 	if !options.Detail || len(discovery.Dirs) == 0 {
 		return discovery, nil, nil
 	}
-	loginKeychain := newLoginKeychain(options.Search.HomeDir, noPassword)
+	loginKeychain := keychain.New(options.Search.HomeDir, noPassword)
 	counter := runner{secrets: secrets{keySource: noKeys{}, loginKeychain: loginKeychain}, writer: discard{}, countOnly: true}
 	summary := counter.run(ctx, discovery, category.All())
 	if summary.Err != nil {

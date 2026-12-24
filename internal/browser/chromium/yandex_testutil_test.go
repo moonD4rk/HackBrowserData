@@ -16,7 +16,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/moond4rk/hackbrowserdata/internal/crypto"
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
@@ -103,8 +103,7 @@ func encryptYandexKeyGCM(t *testing.T, masterKey, plaintext []byte) []byte {
 
 func encryptYandexKeyCBC(t *testing.T, version masterkey.Version, masterKey, plaintext []byte) []byte {
 	t.Helper()
-	ciphertext, err := crypto.AESCBCEncrypt(masterKey, cbcIV, plaintext)
-	require.NoError(t, err)
+	ciphertext := browsertest.EncryptAESCBC(t, masterKey, cbcIV, plaintext)
 	return append([]byte(version), ciphertext...)
 }
 

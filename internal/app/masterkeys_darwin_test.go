@@ -27,7 +27,7 @@ func TestMachineKeys_UnreadableLocalState(t *testing.T) {
 	touch(t, chrome.Path, "Local State")
 	require.NoError(t, os.Chmod(filepath.Join(chrome.Path, "Local State"), 0))
 
-	retrieval := machineKeys{loginKeychain: openKeychain{}}.MasterKeys(context.Background(), chrome)
+	retrieval := machineKeys{retriever: masterkey.NewRetriever(openKeychain{})}.MasterKeys(context.Background(), chrome)
 	require.NoError(t, retrieval.Err)
 	assert.Contains(t, retrieval.Keys, masterkey.V10)
 }

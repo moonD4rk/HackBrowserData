@@ -1,3 +1,4 @@
+// Package crypto holds the decryption and key derivation algorithms; the browsers' own formats are read elsewhere.
 package crypto
 
 import (
@@ -7,14 +8,6 @@ import (
 	"fmt"
 )
 
-func AESCBCEncrypt(key, iv, plaintext []byte) ([]byte, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	return cbcEncrypt(block, iv, plaintext)
-}
-
 func AESCBCDecrypt(key, iv, ciphertext []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -23,15 +16,7 @@ func AESCBCDecrypt(key, iv, ciphertext []byte) ([]byte, error) {
 	return cbcDecrypt(block, iv, ciphertext)
 }
 
-func des3Encrypt(key, iv, plaintext []byte) ([]byte, error) {
-	block, err := des.NewTripleDESCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	return cbcEncrypt(block, iv, plaintext)
-}
-
-func des3Decrypt(key, iv, ciphertext []byte) ([]byte, error) {
+func DES3CBCDecrypt(key, iv, ciphertext []byte) ([]byte, error) {
 	block, err := des.NewTripleDESCipher(key)
 	if err != nil {
 		return nil, err
@@ -41,38 +26,8 @@ func des3Decrypt(key, iv, ciphertext []byte) ([]byte, error) {
 
 const gcmNonceSize = 12
 
-func AESGCMEncrypt(key, nonce, plaintext []byte) ([]byte, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-	if len(nonce) != aead.NonceSize() {
-		return nil, errInvalidNonceLength
-	}
-	return aead.Seal(nil, nonce, plaintext, nil), nil
-}
-
-func AESGCMDecrypt(key, nonce, ciphertext []byte) ([]byte, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-	if len(nonce) != aead.NonceSize() {
-		return nil, errInvalidNonceLength
-	}
-	return aead.Open(nil, nonce, ciphertext, nil)
-}
-
-// AESGCMDecryptBlob takes [12-byte nonce][ciphertext + 16-byte tag], as Yandex stores it.
-func AESGCMDecryptBlob(key, blob, aad []byte) ([]byte, error) {
+// AESGCMDecrypt takes the nonce, the ciphertext and the tag in one piece, as browsers store them.
+func AESGCMDecrypt(key, blob, aad []byte) ([]byte, error) {
 	if len(blob) < gcmNonceSize {
 		return nil, errShortCiphertext
 	}
@@ -85,17 +40,6 @@ func AESGCMDecryptBlob(key, blob, aad []byte) ([]byte, error) {
 		return nil, err
 	}
 	return aead.Open(nil, blob[:gcmNonceSize], blob[gcmNonceSize:], aad)
-}
-
-func cbcEncrypt(block cipher.Block, iv, plaintext []byte) ([]byte, error) {
-	if len(iv) != block.BlockSize() {
-		return nil, errInvalidIVLength
-	}
-
-	padded := pkcs5Pad(plaintext, block.BlockSize())
-	encrypted := make([]byte, len(padded))
-	cipher.NewCBCEncrypter(block, iv).CryptBlocks(encrypted, padded)
-	return encrypted, nil
 }
 
 func cbcDecrypt(block cipher.Block, iv, ciphertext []byte) ([]byte, error) {
@@ -118,27 +62,6 @@ func cbcDecrypt(block cipher.Block, iv, ciphertext []byte) ([]byte, error) {
 		return nil, fmt.Errorf("decrypt: %w", err)
 	}
 	return decrypted, nil
-}
-
-// zeroPad returns data unchanged if already long enough; otherwise a zero-padded new slice.
-func zeroPad(data []byte, length int) []byte {
-	if len(data) >= length {
-		return data
-	}
-	padded := make([]byte, length)
-	copy(padded, data)
-	return padded
-}
-
-// pkcs5Pad always returns a new slice and never modifies data.
-func pkcs5Pad(data []byte, blockSize int) []byte {
-	paddingLength := blockSize - (len(data) % blockSize)
-	padded := make([]byte, len(data)+paddingLength)
-	copy(padded, data)
-	for i := len(data); i < len(padded); i++ {
-		padded[i] = byte(paddingLength)
-	}
-	return padded
 }
 
 func pkcs5Unpad(data []byte, blockSize int) ([]byte, error) {
