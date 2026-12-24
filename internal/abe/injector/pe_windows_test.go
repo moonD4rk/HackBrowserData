@@ -3,6 +3,8 @@
 package injector
 
 import (
+	"bytes"
+	"debug/pe"
 	"os"
 	"testing"
 )
@@ -22,33 +24,22 @@ func readKernel32(t *testing.T) []byte {
 	return data
 }
 
-func TestDetectPEArch_Kernel32IsAMD64(t *testing.T) {
-	machine, err := detectPEArch(readKernel32(t))
+func parseKernel32(t *testing.T) *pe.File {
+	t.Helper()
+	file, err := pe.NewFile(bytes.NewReader(readKernel32(t)))
 	if err != nil {
-		t.Fatalf("detectPEArch: %v", err)
+		t.Fatalf("parse %s: %v", kernel32Path, err)
 	}
-	if machine != archAMD64 {
-		t.Errorf("expected %q, got %q", archAMD64, machine)
-	}
-}
-
-func TestDetectPEArch_Garbage(t *testing.T) {
-	_, err := detectPEArch([]byte("definitely not a PE file"))
-	if err == nil {
-		t.Error("expected parse error for non-PE input")
-	}
-}
-
-func TestDetectPEArch_EmptyInput(t *testing.T) {
-	_, err := detectPEArch(nil)
-	if err == nil {
-		t.Error("expected parse error for empty input")
-	}
+	return file
 }
 
 // TestFindExportFileOffset_KnownExports runs the export walker on a real PE, not only on fixtures we built.
 func TestFindExportFileOffset_KnownExports(t *testing.T) {
 	data := readKernel32(t)
+	file, err := pe.NewFile(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("parse %s: %v", kernel32Path, err)
+	}
 
 	// All of these have been stable kernel32 exports since Windows XP.
 	exports := []string{
@@ -60,7 +51,7 @@ func TestFindExportFileOffset_KnownExports(t *testing.T) {
 	}
 
 	for _, name := range exports {
-		off, err := findExportFileOffset(data, name)
+		off, err := findExportFileOffset(file, name)
 		if err != nil {
 			t.Errorf("%s: unexpected error: %v", name, err)
 			continue
@@ -75,28 +66,34 @@ func TestFindExportFileOffset_KnownExports(t *testing.T) {
 }
 
 func TestFindExportFileOffset_MissingExport(t *testing.T) {
-	data := readKernel32(t)
-	_, err := findExportFileOffset(data, "HbdNoSuchExport_abcdef1234")
+	_, err := findExportFileOffset(parseKernel32(t), "HbdNoSuchExport_abcdef1234")
 	if err == nil {
 		t.Error("expected error for nonexistent export name")
 	}
 }
 
-func TestFindExportFileOffset_GarbageInput(t *testing.T) {
-	_, err := findExportFileOffset([]byte("not a PE file at all"), "LoadLibraryA")
-	if err == nil {
-		t.Error("expected error when parsing non-PE input")
-	}
-}
-
-func TestFindExportFileOffset_TruncatedPE(t *testing.T) {
+// TestValidateAndLocateLoader_RejectsBadPayload covers the parse, arch and export gates before any injection.
+func TestValidateAndLocateLoader_RejectsBadPayload(t *testing.T) {
 	data := readKernel32(t)
-	// Chop to just the DOS stub — export directory is unreachable.
 	if len(data) < 128 {
 		t.Fatalf("kernel32 is implausibly small: %d bytes", len(data))
 	}
-	_, err := findExportFileOffset(data[:128], "LoadLibraryA")
-	if err == nil {
-		t.Error("expected error when PE is truncated past the DOS header")
+
+	tests := []struct {
+		name    string
+		payload []byte
+	}{
+		{"garbage", []byte("not a PE file at all")},
+		{"empty", nil},
+		{"truncated past the DOS header", data[:128]},
+		{"amd64 PE without a Bootstrap export", data},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := validateAndLocateLoader(tt.payload); err == nil {
+				t.Error("expected an error")
+			}
+		})
 	}
 }

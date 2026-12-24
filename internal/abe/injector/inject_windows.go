@@ -3,6 +3,8 @@
 package injector
 
 import (
+	"bytes"
+	"debug/pe"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -38,7 +40,7 @@ func Inject(exePath string, payload []byte, env map[string]string) ([]byte, erro
 		return nil, fmt.Errorf("injector: only amd64 is supported (got %s)", runtime.GOARCH)
 	}
 
-	loaderRVA, err := validateAndLocateLoader(payload)
+	loaderOffset, err := validateAndLocateLoader(payload)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +76,7 @@ func Inject(exePath string, payload []byte, env map[string]string) ([]byte, erro
 		return nil, err
 	}
 
-	waitErr := runAndWait(pi.Process, payloadBase, loaderRVA, paramsBase, injectWait)
+	waitErr := runAndWait(pi.Process, payloadBase, loaderOffset, paramsBase)
 	if waitErr != nil && !errors.Is(waitErr, errBootstrapTimeout) {
 		return nil, waitErr
 	}
@@ -111,14 +113,14 @@ type scratchResult struct {
 }
 
 func validateAndLocateLoader(payload []byte) (uint32, error) {
-	machine, err := detectPEArch(payload)
+	file, err := pe.NewFile(bytes.NewReader(payload))
 	if err != nil {
-		return 0, fmt.Errorf("injector: detect payload arch: %w", err)
+		return 0, fmt.Errorf("injector: parse payload: %w", err)
 	}
-	if machine != archAMD64 {
-		return 0, fmt.Errorf("injector: only amd64 payload is supported (got %s)", machine)
+	if file.Machine != pe.IMAGE_FILE_MACHINE_AMD64 {
+		return 0, fmt.Errorf("injector: only amd64 payload is supported (got %#x)", file.Machine)
 	}
-	off, err := findExportFileOffset(payload, exportName)
+	off, err := findExportFileOffset(file, exportName)
 	if err != nil {
 		return 0, fmt.Errorf("injector: locate %s: %w", exportName, err)
 	}
@@ -251,8 +253,8 @@ const stillActive uint32 = 259
 // errBootstrapTimeout marks a WAIT_TIMEOUT so Inject reads the progress marker before the process is killed.
 var errBootstrapTimeout = errors.New("injector: remote Bootstrap thread timed out")
 
-func runAndWait(proc windows.Handle, payloadBase uintptr, loaderRVA uint32, paramsBase uintptr, wait time.Duration) error {
-	entry := payloadBase + uintptr(loaderRVA)
+func runAndWait(proc windows.Handle, payloadBase uintptr, loaderOffset uint32, paramsBase uintptr) error {
+	entry := payloadBase + uintptr(loaderOffset)
 	hThread, err := winapi.CreateRemoteThread(proc, entry, paramsBase)
 	if err != nil {
 		// A dead target and an EDR-blocked live one need different fixes, so the error says which it was.
@@ -267,7 +269,7 @@ func runAndWait(proc windows.Handle, payloadBase uintptr, loaderRVA uint32, para
 	}
 	defer windows.CloseHandle(hThread)
 
-	state, err := windows.WaitForSingleObject(hThread, uint32(wait/time.Millisecond))
+	state, err := windows.WaitForSingleObject(hThread, uint32(injectWait/time.Millisecond))
 	if err != nil {
 		return fmt.Errorf("injector: WaitForSingleObject: %w", err)
 	}
@@ -275,7 +277,7 @@ func runAndWait(proc windows.Handle, payloadBase uintptr, loaderRVA uint32, para
 	case windows.WAIT_OBJECT_0:
 		return nil
 	case uint32(windows.WAIT_TIMEOUT):
-		return fmt.Errorf("%w after %s", errBootstrapTimeout, wait)
+		return fmt.Errorf("%w after %s", errBootstrapTimeout, injectWait)
 	default:
 		return fmt.Errorf("injector: remote Bootstrap thread wait returned 0x%x", state)
 	}

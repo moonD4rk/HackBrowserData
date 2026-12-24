@@ -9,24 +9,20 @@ import (
 	"fmt"
 )
 
-func findExportFileOffset(dllBytes []byte, exportName string) (uint32, error) {
-	rva, err := findExportRVA(dllBytes, exportName)
+func findExportFileOffset(file *pe.File, exportName string) (uint32, error) {
+	rva, err := findExportRVA(file, exportName)
 	if err != nil {
 		return 0, err
 	}
-	f, err := pe.NewFile(bytes.NewReader(dllBytes))
-	if err != nil {
-		return 0, fmt.Errorf("parse PE: %w", err)
-	}
-	off, ok := rvaToFileOffset(f, rva)
+	off, ok := rvaToFileOffset(file, rva)
 	if !ok {
 		return 0, fmt.Errorf("RVA 0x%x (%s) has no raw file mapping", rva, exportName)
 	}
 	return off, nil
 }
 
-func findExportRVA(dllBytes []byte, exportName string) (uint32, error) {
-	view, err := loadExportSection(dllBytes)
+func findExportRVA(file *pe.File, exportName string) (uint32, error) {
+	view, err := loadExportSection(file)
 	if err != nil {
 		return 0, err
 	}
@@ -73,12 +69,8 @@ func (v *exportSectionView) rvaToOff(rva uint32) (uint32, error) {
 	return off, nil
 }
 
-func loadExportSection(dllBytes []byte) (*exportSectionView, error) {
-	f, err := pe.NewFile(bytes.NewReader(dllBytes))
-	if err != nil {
-		return nil, fmt.Errorf("parse PE: %w", err)
-	}
-	oh, ok := f.OptionalHeader.(*pe.OptionalHeader64)
+func loadExportSection(file *pe.File) (*exportSectionView, error) {
+	oh, ok := file.OptionalHeader.(*pe.OptionalHeader64)
 	if !ok {
 		return nil, fmt.Errorf("expected PE32+ (64-bit) image")
 	}
@@ -89,7 +81,7 @@ func loadExportSection(dllBytes []byte) (*exportSectionView, error) {
 	if exp.Size == 0 || exp.VirtualAddress == 0 {
 		return nil, fmt.Errorf("PE has no export directory")
 	}
-	sect := findSectionForRVA(f, exp.VirtualAddress)
+	sect := findSectionForRVA(file, exp.VirtualAddress)
 	if sect == nil {
 		return nil, fmt.Errorf("export directory RVA 0x%x not in any section", exp.VirtualAddress)
 	}
