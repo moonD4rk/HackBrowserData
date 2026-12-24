@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"github.com/godbus/dbus/v5"
-
-	"github.com/moond4rk/hackbrowserdata/internal/log"
 )
 
 // lookupKWallet asks KWallet itself, as Chromium does on KDE: Plasma 5 does not show these entries in the Secret
@@ -45,8 +43,7 @@ func lookupKWalletPortal(ctx context.Context, portalAppID string) ([]byte, error
 
 	wallet, err := openKWallet(ctx)
 	if err != nil {
-		log.Debugf("portal secret: %v", err)
-		return nil, errNotApplicable
+		return nil, errNotApplicable // a closed or absent wallet is v11's reason to report, not v12's
 	}
 	defer wallet.Close()
 

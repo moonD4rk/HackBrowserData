@@ -34,7 +34,7 @@ var layers = []layer{
 	}},
 	{name: "browser table", packages: []string{"internal/browser"}},
 	{name: "services", packages: []string{
-		"internal/export", "internal/snapshot", "internal/masterkey", "internal/keychain", "internal/crypto",
+		"internal/export", "internal/snapshot", "internal/masterkey", "internal/abe", "internal/keychain", "internal/crypto",
 		"internal/record", "internal/category", "internal/sqlitex", "internal/timeconv", "internal/textconv",
 		"internal/zipfile", "internal/atomicfile", "internal/sudo", "internal/log",
 	}},

@@ -85,4 +85,30 @@ _Static_assert(sizeof(((struct BootstrapScratch *)0)->key)         == 32, "key l
 _Static_assert(sizeof(struct BootstrapScratch)                     == 0x60, "scratch size");
 _Static_assert(sizeof(struct BootstrapParams)                      == 48, "bootstrap params size");
 
+// App-Bound Encryption contract: the env vars and the HBD_ABE_IDS blob, shared by abe_extractor.c and Go (via layout.go).
+
+#define ABE_ENV_ENC_B64 "HBD_ABE_ENC_B64"  // the base64 app-bound key the injector passes in
+#define ABE_ENV_IDS     "HBD_ABE_IDS"      // the base64 elevator blob the injector passes in
+#define ABE_MAX_IIDS    4                  // caps the IID list so the parsed blob fits a fixed array
+#define ABE_GUID_SIZE   16
+
+// AbeElevatorBlob is the packed HBD_ABE_IDS wire format: Go's packElevator writes it, ParseElevator reads it.
+typedef struct __attribute__((packed)) AbeElevatorBlob {
+    uint8_t slot;                              // 0x00: DecryptData vtable index
+    uint8_t iid_count;                         // 0x01: how many IIDs follow the CLSID
+    uint8_t clsid[ABE_GUID_SIZE];              // 0x02: elevator CLSID, in-memory GUID layout
+    uint8_t iids[ABE_MAX_IIDS][ABE_GUID_SIZE]; // 0x12: iid_count GUIDs
+} AbeElevatorBlob;
+
+#define ABE_ELEVATOR_SLOT_OFFSET   offsetof(struct AbeElevatorBlob, slot)
+#define ABE_ELEVATOR_COUNT_OFFSET  offsetof(struct AbeElevatorBlob, iid_count)
+#define ABE_ELEVATOR_CLSID_OFFSET  offsetof(struct AbeElevatorBlob, clsid)
+#define ABE_ELEVATOR_IIDS_OFFSET   offsetof(struct AbeElevatorBlob, iids)
+
+_Static_assert(offsetof(struct AbeElevatorBlob, slot)       == 0x00, "elevator slot offset");
+_Static_assert(offsetof(struct AbeElevatorBlob, iid_count)  == 0x01, "elevator count offset");
+_Static_assert(offsetof(struct AbeElevatorBlob, clsid)      == 0x02, "elevator clsid offset");
+_Static_assert(offsetof(struct AbeElevatorBlob, iids)       == 0x12, "elevator iids offset");
+_Static_assert(sizeof(((struct AbeElevatorBlob *)0)->clsid) == 16,   "guid size");
+
 #endif // HBD_ABE_BOOTSTRAP_LAYOUT_H

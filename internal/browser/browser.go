@@ -4,7 +4,7 @@ package browser
 import (
 	"runtime"
 
-	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
+	"github.com/moond4rk/hackbrowserdata/internal/abe"
 )
 
 // Browser is one browser HBD knows. Name is the -b value and the keys.json vault key; DisplayName goes on every record.
@@ -43,10 +43,8 @@ type Linux struct {
 
 // Windows is a browser on Windows.
 type Windows struct {
-	UserDataDirPaths    []string
-	Executable          string   // the program the ABE payload is injected into; "" without ABE
-	ExecutableFallbacks []string // program paths tried when the registry has no App Paths entry
-	ABE                 *masterkey.ABEElevator
+	UserDataDirPaths []string
+	ABE              *abe.Installation // the browser's program and its elevation service; nil when it has no ABE
 }
 
 // UserDataDirPaths are the browser's paths on the running OS; it has none where it is not supported.

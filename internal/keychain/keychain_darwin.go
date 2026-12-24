@@ -8,10 +8,13 @@ import (
 	"path/filepath"
 
 	"github.com/moond4rk/keychainbreaker"
+
+	"github.com/moond4rk/hackbrowserdata/internal/log"
 )
 
-// ErrLocked reports that no usable password was supplied, so the keychain yields metadata only.
-var ErrLocked = errors.New("login keychain is locked")
+// errLocked reports that no usable password was supplied, so the keychain file yields metadata only. GenericPassword
+// leaves it out of the reasons it returns, because Err() already carries it once and need not repeat it per browser.
+var errLocked = errors.New("login keychain is locked")
 
 var errNotFound = errors.New("not found in login keychain")
 
@@ -21,19 +24,74 @@ var errWrongPassword = errors.New("wrong login password")
 // it is readable only as root with SIP disabled.
 var errEntropyUnreadable = errors.New("the password alone did not unlock it and the entropy file is unreadable")
 
+// Keychain owns the user's login keychain for one run and caches what each source answers.
 type Keychain struct {
-	path         string
-	passwordFunc PasswordFunc
-	opened       *keychainbreaker.Keychain // nil until the first query, and when the file cannot be read
-	err          error                     // why it is locked or unreadable
+	path           string
+	passwordFunc   PasswordFunc
+	opened         *keychainbreaker.Keychain // nil until the first query, and when the file cannot be read
+	err            error                     // why the file is locked or unreadable
+	dump           *securitydDump            // nil until the first query; the securityd dump, scanned once
+	commandAnswers map[string]commandAnswer  // the security command's answer per account
+}
+
+// securitydDump is the one securityd memory dump of the run, shared by every account.
+type securitydDump struct {
+	records []keychainbreaker.GenericPassword
+	err     error
 }
 
 // New does no I/O, so building a handle never prompts; the first query opens the login keychain in homeDir.
 func New(homeDir string, passwordFunc PasswordFunc) *Keychain {
-	return &Keychain{path: filepath.Join(homeDir, "Library", "Keychains", "login.keychain-db"), passwordFunc: passwordFunc}
+	return &Keychain{
+		path:           filepath.Join(homeDir, "Library", "Keychains", "login.keychain-db"),
+		passwordFunc:   passwordFunc,
+		commandAnswers: make(map[string]commandAnswer),
+	}
 }
 
+// GenericPassword returns a browser's Safe Storage password from the first source that has it: the securityd dump
+// (built only with -tags keychain_gcore), then the login keychain file, then the security command, which comes last
+// because it may prompt the user.
 func (k *Keychain) GenericPassword(ctx context.Context, account string) ([]byte, error) {
+	if password, ok := k.searchDump(account); ok {
+		return password, nil
+	}
+	password, fileErr := k.searchFile(ctx, account)
+	if fileErr == nil {
+		return password, nil
+	}
+	if errors.Is(fileErr, errLocked) {
+		// A locked file's reason reaches the user through Err(), so the result is the security command's alone.
+		return k.askSecurityCommand(ctx, account)
+	}
+	log.Debugf("keychain file: %v", fileErr)
+	password, commandErr := k.askSecurityCommand(ctx, account)
+	if commandErr == nil {
+		return password, nil
+	}
+	return nil, errors.Join(fileErr, commandErr)
+}
+
+// searchDump scans the securityd memory dump once per run; any failure (commonly "needs root") steps aside with a -v
+// line, so it never drowns out the reasons the other sources report.
+func (k *Keychain) searchDump(account string) ([]byte, bool) {
+	if k.dump == nil {
+		records, err := dumpRecords(k.path)
+		k.dump = &securitydDump{records: records, err: err}
+	}
+	if k.dump.err != nil {
+		log.Debugf("keychain securityd dump: %v", k.dump.err)
+		return nil, false
+	}
+	password, err := findAccountPassword(k.dump.records, account)
+	if err != nil {
+		log.Debugf("keychain securityd dump: %v", err)
+		return nil, false
+	}
+	return password, true
+}
+
+func (k *Keychain) searchFile(ctx context.Context, account string) ([]byte, error) {
 	if err := k.open(ctx); err != nil {
 		return nil, err
 	}
@@ -44,15 +102,20 @@ func (k *Keychain) GenericPassword(ctx context.Context, account string) ([]byte,
 	if err != nil {
 		return nil, fmt.Errorf("read generic passwords: %w", err)
 	}
-	for _, item := range items {
-		if item.Account == account {
-			return item.Password, nil
+	return findAccountPassword(items, account)
+}
+
+func findAccountPassword(records []keychainbreaker.GenericPassword, account string) ([]byte, error) {
+	for _, record := range records {
+		if record.Account == account {
+			return record.Password, nil
 		}
 	}
 	return nil, fmt.Errorf("%q: %w", account, errNotFound)
 }
 
-// InternetPasswords leaves the secrets empty when the keychain is locked.
+// InternetPasswords leaves the secrets empty when the keychain is locked. It never runs the security command, so
+// listing never prompts.
 func (k *Keychain) InternetPasswords(ctx context.Context) ([]InternetPassword, error) {
 	if err := k.open(ctx); err != nil {
 		return nil, err
@@ -105,17 +168,17 @@ func (k *Keychain) open(ctx context.Context) error {
 func (k *Keychain) unlock(ctx context.Context) error {
 	password, err := k.passwordFunc(ctx)
 	if err != nil {
-		return fmt.Errorf("%w: read password: %w", ErrLocked, err)
+		return fmt.Errorf("%w: read password: %w", errLocked, err)
 	}
 	if password == "" {
-		return ErrLocked
+		return errLocked
 	}
 	err = k.opened.UnlockWithPassword(password)
 	if errors.Is(err, keychainbreaker.ErrWrongKey) {
 		err = k.unlockWithEntropy(password)
 	}
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrLocked, err)
+		return fmt.Errorf("%w: %w", errLocked, err)
 	}
 	return nil
 }
