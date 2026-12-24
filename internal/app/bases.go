@@ -12,56 +12,63 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
-// discoverBrowser, like every function in this file, dispatches on Base here because the base packages import browser.
-func discoverBrowser(ctx context.Context, targetBrowser browser.Browser, options browser.DiscoverOptions) ([]browser.UserDataDir, error) {
-	switch targetBrowser.Base {
-	case browser.Chromium:
-		return chromium.Discover(targetBrowser, options)
-	case browser.Firefox:
-		return firefox.Discover(targetBrowser, options)
-	case browser.Safari:
-		return safari.Discover(ctx, targetBrowser, options)
-	default:
-		return nil, fmt.Errorf("%s: no base package", targetBrowser.Name)
-	}
-}
-
-func lookupSources(
-	dir browser.UserDataDir, profile browser.Profile, dataCategory category.Category,
-) (sources []browser.Source, supported bool) {
+// findProfiles returns dir with its profiles. Like every function in this file, it dispatches on Base here because the
+// base packages import browser.
+func findProfiles(ctx context.Context, dir browser.UserDataDir) (browser.UserDataDir, error) {
 	switch dir.Browser.Base {
 	case browser.Chromium:
-		return chromium.Sources(dir, dataCategory)
+		return chromium.FindProfiles(dir)
 	case browser.Firefox:
-		return firefox.Sources(dataCategory)
+		return firefox.FindProfiles(dir)
 	case browser.Safari:
-		return safari.Sources(dir, profile, dataCategory)
+		return safari.FindProfiles(ctx, dir)
 	default:
-		return nil, false
+		return browser.UserDataDir{}, fmt.Errorf("%s: no base package", dir.Browser.Name)
 	}
 }
 
-// lookupKeySources is empty outside Chromium, the one base whose dir holds master keys.
-func lookupKeySources(dir browser.UserDataDir) []browser.Source {
-	if dir.Browser.Base != browser.Chromium {
+// findUserDataDir returns the user data dir at path, or that of the profile at path, which then is its only one.
+func findUserDataDir(ctx context.Context, targetBrowser browser.Browser, path string) (browser.UserDataDir, error) {
+	switch targetBrowser.Base {
+	case browser.Chromium:
+		return chromium.FindUserDataDir(targetBrowser, path)
+	case browser.Firefox:
+		return firefox.FindUserDataDir(targetBrowser, path)
+	case browser.Safari:
+		return safari.FindUserDataDir(ctx, targetBrowser, path)
+	default:
+		return browser.UserDataDir{}, fmt.Errorf("%s: no base package", targetBrowser.Name)
+	}
+}
+
+// lookupFileSpecs leaves out the categories that the profile's browser does not support.
+func lookupFileSpecs(dir browser.UserDataDir, profile browser.Profile) map[category.Category][]browser.FileSpec {
+	switch dir.Browser.Base {
+	case browser.Chromium:
+		return chromium.FileSpecs(dir)
+	case browser.Firefox:
+		return firefox.FileSpecs()
+	case browser.Safari:
+		return safari.FileSpecs(dir, profile)
+	default:
 		return nil
 	}
-	return chromium.KeySources()
 }
 
 // extract hands each base its own secret: Chromium the dir's master keys, Firefox the primary password, and Safari the
 // login keychain.
 func (r runner) extract(
-	ctx context.Context, captured browser.ProfileSnapshot, masterKeys masterkey.Set, dataCategory category.Category, out browser.Collector,
+	ctx context.Context, dir browser.UserDataDir, extraction Extraction, files []browser.CopiedFile, masterKeys masterkey.Set,
+	out browser.Collector,
 ) error {
-	switch captured.UserDataDir.Browser.Base {
+	switch dir.Browser.Base {
 	case browser.Chromium:
-		return chromium.Extract(captured, masterKeys, dataCategory, out)
+		return chromium.Extract(ctx, dir, extraction.Category, files, masterKeys, out)
 	case browser.Firefox:
-		return firefox.Extract(captured, r.firefoxPrimaryPassword, dataCategory, out)
+		return firefox.Extract(ctx, extraction.Category, files, r.firefoxPrimaryPassword, out)
 	case browser.Safari:
-		return safari.Extract(ctx, captured, r.loginKeychain, dataCategory, out)
+		return safari.Extract(ctx, dir, extraction.Profile, extraction.Category, files, r.loginKeychain, out)
 	default:
-		return fmt.Errorf("%s: no base package", captured.UserDataDir.Browser.Name)
+		return fmt.Errorf("%s: no base package", dir.Browser.Name)
 	}
 }

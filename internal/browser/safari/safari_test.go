@@ -3,9 +3,11 @@ package safari
 import (
 	"context"
 	"database/sql"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,49 +22,30 @@ func libraryAt(t *testing.T, home string) (container string) {
 	return filepath.Join(home, "Library", "Containers", "com.apple.Safari", "Data", "Library")
 }
 
-func discoverProfiles(t *testing.T, home string) []browser.Profile {
+func findProfilesBelow(t *testing.T, home string) []browser.Profile {
 	t.Helper()
-	dirs, err := Discover(context.Background(), testBrowser(), browser.DiscoverOptions{HomeDir: home})
+	found, err := FindProfiles(context.Background(), browser.UserDataDir{Browser: testBrowser, Path: filepath.Join(home, "Library")})
 	require.NoError(t, err)
-	require.Len(t, dirs, 1)
-	assert.Equal(t, browser.UserDataDirID("safari"), dirs[0].ID)
-	assert.Equal(t, filepath.Join(home, "Library"), dirs[0].Path)
-	return dirs[0].Profiles
+	require.NoError(t, found.ProfilesErr)
+	return found.Profiles
 }
 
 func named(name, uuid string) browser.Profile {
 	return browser.Profile{Name: name, RelativePath: namedProfilesDir + "/" + uuid, UUID: uuid}
 }
 
-func TestDiscover_DefaultOnly(t *testing.T) {
+func TestFindProfiles_DefaultOnly(t *testing.T) {
 	home := t.TempDir()
 	libraryAt(t, home)
-	assert.Equal(t, []browser.Profile{defaultProfile}, discoverProfiles(t, home))
+	assert.Equal(t, []browser.Profile{defaultProfile}, findProfilesBelow(t, home))
 }
 
-func TestDiscover_MissingSafariYieldsNothing(t *testing.T) {
-	dirs, err := Discover(context.Background(), testBrowser(), browser.DiscoverOptions{HomeDir: t.TempDir()})
-	require.NoError(t, err)
-	assert.Empty(t, dirs)
+func TestFindProfiles_MissingSafariIsNotExist(t *testing.T) {
+	_, err := FindProfiles(context.Background(), browser.UserDataDir{Browser: testBrowser, Path: t.TempDir()})
+	require.ErrorIs(t, err, fs.ErrNotExist)
 }
 
-// TestDiscover_UnreadableSafariDirIsAnError keeps an unreadable dir from looking like Safari not installed.
-func TestDiscover_UnreadableSafariDirIsAnError(t *testing.T) {
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("directory permissions do not deny reads here")
-	}
-	home := t.TempDir()
-	libraryAt(t, home)
-	library := filepath.Join(home, "Library")
-	require.NoError(t, os.Chmod(library, 0o000))
-	defer func() { require.NoError(t, os.Chmod(library, 0o700)) }()
-
-	dirs, err := Discover(context.Background(), testBrowser(), browser.DiscoverOptions{HomeDir: home})
-	require.Error(t, err)
-	assert.Empty(t, dirs)
-}
-
-func TestDiscover_ProfilePathIsTheSafariDir(t *testing.T) {
+func TestFindUserDataDir_ParentStandsInForLibrary(t *testing.T) {
 	const uuid = "5604E6F5-02ED-4E40-8249-63DE7BC986C8"
 	copied := t.TempDir()
 	mkFile(t, copied, "Library", "SafariCopy", "History.db")
@@ -70,17 +53,15 @@ func TestDiscover_ProfilePathIsTheSafariDir(t *testing.T) {
 	mkFile(t, container, "Safari", "Profiles", uuid, "History.db")
 	writeSafariTabsDB(t, filepath.Join(container, "Safari", "SafariTabs.db"), []tabRow{{uuid: uuid, title: "work"}})
 
-	home := t.TempDir()
-	libraryAt(t, home)
-	options := browser.DiscoverOptions{HomeDir: home, ProfilePath: filepath.Join(copied, "Library", "SafariCopy")}
-	dirs, err := Discover(context.Background(), testBrowser(), options)
+	dir, err := FindUserDataDir(context.Background(), testBrowser, filepath.Join(copied, "Library", "SafariCopy"))
 	require.NoError(t, err)
-	require.Len(t, dirs, 1)
-	assert.Equal(t, filepath.Join(copied, "Library"), dirs[0].Path)
-	assert.Equal(t, []browser.Profile{{Name: "default", RelativePath: "SafariCopy"}, named("work", uuid)}, dirs[0].Profiles)
+	assert.Equal(t, browser.UserDataDir{
+		ID: "safari", Browser: testBrowser, Path: filepath.Join(copied, "Library"),
+		Profiles: []browser.Profile{{Name: "default", RelativePath: "SafariCopy"}, named("work", uuid)},
+	}, dir)
 }
 
-func TestDiscover_WithNamedProfile(t *testing.T) {
+func TestFindProfiles_WithNamedProfile(t *testing.T) {
 	const uuid = "5604E6F5-02ED-4E40-8249-63DE7BC986C8"
 	home := t.TempDir()
 	container := libraryAt(t, home)
@@ -89,12 +70,12 @@ func TestDiscover_WithNamedProfile(t *testing.T) {
 		{uuid: "DefaultProfile", title: ""},
 		{uuid: uuid, title: "work"},
 	})
-	assert.Equal(t, []browser.Profile{defaultProfile, named("work", uuid)}, discoverProfiles(t, home))
+	assert.Equal(t, []browser.Profile{defaultProfile, named("work", uuid)}, findProfilesBelow(t, home))
 }
 
-// TestDiscover_NamedProfileDirHoldsTheHistory: Safari makes a dir for each of a profile's two IDs, and has kept the
+// TestFindProfiles_NamedProfileDirHoldsTheHistory: Safari makes a dir for each of a profile's two IDs, and has kept the
 // history in either.
-func TestDiscover_NamedProfileDirHoldsTheHistory(t *testing.T) {
+func TestFindProfiles_NamedProfileDirHoldsTheHistory(t *testing.T) {
 	const uuid = "AAAAAAAA-0000-0000-0000-000000000001"
 	const serverID = "BBBBBBBB-0000-0000-0000-000000000002"
 	for name, historyDir := range map[string]string{"Safari 17": uuid, "Safari 27": serverID} {
@@ -106,30 +87,61 @@ func TestDiscover_NamedProfileDirHoldsTheHistory(t *testing.T) {
 			mkFile(t, container, "Safari", "Profiles", historyDir, "History.db")
 			writeSafariTabsDB(t, filepath.Join(container, "Safari", "SafariTabs.db"), []tabRow{{uuid: uuid, serverID: serverID, title: "work"}})
 			work := browser.Profile{Name: "work", RelativePath: namedProfilesDir + "/" + historyDir, UUID: uuid}
-			assert.Equal(t, []browser.Profile{defaultProfile, work}, discoverProfiles(t, home))
+			assert.Equal(t, []browser.Profile{defaultProfile, work}, findProfilesBelow(t, home))
 		})
 	}
 }
 
-// TestDiscover_ReadsACopyOfSafariTabs puts '#' in the live path, which cuts a SQLite URI: only the copy yields titles.
-func TestDiscover_ReadsACopyOfSafariTabs(t *testing.T) {
+// TestFindProfiles_ProfileJustCreated is still only in the -wal while Safari runs; a run once left it out. Safari's own
+// files must stay as they are.
+func TestFindProfiles_ProfileJustCreated(t *testing.T) {
 	const uuid = "5604E6F5-02ED-4E40-8249-63DE7BC986C8"
-	home := filepath.Join(t.TempDir(), "user#1")
+	home := t.TempDir()
 	container := libraryAt(t, home)
-	writeSafariTabsDB(t, filepath.Join(container, "Safari", "SafariTabs.db"), []tabRow{{uuid: uuid, title: "work"}})
-	assert.Equal(t, []browser.Profile{defaultProfile, named("work", uuid)}, discoverProfiles(t, home))
+	mkFile(t, container, "WebKit", "WebsiteDataStore", strings.ToLower(uuid), "Cookies", "Cookies.binarycookies")
+	tabsDir := filepath.Join(container, "Safari")
+	writeSafariTabsDB(t, filepath.Join(tabsDir, "SafariTabs.db"), nil)
+	running, err := sql.Open("sqlite", filepath.Join(tabsDir, "SafariTabs.db"))
+	require.NoError(t, err)
+	defer running.Close()
+	running.SetMaxOpenConns(1)
+	for _, statement := range []string{
+		`PRAGMA journal_mode=WAL`, `PRAGMA wal_autocheckpoint=0`,
+		`INSERT INTO bookmarks (external_uuid, title, subtype) VALUES ('` + uuid + `', 'work', 2)`,
+	} {
+		_, err := running.Exec(statement)
+		require.NoError(t, err)
+	}
+	before := readFiles(t, tabsDir)
+
+	assert.Equal(t, []browser.Profile{defaultProfile, named("work", uuid)}, findProfilesBelow(t, home))
+	assert.Equal(t, before, readFiles(t, tabsDir))
 }
 
-func TestDiscover_EmptyTitleFallbackToUUID(t *testing.T) {
+func readFiles(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	files := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		require.NoError(t, err)
+		files[entry.Name()] = string(data)
+	}
+	return files
+}
+
+func TestFindProfiles_EmptyTitleFallbackToUUID(t *testing.T) {
 	const uuid = "ABCDEF01-2345-6789-ABCD-EF0123456789"
 	home := t.TempDir()
 	container := libraryAt(t, home)
+	mkFile(t, container, "Safari", "Profiles", uuid, "History.db")
 	writeSafariTabsDB(t, filepath.Join(container, "Safari", "SafariTabs.db"), []tabRow{{uuid: uuid, title: ""}})
-	assert.Equal(t, []browser.Profile{defaultProfile, named("profile-abcdef01", uuid)}, discoverProfiles(t, home))
+	assert.Equal(t, []browser.Profile{defaultProfile, named("profile-abcdef01", uuid)}, findProfilesBelow(t, home))
 }
 
-// TestDiscover_OrphanUUIDWithoutDBEntry hides a profile dir SafariTabs.db omits, as a readable DB is authoritative.
-func TestDiscover_OrphanUUIDWithoutDBEntry(t *testing.T) {
+// TestFindProfiles_OrphanUUIDWithoutDBEntry hides a profile dir SafariTabs.db omits, as a readable DB is authoritative.
+func TestFindProfiles_OrphanUUIDWithoutDBEntry(t *testing.T) {
 	const dbUUID = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 	const orphanUUID = "11111111-2222-3333-4444-555555555555"
 	home := t.TempDir()
@@ -137,19 +149,18 @@ func TestDiscover_OrphanUUIDWithoutDBEntry(t *testing.T) {
 	mkFile(t, container, "Safari", "Profiles", dbUUID, "History.db")
 	mkFile(t, container, "Safari", "Profiles", orphanUUID, "History.db")
 	writeSafariTabsDB(t, filepath.Join(container, "Safari", "SafariTabs.db"), []tabRow{{uuid: dbUUID, title: "declared"}})
-	assert.Equal(t, []browser.Profile{defaultProfile, named("declared", dbUUID)}, discoverProfiles(t, home))
+	assert.Equal(t, []browser.Profile{defaultProfile, named("declared", dbUUID)}, findProfilesBelow(t, home))
 }
 
-func TestDiscover_EmptyDBIsAuthoritative(t *testing.T) {
+func TestFindProfiles_EmptyDBIsAuthoritative(t *testing.T) {
 	home := t.TempDir()
 	container := libraryAt(t, home)
 	mkFile(t, container, "Safari", "Profiles", "99999999-AAAA-BBBB-CCCC-DDDDDDDDDDDD", "History.db")
 	writeSafariTabsDB(t, filepath.Join(container, "Safari", "SafariTabs.db"), nil)
-	assert.Equal(t, []browser.Profile{defaultProfile}, discoverProfiles(t, home))
+	assert.Equal(t, []browser.Profile{defaultProfile}, findProfilesBelow(t, home))
 }
 
-// TestDiscover_MissingDBFallsBackToReadDir lists the Profiles dir, keeping dirs without data: presence is planning's call.
-func TestDiscover_MissingDBFallsBackToReadDir(t *testing.T) {
+func TestFindProfiles_MissingDBFallsBackToReadDir(t *testing.T) {
 	const uuid = "11111111-2222-3333-4444-555555555555"
 	const empty = "4E2D8DD0-A7D2-4684-939A-898B7675C700"
 	home := t.TempDir()
@@ -157,27 +168,61 @@ func TestDiscover_MissingDBFallsBackToReadDir(t *testing.T) {
 	mkFile(t, container, "Safari", "Profiles", uuid, "History.db")
 	require.NoError(t, os.MkdirAll(filepath.Join(container, "Safari", "Profiles", empty), 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(container, "Safari", "Profiles", "Bogus"), 0o755))
-	assert.Equal(t, []browser.Profile{defaultProfile, named("profile-11111111", uuid), named("profile-4e2d8dd0", empty)},
-		discoverProfiles(t, home))
+	assert.Equal(t, []browser.Profile{defaultProfile, named("profile-11111111", uuid)}, findProfilesBelow(t, home))
 }
 
-func TestDiscover_DuplicateTitlesDisambiguate(t *testing.T) {
+// TestFindProfiles_UnreadableNamedProfilesAreReported guards a fixed bug: they silently vanished or lost their names.
+func TestFindProfiles_UnreadableNamedProfilesAreReported(t *testing.T) {
+	const uuid = "11111111-2222-3333-4444-555555555555"
+	for _, testCase := range []struct {
+		name  string
+		spoil func(t *testing.T, safariDir string)
+		want  []browser.Profile
+	}{
+		{name: "a damaged database costs the names", spoil: func(t *testing.T, safariDir string) {
+			mkFile(t, safariDir, "SafariTabs.db")
+		}, want: []browser.Profile{defaultProfile, named("profile-11111111", uuid)}},
+		{name: "an unreadable directory hides them", spoil: func(t *testing.T, safariDir string) {
+			if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+				t.Skip("directory permissions do not deny reads here")
+			}
+			require.NoError(t, os.Chmod(safariDir, 0))
+			t.Cleanup(func() { assert.NoError(t, os.Chmod(safariDir, 0o700)) })
+		}, want: []browser.Profile{defaultProfile}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			home := t.TempDir()
+			container := libraryAt(t, home)
+			mkFile(t, container, "Safari", "Profiles", uuid, "History.db")
+			testCase.spoil(t, filepath.Join(container, "Safari"))
+
+			found, err := FindProfiles(context.Background(), browser.UserDataDir{Browser: testBrowser, Path: filepath.Join(home, "Library")})
+			require.NoError(t, err)
+			assert.Equal(t, testCase.want, found.Profiles)
+			assert.Error(t, found.ProfilesErr)
+		})
+	}
+}
+
+func TestFindProfiles_DuplicateTitlesDisambiguate(t *testing.T) {
 	const uuidA = "AAAAAAAA-0000-0000-0000-000000000001"
 	const uuidB = "BBBBBBBB-0000-0000-0000-000000000002"
 	home := t.TempDir()
 	container := libraryAt(t, home)
+	mkFile(t, container, "Safari", "Profiles", uuidA, "History.db")
+	mkFile(t, container, "Safari", "Profiles", uuidB, "History.db")
 	writeSafariTabsDB(t, filepath.Join(container, "Safari", "SafariTabs.db"), []tabRow{
 		{uuid: uuidA, title: "team"},
 		{uuid: uuidB, title: "team"},
 	})
-	assert.Equal(t, []browser.Profile{defaultProfile, named("team", uuidA), named("team-2", uuidB)}, discoverProfiles(t, home))
+	assert.Equal(t, []browser.Profile{defaultProfile, named("team", uuidA), named("team-2", uuidB)}, findProfilesBelow(t, home))
 }
 
-func TestDiscover_DefaultProfileSentinelIgnored(t *testing.T) {
+func TestFindProfiles_DefaultProfileSentinelIgnored(t *testing.T) {
 	home := t.TempDir()
 	container := libraryAt(t, home)
 	writeSafariTabsDB(t, filepath.Join(container, "Safari", "SafariTabs.db"), []tabRow{{uuid: defaultProfileSentinel, title: ""}})
-	assert.Equal(t, []browser.Profile{defaultProfile}, discoverProfiles(t, home))
+	assert.Equal(t, []browser.Profile{defaultProfile}, findProfilesBelow(t, home))
 }
 
 func TestResolveProfileName(t *testing.T) {

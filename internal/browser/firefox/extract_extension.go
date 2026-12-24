@@ -1,6 +1,7 @@
 package firefox
 
 import (
+	"context"
 	"os"
 
 	"github.com/tidwall/gjson"
@@ -12,7 +13,7 @@ import (
 // profileInstallLocation is where Firefox records the add-ons a user installed; built-in ones have other locations.
 const profileInstallLocation = "app-profile"
 
-func extractExtensions(path string, out browser.Collector) error {
+func extractExtensions(_ context.Context, path string, out browser.Collector) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err

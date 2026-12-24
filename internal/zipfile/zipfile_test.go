@@ -3,6 +3,7 @@ package zipfile
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,47 +14,63 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestWrite_ZipsOnlyTheNamedFiles(t *testing.T) {
+func TestWriter_AddsFilesAndDirs(t *testing.T) {
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "chrome", "Default", "History"), "history")
-	writeFile(t, filepath.Join(root, "notes.txt"), "not named")
-	archive := filepath.Join(t.TempDir(), "out.zip")
+	writeFile(t, filepath.Join(root, "Default", "Network", "Cookies"), "cookies")
+	writeFile(t, filepath.Join(root, "Local State"), "{}")
+	loose := filepath.Join(t.TempDir(), "history.json")
+	writeFile(t, loose, "[]")
+	archivePath := filepath.Join(t.TempDir(), "out.zip")
 
-	require.NoError(t, Write(archive, root, []string{"chrome/Default/History"}))
-	assert.Equal(t, map[string]string{"chrome/Default/History": "history"}, entries(t, archive))
-	assert.Equal(t, []string{"out.zip"}, filesIn(t, filepath.Dir(archive)))
+	archive, err := Create(archivePath)
+	require.NoError(t, err)
+	require.NoError(t, archive.AddDir(context.Background(), "chrome", root))
+	require.NoError(t, archive.AddFile(context.Background(), "history.json", loose))
+	assert.Equal(t, 3, archive.Count())
+	require.NoError(t, archive.Commit(context.Background()))
+	require.NoError(t, archive.Close())
+	assert.Equal(t, map[string]string{
+		"chrome/Default/Network/Cookies": "cookies", "chrome/Local State": "{}", "history.json": "[]",
+	}, entries(t, archivePath))
+	assert.Equal(t, []string{"out.zip"}, filesIn(t, filepath.Dir(archivePath)))
 }
 
-func TestWrite_FailureKeepsAnExistingArchive(t *testing.T) {
+func TestWriter_FailureKeepsAnExistingArchive(t *testing.T) {
 	out := t.TempDir()
-	archive := filepath.Join(out, "out.zip")
-	writeFile(t, archive, "precious")
+	archivePath := filepath.Join(out, "out.zip")
+	writeFile(t, archivePath, "precious")
 
-	require.Error(t, Write(archive, t.TempDir(), []string{"missing"}))
-	got, err := os.ReadFile(archive)
+	missing := filepath.Join(t.TempDir(), "missing")
+	archive, err := Create(archivePath)
+	require.NoError(t, err)
+	require.Error(t, archive.AddFile(context.Background(), "missing", missing))
+	require.NoError(t, archive.Close())
+	got, err := os.ReadFile(archivePath)
 	require.NoError(t, err)
 	assert.Equal(t, "precious", string(got))
 	assert.Equal(t, []string{"out.zip"}, filesIn(t, out), "no temp file may survive a failed zip")
 }
 
-func TestExtract_RoundTripsWhatWriteZipped(t *testing.T) {
+func TestExtract_RoundTripsWhatAWriterZipped(t *testing.T) {
 	files := map[string]string{
 		"chrome/Default/History": "history",
 		"chrome/Local State":     "{}",
 		"empty":                  "",
-		"big.bin":                strings.Repeat("A", 3<<20), // more than one chunk of Extract's copy loop
+		"big.bin":                strings.Repeat("A", 3<<20+1), // more than one chunk of the copy loop
+		"chunks.bin":             strings.Repeat("B", 2<<20),   // whole chunks, so the end comes with none left
 	}
 	root := t.TempDir()
-	names := make([]string, 0, len(files))
 	for name, data := range files {
 		writeFile(t, filepath.Join(root, filepath.FromSlash(name)), data)
-		names = append(names, name)
 	}
-	archive := filepath.Join(t.TempDir(), "out.zip")
-	require.NoError(t, Write(archive, root, names))
+	archivePath := filepath.Join(t.TempDir(), "out.zip")
+	archive, err := Create(archivePath)
+	require.NoError(t, err)
+	require.NoError(t, archive.AddDir(context.Background(), "", root))
+	require.NoError(t, archive.Commit(context.Background()))
 
 	dir := t.TempDir()
-	require.NoError(t, Extract(archive, dir))
+	require.NoError(t, Extract(context.Background(), archivePath, dir))
 	for name, want := range files {
 		got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 		require.NoError(t, err, name)
@@ -66,10 +83,32 @@ func TestExtract_RejectsAnEntryOutsideTheDir(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			parent := t.TempDir()
 			dir := filepath.Join(parent, "snap")
-			require.Error(t, Extract(zipWith(t, name), dir))
+			require.Error(t, Extract(context.Background(), zipWith(t, name), dir))
 			assert.NoFileExists(t, filepath.Join(parent, "escape.txt"))
 		})
 	}
+}
+
+// TestStoppedRunLeavesNoArchive guards a fixed bug: Ctrl-C did not end a zip that had begun, which then was kept.
+func TestStoppedRunLeavesNoArchive(t *testing.T) {
+	root, out := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(root, "History"), "history")
+	ctx, cancel := context.WithCancel(context.Background())
+	archive, err := Create(filepath.Join(out, "out.zip"))
+	require.NoError(t, err)
+	require.NoError(t, archive.AddDir(ctx, "chrome", root))
+	cancel()
+
+	require.ErrorIs(t, archive.AddDir(ctx, "edge", root), context.Canceled)
+	require.ErrorIs(t, archive.Commit(ctx), context.Canceled)
+	require.NoError(t, archive.Close())
+	assert.Empty(t, filesIn(t, out))
+}
+
+func TestExtract_EndsWithTheRun(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	require.ErrorIs(t, Extract(ctx, zipWith(t, "History"), t.TempDir()), context.Canceled)
 }
 
 func zipWith(t *testing.T, names ...string) string {

@@ -2,6 +2,7 @@ package chromium
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha1"
 	"database/sql"
 	"encoding/binary"
@@ -52,7 +53,7 @@ func yandexCardAAD(guid string, keyID []byte) []byte {
 // errYandexMasterPasswordSet fails the extraction; decrypting a master-password profile is deferred.
 var errYandexMasterPasswordSet = errors.New("yandex: profile protected by master password, skipping")
 
-func loadYandexDataKey(dbPath string, masterKeys masterkey.Set) ([]byte, error) {
+func loadYandexDataKey(ctx context.Context, dbPath string, masterKeys masterkey.Set) ([]byte, error) {
 	if len(masterKeys) == 0 {
 		return nil, fmt.Errorf("yandex: master key not available")
 	}
@@ -62,12 +63,12 @@ func loadYandexDataKey(dbPath string, masterKeys masterkey.Set) ([]byte, error) 
 	}
 	defer database.Close()
 
-	if hasMasterPassword(database) {
+	if hasMasterPassword(ctx, database) {
 		return nil, errYandexMasterPasswordSet
 	}
 
 	var blob []byte
-	if err := database.QueryRow("SELECT value FROM meta WHERE key = 'local_encryptor_data'").Scan(&blob); err != nil {
+	if err := database.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'local_encryptor_data'").Scan(&blob); err != nil {
 		return nil, fmt.Errorf("read local_encryptor_data: %w", err)
 	}
 
@@ -79,9 +80,9 @@ func loadYandexDataKey(dbPath string, masterKeys masterkey.Set) ([]byte, error) 
 }
 
 // hasMasterPassword: missing table (Ya Credit Cards) or empty sealed_key both mean false.
-func hasMasterPassword(database *sql.DB) bool {
+func hasMasterPassword(ctx context.Context, database *sql.DB) bool {
 	var sealedKey sql.NullString
-	if err := database.QueryRow("SELECT sealed_key FROM active_keys").Scan(&sealedKey); err != nil {
+	if err := database.QueryRowContext(ctx, "SELECT sealed_key FROM active_keys").Scan(&sealedKey); err != nil {
 		return false
 	}
 	return sealedKey.Valid && strings.TrimSpace(sealedKey.String) != ""
@@ -168,14 +169,14 @@ const yandexLoginQuery = `SELECT origin_url, username_element, username_value,
 		password_element, password_value, signon_realm, date_created FROM logins`
 
 // extractYandexPasswords reads origin_url, which the per-row AAD covers, not action_url.
-func extractYandexPasswords(masterKeys masterkey.Set, path string, out browser.Collector) error {
-	database, err := sqlitex.Open(path)
+func extractYandexPasswords(ctx context.Context, file browser.CopiedFile, masterKeys masterkey.Set, out browser.Collector) error {
+	database, err := sqlitex.Open(file.Path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(yandexLoginQuery)
+	rows, err := database.QueryContext(ctx, yandexLoginQuery)
 	if err != nil {
 		return err
 	}
@@ -201,7 +202,7 @@ func extractYandexPasswords(masterKeys masterkey.Set, path string, out browser.C
 			Store:     record.StoreLocal,
 		}
 		if dataKey == nil && keyErr == nil {
-			dataKey, keyErr = loadYandexDataKey(path, masterKeys)
+			dataKey, keyErr = loadYandexDataKey(ctx, file.Path, masterKeys)
 		}
 		if dataKey == nil {
 			out.Fail(fmt.Errorf("yandex: password for %s: %w", originURL, keyErr))
@@ -237,14 +238,14 @@ type yandexPrivateData struct {
 }
 
 // extractYandexCreditCards reads the records table (not Chromium's credit_cards). AAD = guid.
-func extractYandexCreditCards(masterKeys masterkey.Set, path string, out browser.Collector) error {
-	database, err := sqlitex.Open(path)
+func extractYandexCreditCards(ctx context.Context, file browser.CopiedFile, masterKeys masterkey.Set, out browser.Collector) error {
+	database, err := sqlitex.Open(file.Path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(yandexCreditCardQuery)
+	rows, err := database.QueryContext(ctx, yandexCreditCardQuery)
 	if err != nil {
 		return err
 	}
@@ -277,7 +278,7 @@ func extractYandexCreditCards(masterKeys masterkey.Set, path string, out browser
 			NickName: public.CardTitle,
 		}
 		if dataKey == nil && keyErr == nil {
-			dataKey, keyErr = loadYandexDataKey(path, masterKeys)
+			dataKey, keyErr = loadYandexDataKey(ctx, file.Path, masterKeys)
 		}
 		if dataKey == nil {
 			out.Fail(fmt.Errorf("yandex: card %s: %w", guid, keyErr))

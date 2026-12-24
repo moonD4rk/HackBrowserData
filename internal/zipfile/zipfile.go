@@ -3,47 +3,89 @@ package zipfile
 
 import (
 	"archive/zip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 
 	"github.com/moond4rk/hackbrowserdata/internal/atomicfile"
 )
 
-// Write never leaves a partial archivePath. Names are slash-separated paths relative to root, each its own entry.
-func Write(archivePath, root string, names []string) error {
-	return atomicfile.Write(archivePath, func(out io.Writer) error {
-		zipWriter := zip.NewWriter(out)
-		for _, name := range names {
-			if err := addFile(zipWriter, filepath.Join(root, filepath.FromSlash(name)), name); err != nil {
-				return errors.Join(fmt.Errorf("add %s: %w", name, err), zipWriter.Close())
-			}
-		}
-		if err := zipWriter.Close(); err != nil {
-			return fmt.Errorf("finish %s: %w", archivePath, err)
-		}
-		return nil
-	})
+// Writer writes an archive under a temporary name; Commit moves it to its path.
+type Writer struct {
+	file      *atomicfile.File
+	zipWriter *zip.Writer
+	count     int
 }
 
-func addFile(zipWriter *zip.Writer, path, name string) error {
-	file, err := os.Open(path)
+// Create leaves an archive that is already at archivePath as it is until Commit.
+func Create(archivePath string) (*Writer, error) {
+	file, err := atomicfile.Create(archivePath)
+	if err != nil {
+		return nil, err
+	}
+	return &Writer{file: file, zipWriter: zip.NewWriter(file)}, nil
+}
+
+// Commit finishes the archive, unless the run was stopped.
+func (w *Writer) Commit(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := w.zipWriter.Close(); err != nil {
+		return fmt.Errorf("finish archive: %w", err)
+	}
+	return w.file.Commit()
+}
+
+// Close removes an archive that was not committed; after Commit it does nothing.
+func (w *Writer) Close() error { return w.file.Close() }
+
+// Count is how many files the archive holds so far.
+func (w *Writer) Count() int { return w.count }
+
+// AddFile adds the file at filePath under name, which is slash-separated.
+func (w *Writer) AddFile(ctx context.Context, name, filePath string) error {
+	if err := w.addFile(ctx, name, filePath); err != nil {
+		return fmt.Errorf("add %s: %w", name, err)
+	}
+	w.count++
+	return nil
+}
+
+func (w *Writer) addFile(ctx context.Context, name, filePath string) error {
+	file, err := os.Open(filePath)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
-	entryWriter, err := zipWriter.Create(name)
+	entryWriter, err := w.zipWriter.Create(name)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(entryWriter, file)
-	return err
+	return copyUntilStopped(ctx, entryWriter, file)
+}
+
+// AddDir adds every file below the directory at dirPath, each under name and its path in that directory.
+func (w *Writer) AddDir(ctx context.Context, name, dirPath string) error {
+	return filepath.WalkDir(dirPath, func(walkedPath string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		relativePath, err := filepath.Rel(dirPath, walkedPath)
+		if err != nil {
+			return err
+		}
+		return w.AddFile(ctx, path.Join(name, filepath.ToSlash(relativePath)), walkedPath)
+	})
 }
 
 // Extract unpacks archivePath into targetDir, refusing any entry that would land outside it.
-func Extract(archivePath, targetDir string) error {
+func Extract(ctx context.Context, archivePath, targetDir string) error {
 	zipReader, err := zip.OpenReader(archivePath)
 	if err != nil {
 		return fmt.Errorf("open zip %s: %w", archivePath, err)
@@ -65,14 +107,14 @@ func Extract(archivePath, targetDir string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
-		if err := extractFile(zipFile, target); err != nil {
+		if err := extractFile(ctx, zipFile, target); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func extractFile(zipFile *zip.File, target string) (err error) {
+func extractFile(ctx context.Context, zipFile *zip.File, target string) (err error) {
 	entryReader, err := zipFile.Open()
 	if err != nil {
 		return err
@@ -85,8 +127,16 @@ func extractFile(zipFile *zip.File, target string) (err error) {
 	}
 	defer func() { err = errors.Join(err, out.Close()) }()
 
+	return copyUntilStopped(ctx, out, entryReader)
+}
+
+// copyUntilStopped checks after each megabyte, so that a stopped run does not wait for the rest of a large file.
+func copyUntilStopped(ctx context.Context, out io.Writer, input io.Reader) error {
 	for {
-		_, err := io.CopyN(out, entryReader, 1<<20)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		_, err := io.CopyN(out, input, 1<<20)
 		if errors.Is(err, io.EOF) {
 			return nil
 		}

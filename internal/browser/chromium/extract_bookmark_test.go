@@ -1,11 +1,13 @@
 package chromium
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/crypto"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
@@ -44,7 +46,7 @@ func TestExtractBookmarks(t *testing.T) {
 	path := setupBookmarkJSON(t)
 
 	var out browsertest.Collector
-	err := extractBookmarks(nil, path, &out)
+	err := extractBookmarks(context.Background(), browser.CopiedFile{Path: path}, nil, &out)
 	got := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -76,7 +78,7 @@ func TestExtractBookmarks_FoldersExcluded(t *testing.T) {
 	}`)
 
 	var out browsertest.Collector
-	err := extractBookmarks(nil, path, &out)
+	err := extractBookmarks(context.Background(), browser.CopiedFile{Path: path}, nil, &out)
 	got := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1) // only URL entries, not folders
@@ -90,5 +92,6 @@ func TestExtractBookmarks_WithoutKeysNeverDecrypts(t *testing.T) {
 	encrypted, err := crypto.AESCBCEncrypt(emptyPasswordKey, cbcIV, []byte("garbage"))
 	require.NoError(t, err)
 	path := createTestJSON(t, "EncryptedBookmarks2", "v11"+string(encrypted))
-	require.ErrorIs(t, extractBookmarks(nil, path, &browsertest.Collector{}), ErrNoMasterKey)
+	file := browser.CopiedFile{FoundFile: browser.FoundFile{Encrypted: true}, Path: path}
+	require.ErrorIs(t, extractBookmarks(context.Background(), file, nil, &browsertest.Collector{}), ErrNoMasterKey)
 }

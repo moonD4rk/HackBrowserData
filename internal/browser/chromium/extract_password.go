@@ -1,8 +1,8 @@
 package chromium
 
 import (
+	"context"
 	"fmt"
-	"path/filepath"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
@@ -11,22 +11,20 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/timeconv"
 )
 
-const (
-	loginQuery = `SELECT origin_url, username_value, password_value, date_created FROM logins`
-)
+const loginQuery = `SELECT origin_url, username_value, password_value, date_created FROM logins`
 
-func extractPasswords(masterKeys masterkey.Set, path string, out browser.Collector) error {
+func extractPasswords(ctx context.Context, file browser.CopiedFile, masterKeys masterkey.Set, out browser.Collector) error {
 	store := record.StoreLocal
-	if filepath.Base(path) == accountLoginData.RelativePath {
+	if file.SpecPath == accountLoginData {
 		store = record.StoreAccount
 	}
-	database, err := sqlitex.Open(path)
+	database, err := sqlitex.Open(file.Path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(loginQuery)
+	rows, err := database.QueryContext(ctx, loginQuery)
 	if err != nil {
 		return err
 	}

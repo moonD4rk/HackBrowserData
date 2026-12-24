@@ -1,8 +1,10 @@
 package firefox
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
+	"io/fs"
 	"os"
 
 	"github.com/tidwall/gjson"
@@ -30,32 +32,42 @@ func decryptPBE(encoded string, masterKey []byte) ([]byte, error) {
 }
 
 // extractPasswords derives the key only when there is a login; without one the logins export with empty secrets.
-func extractPasswords(captured browser.ProfileSnapshot, primaryPassword string, out browser.Collector) error {
-	path, err := captured.Path(loginsJSON)
-	if err != nil {
-		return err
+func extractPasswords(ctx context.Context, files []browser.CopiedFile, primaryPassword string, out browser.Collector) error {
+	stored := lookupFile(files, loginsJSON)
+	if stored.Err != nil {
+		return stored.Err
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(stored.Path)
 	if err != nil {
 		return err
 	}
 	logins := gjson.GetBytes(data, "logins").Array()
 	if len(logins) > 0 {
-		key, err := profileKey(captured, path, primaryPassword)
+		key, err := profileKey(ctx, files, logins, primaryPassword)
 		if err != nil {
 			out.Fail(fmt.Errorf("master key: %w", err))
 		}
 		decryptLogins(logins, key, out)
 	}
-	return browser.CheckJSON(path, data)
+	return browser.CheckJSON(stored.Path, data)
 }
 
-func profileKey(captured browser.ProfileSnapshot, loginsPath, primaryPassword string) ([]byte, error) {
-	key4Path, err := captured.Path(keyStore)
-	if err != nil {
-		return nil, err
+func profileKey(ctx context.Context, files []browser.CopiedFile, logins []gjson.Result, primaryPassword string) ([]byte, error) {
+	stored := lookupFile(files, keyStore)
+	if stored.Err != nil {
+		return nil, stored.Err
 	}
-	return retrieveMasterKey(key4Path, loginsPath, []byte(primaryPassword))
+	return retrieveMasterKey(ctx, stored.Path, logins, []byte(primaryPassword))
+}
+
+// lookupFile returns one whose Err is fs.ErrNotExist when the profile has no such file.
+func lookupFile(files []browser.CopiedFile, specPath string) browser.CopiedFile {
+	for _, file := range files {
+		if file.SpecPath == specPath {
+			return file
+		}
+	}
+	return browser.CopiedFile{Err: fmt.Errorf("%s: %w", specPath, fs.ErrNotExist)}
 }
 
 func decryptLogins(logins []gjson.Result, key []byte, out browser.Collector) {

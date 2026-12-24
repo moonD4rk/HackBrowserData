@@ -38,7 +38,7 @@ func newListCommand() *cobra.Command {
 				return writeJSON(command.OutOrStdout(), newListJSON(discovery, counts))
 			}
 			if len(discovery.Dirs) == 0 {
-				sentence := nothingFound(options.Browsers, options.ProfilePath)
+				sentence := nothingFound(options.Search.Browsers, options.Search.ProfilePath)
 				command.Println(strings.ToUpper(sentence[:1]) + sentence[1:] + ".")
 				return nil
 			}

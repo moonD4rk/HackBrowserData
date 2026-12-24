@@ -13,7 +13,7 @@ import (
 var errNoKeychain = errors.New("no login keychain")
 
 // extractPasswords reads no file, so it always runs; a locked keychain's logins lack a password and count as failures.
-func extractPasswords(ctx context.Context, _ browser.ProfileSnapshot, loginKeychain LoginKeychain, out browser.Collector) error {
+func extractPasswords(ctx context.Context, _ []browser.CopiedFile, loginKeychain LoginKeychain, out browser.Collector) error {
 	if loginKeychain == nil {
 		return errNoKeychain
 	}

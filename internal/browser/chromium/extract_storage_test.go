@@ -1,6 +1,7 @@
 package chromium
 
 import (
+	"context"
 	"encoding/binary"
 	"os"
 	"path/filepath"
@@ -183,7 +184,7 @@ func TestExtractLocalStorage(t *testing.T) {
 	dir := setupLocalStorageLevelDB(t)
 
 	var out browsertest.Collector
-	err := extractLocalStorage(dir, &out)
+	err := extractLocalStorage(context.Background(), dir, &out)
 	got := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 4, "VERSION filtered, META kept, data kept")
@@ -208,7 +209,7 @@ func TestExtractSessionStorage(t *testing.T) {
 	dir := setupSessionStorageLevelDB(t)
 
 	var out browsertest.Collector
-	err := extractSessionStorage(dir, &out)
+	err := extractSessionStorage(context.Background(), dir, &out)
 	got := browsertest.Collected[record.SessionStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -226,7 +227,7 @@ func TestExtractStorage_LeavesTheCopyUnchanged(t *testing.T) {
 	tests := []struct {
 		name    string
 		setup   func(*testing.T) string
-		extract func(string, browser.Collector) error
+		extract func(context.Context, string, browser.Collector) error
 	}{
 		{name: "localstorage", setup: setupLocalStorageLevelDB, extract: extractLocalStorage},
 		{name: "sessionstorage", setup: setupSessionStorageLevelDB, extract: extractSessionStorage},
@@ -236,7 +237,7 @@ func TestExtractStorage_LeavesTheCopyUnchanged(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			dir := testCase.setup(t)
 			before := levelDBFiles(t, dir)
-			require.NoError(t, testCase.extract(dir, &browsertest.Collector{}))
+			require.NoError(t, testCase.extract(context.Background(), dir, &browsertest.Collector{}))
 			assert.Equal(t, before, levelDBFiles(t, dir))
 		})
 	}

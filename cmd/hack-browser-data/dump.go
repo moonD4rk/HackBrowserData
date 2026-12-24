@@ -61,7 +61,7 @@ func runDump(command *cobra.Command, flags app.DumpFlags, keychainFlags, firefox
 		if err := reportEmptyRun(stdout, stderr, asJSON, discovery.DirFailures); err != nil {
 			return err
 		}
-		log.Warnf("%s", nothingFound(options.Browsers, options.ProfilePath))
+		log.Warnf("%s", nothingFound(options.Search.Browsers, options.Search.ProfilePath))
 		return nil
 	}
 	// A stopped run says nothing of the keychain: the stop itself may be what left it locked.

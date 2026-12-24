@@ -12,7 +12,7 @@ import (
 func addBrowserFlags(command *cobra.Command, browsers, profilePath *string) {
 	command.Flags().StringVarP(browsers, "browser", "b", "all", "target browsers (comma-separated): all|"+browserNames())
 	command.Flags().StringVarP(profilePath, "profile-path", "p", "",
-		"profile dir of the one browser in -b, from chrome://version or about:profiles")
+		"profile dir from chrome://version or about:profiles, or the dir that holds all profiles; needs one browser in -b")
 }
 
 // addOutputFlags defines the output flags once, so dump and restore keep one wording and one set of defaults.

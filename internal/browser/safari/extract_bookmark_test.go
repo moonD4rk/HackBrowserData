@@ -1,6 +1,7 @@
 package safari
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -59,7 +60,7 @@ func TestExtractBookmarks(t *testing.T) {
 
 	path := buildTestBookmarksPlist(t, root)
 	var out browsertest.Collector
-	err := extractBookmarks(path, &out)
+	err := extractBookmarks(context.Background(), path, &out)
 	bookmarks := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, bookmarks, 3)
@@ -95,7 +96,7 @@ func TestExtractBookmarks_ReadingList(t *testing.T) {
 
 	path := buildTestBookmarksPlist(t, root)
 	var out browsertest.Collector
-	err := extractBookmarks(path, &out)
+	err := extractBookmarks(context.Background(), path, &out)
 	bookmarks := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, bookmarks, 1)
@@ -121,7 +122,7 @@ func TestExtractBookmarks_SkipsEmptyURL(t *testing.T) {
 
 	path := buildTestBookmarksPlist(t, root)
 	var out browsertest.Collector
-	err := extractBookmarks(path, &out)
+	err := extractBookmarks(context.Background(), path, &out)
 	bookmarks := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, bookmarks, 1)
@@ -151,7 +152,7 @@ func TestExtractBookmarks_NestedFolders(t *testing.T) {
 
 	path := buildTestBookmarksPlist(t, root)
 	var out browsertest.Collector
-	err := extractBookmarks(path, &out)
+	err := extractBookmarks(context.Background(), path, &out)
 	bookmarks := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, bookmarks, 2)
@@ -169,7 +170,7 @@ func TestExtractBookmarks_Empty(t *testing.T) {
 	path := buildTestBookmarksPlist(t, root)
 
 	var out browsertest.Collector
-	err := extractBookmarks(path, &out)
+	err := extractBookmarks(context.Background(), path, &out)
 	bookmarks := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, bookmarks)
@@ -193,7 +194,7 @@ func TestExtractBookmarks_IDsAreUniqueAcrossFolders(t *testing.T) {
 	})
 
 	var out browsertest.Collector
-	require.NoError(t, extractBookmarks(path, &out))
+	require.NoError(t, extractBookmarks(context.Background(), path, &out))
 	var ids []int64
 	var urls []string
 	for _, bookmark := range browsertest.Collected[record.Bookmark](t, &out) {

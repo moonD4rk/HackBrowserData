@@ -104,13 +104,12 @@ func TestDecryptLogins_DecryptFailureKeepsEntry(t *testing.T) {
 // TestExtractPasswords_WithoutKeyStore exports empty secrets without key4.db; a legacy-cipher login once panicked.
 func TestExtractPasswords_WithoutKeyStore(t *testing.T) {
 	encodedLogin := loginPBEBase64(t)
-	logins := createTestJSON(t, "logins.json", fmt.Sprintf(`{"logins": [{"hostname": "https://a.test",
-		"encryptedUsername": %q, "encryptedPassword": %q, "timeCreated": 1700000000000}]}`, encodedLogin, encodedLogin))
-	captured := profileP(snapshotOf(t, map[string]string{"p/logins.json": logins}))
-
-	var out browsertest.Collector
-	require.NoError(t, extractors[category.Password].extract(captured, "", &out))
-	got := browsertest.Collected[record.Login](t, &out)
+	out, err := extract(t, profileDir(t, map[string]string{
+		"logins.json": createTestJSON(t, "logins.json", fmt.Sprintf(`{"logins": [{"hostname": "https://a.test",
+			"encryptedUsername": %q, "encryptedPassword": %q, "timeCreated": 1700000000000}]}`, encodedLogin, encodedLogin)),
+	}), category.Password)
+	require.NoError(t, err)
+	got := browsertest.Collected[record.Login](t, out)
 	require.Len(t, got, 1)
 	assert.Equal(t, "https://a.test", got[0].URL)
 	assert.Empty(t, got[0].Username)
@@ -121,13 +120,11 @@ func TestExtractPasswords_WithoutKeyStore(t *testing.T) {
 
 // TestExtractPasswords_NoLoginsNeverReadsTheKey leaves key4.db unread without logins, so an unreadable one is harmless.
 func TestExtractPasswords_NoLoginsNeverReadsTheKey(t *testing.T) {
-	captured := profileP(snapshotOf(t, map[string]string{
-		"p/logins.json": createTestJSON(t, "logins.json", `{"logins": []}`),
-		"p/key4.db":     createTestJSON(t, "key4.db", "not a database"),
-	}))
-
-	var out browsertest.Collector
-	require.NoError(t, extractors[category.Password].extract(captured, "", &out))
+	out, err := extract(t, profileDir(t, map[string]string{
+		"logins.json": createTestJSON(t, "logins.json", `{"logins": []}`),
+		"key4.db":     createTestJSON(t, "key4.db", "not a database"),
+	}), category.Password)
+	require.NoError(t, err)
 	assert.Empty(t, out.Records)
 	assert.Empty(t, out.Failures)
 }

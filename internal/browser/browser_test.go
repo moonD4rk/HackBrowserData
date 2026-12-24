@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"runtime"
 	"sort"
 	"testing"
 
@@ -8,16 +9,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var platformOf = map[string]func(Browser) Platform{
-	"darwin":  func(browser Browser) Platform { return browser.Darwin },
-	"linux":   func(browser Browser) Platform { return browser.Linux },
-	"windows": func(browser Browser) Platform { return browser.Windows },
+var userDataDirPaths = map[string]func(Browser) []string{
+	"darwin":  func(browser Browser) []string { return browser.Darwin.UserDataDirPaths },
+	"linux":   func(browser Browser) []string { return browser.Linux.UserDataDirPaths },
+	"windows": func(browser Browser) []string { return browser.Windows.UserDataDirPaths },
 }
 
-func namesOn(platform func(Browser) Platform) []string {
+func listNames(paths func(Browser) []string) []string {
 	var names []string
 	for _, browser := range browsers {
-		if len(platform(browser).UserDataDirPaths) > 0 {
+		if len(paths(browser)) > 0 {
 			names = append(names, browser.Name)
 		}
 	}
@@ -29,7 +30,7 @@ func TestSupported_ListsThisOSRowsInTableOrder(t *testing.T) {
 	for _, browser := range Supported() {
 		names = append(names, browser.Name)
 	}
-	assert.Equal(t, namesOn(Browser.Platform), names)
+	assert.Equal(t, listNames(userDataDirPaths[runtime.GOOS]), names)
 }
 
 func TestLookup_FindsEveryRowWhateverTheOS(t *testing.T) {
@@ -45,5 +46,5 @@ func TestLookup_FindsEveryRowWhateverTheOS(t *testing.T) {
 func TestNames_AreSupportedSorted(t *testing.T) {
 	names := Names()
 	assert.True(t, sort.StringsAreSorted(names), "the -b help has always listed them sorted")
-	assert.ElementsMatch(t, namesOn(Browser.Platform), names)
+	assert.ElementsMatch(t, listNames(userDataDirPaths[runtime.GOOS]), names)
 }

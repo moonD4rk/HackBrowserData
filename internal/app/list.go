@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/chromium"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
@@ -18,26 +17,16 @@ type ListFlags struct {
 }
 
 type ListOptions struct {
-	Browsers    []browser.Browser
-	ProfilePath string // -p, for the one browser in Browsers; "" when not given
-	HomeDir     string
-	Detail      bool
+	Search SearchOptions
+	Detail bool
 }
 
 func ValidateList(flags ListFlags) (ListOptions, error) {
-	browsers, err := parseBrowsers(flags.Browser)
+	search, err := parseSearch(flags.Browser, flags.ProfilePath)
 	if err != nil {
 		return ListOptions{}, err
 	}
-	profilePath, err := parseProfilePath(browsers, flags.ProfilePath)
-	if err != nil {
-		return ListOptions{}, err
-	}
-	home, err := homeDir()
-	if err != nil {
-		return ListOptions{}, err
-	}
-	return ListOptions{Browsers: browsers, ProfilePath: profilePath, HomeDir: home, Detail: flags.Detail}, nil
+	return ListOptions{Search: search, Detail: flags.Detail}, nil
 }
 
 // RecordCount is how many records one profile holds in one category. It is counted with no key, so it says nothing of
@@ -52,11 +41,14 @@ type RecordCount struct {
 // List finds the browsers it is asked for. With Detail it also counts each profile's records, running every category
 // with no key and the keychain locked, so counting never prompts.
 func List(ctx context.Context, options ListOptions) (Discovery, []RecordCount, error) {
-	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir, ProfilePath: options.ProfilePath})
+	discovery, err := discover(ctx, options.Search)
+	if err != nil {
+		return Discovery{}, nil, err
+	}
 	if !options.Detail || len(discovery.Dirs) == 0 {
 		return discovery, nil, nil
 	}
-	loginKeychain := newLoginKeychain(options.HomeDir, noPassword)
+	loginKeychain := newLoginKeychain(options.Search.HomeDir, noPassword)
 	counter := runner{keySource: noKeys{}, loginKeychain: loginKeychain, writer: discard{}}
 	summary := counter.run(ctx, discovery, category.All())
 	if summary.Err != nil {

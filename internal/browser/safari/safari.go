@@ -13,15 +13,15 @@ import (
 	"strings"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
-	"github.com/moond4rk/hackbrowserdata/internal/log"
 	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 	"github.com/moond4rk/hackbrowserdata/internal/sqlitex"
 )
 
 // Paths below are relative to the user data dir, ~/Library.
 const (
-	containerDir     = "Containers/com.apple.Safari/Data/Library"
-	namedProfilesDir = containerDir + "/Safari/Profiles"
+	defaultProfileDir = "Safari"
+	containerDir      = "Containers/com.apple.Safari/Data/Library"
+	namedProfilesDir  = containerDir + "/Safari/Profiles"
 
 	defaultProfileName = "default"
 )
@@ -39,76 +39,69 @@ var unsafeNameChars = regexp.MustCompile(`[/\\:*?"<>|\x00-\x1f]+`)
 // uuidPattern only checks the canonical 8-4-4-4-12 hex form; it does not parse the UUID.
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
 
-// Discover makes the Safari directory the default profile; -p names another, whose parent replaces ~/Library.
-func Discover(ctx context.Context, safariBrowser browser.Browser, options browser.DiscoverOptions) ([]browser.UserDataDir, error) {
-	var errs []error
-	var dirs []browser.UserDataDir
-	for i, safariPath := range userDataDirPaths(safariBrowser, options) {
-		if _, err := os.Stat(safariPath); err != nil {
-			if !errors.Is(err, fs.ErrNotExist) {
-				errs = append(errs, fmt.Errorf("%s: %w", safariPath, err))
-			}
-			continue
+// FindProfiles returns dir with its profiles, those that hold data, the default one first. Without a Safari it returns
+// fs.ErrNotExist.
+func FindProfiles(ctx context.Context, dir browser.UserDataDir) (browser.UserDataDir, error) {
+	return findProfiles(ctx, dir, defaultProfileDir)
+}
+
+// FindUserDataDir takes the path of a Safari directory, whose parent stands in for ~/Library.
+func FindUserDataDir(ctx context.Context, safariBrowser browser.Browser, path string) (browser.UserDataDir, error) {
+	dir := browser.UserDataDir{ID: safariBrowser.UserDataDirID(0), Browser: safariBrowser, Path: filepath.Dir(path)}
+	return findProfiles(ctx, dir, filepath.Base(path))
+}
+
+// findProfiles takes the named profiles from SafariTabs.db, which alone knows their names. When it cannot be read,
+// their directories stand in for it, and ProfilesErr says why; a missing database is no failure.
+func findProfiles(ctx context.Context, dir browser.UserDataDir, defaultDir string) (browser.UserDataDir, error) {
+	if _, err := os.Stat(filepath.Join(dir.Path, defaultDir)); err != nil {
+		return browser.UserDataDir{}, err
+	}
+	named, databaseErr := readNamedProfilesFromDB(ctx, dir.Path)
+	if databaseErr != nil {
+		var dirErr error
+		named, dirErr = readNamedProfilesFromDir(dir.Path)
+		dir.ProfilesErr = errors.Join(ignoreNotExist(databaseErr), ignoreNotExist(dirErr))
+	}
+	dir.Profiles = append([]browser.Profile{{Name: defaultProfileName, RelativePath: defaultDir}}, named...)
+	disambiguateNames(dir.Profiles)
+
+	var withData []browser.Profile
+	for _, profile := range dir.Profiles {
+		if browser.HasData(dir.Path, profile, FileSpecs(dir, profile)) {
+			withData = append(withData, profile)
 		}
-		library := filepath.Dir(safariPath)
-		id := safariBrowser.UserDataDirID(i)
-		defaultProfile := browser.Profile{Name: defaultProfileName, RelativePath: filepath.Base(safariPath)}
-		profiles := append([]browser.Profile{defaultProfile}, namedProfiles(ctx, library, id)...)
-		disambiguateNames(profiles)
-		dirs = append(dirs, browser.UserDataDir{ID: id, Browser: safariBrowser, Path: library, Profiles: profiles})
 	}
-	return dirs, errors.Join(errs...)
+	dir.Profiles = withData
+	return dir, nil
 }
 
-func userDataDirPaths(safariBrowser browser.Browser, options browser.DiscoverOptions) []string {
-	if options.ProfilePath != "" {
-		return []string{filepath.Clean(options.ProfilePath)}
+func ignoreNotExist(err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
-	paths := make([]string, 0, len(safariBrowser.Platform().UserDataDirPaths))
-	for _, relativePath := range safariBrowser.Platform().UserDataDirPaths {
-		paths = append(paths, filepath.Join(options.HomeDir, filepath.FromSlash(relativePath)))
-	}
-	return paths
+	return err
 }
 
-// namedProfiles reads SafariTabs.db (authoritative), with a ReadDir fallback only if the DB itself is unreadable.
-func namedProfiles(ctx context.Context, library string, id browser.UserDataDirID) []browser.Profile {
-	named, err := readNamedProfilesFromDB(ctx, library, id)
+// readNamedProfilesFromDB reads a copy, never Safari's live file.
+func readNamedProfilesFromDB(ctx context.Context, library string) ([]browser.Profile, error) {
+	captured, err := snapshot.Capture(ctx, library, []string{tabsDatabasePath})
 	if err != nil {
-		named = readNamedProfilesFromDir(library)
+		return nil, fmt.Errorf("SafariTabs.db: %w", err)
 	}
-	return named
-}
-
-// readNamedProfilesFromDB reads a copy, never Safari's live file; (nil, err) means unreadable, and any slice is final.
-func readNamedProfilesFromDB(ctx context.Context, library string, id browser.UserDataDirID) ([]browser.Profile, error) {
-	root, err := snapshot.NewRoot()
+	defer captured.Close()
+	path, err := captured.Lookup(tabsDatabasePath)
 	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		if err := root.Close(); err != nil {
-			log.Warnf("%v", err)
-		}
-	}()
-	if err := root.Capture(ctx, []snapshot.File{{
-		UserDataDirID: string(id), UserDataDirPath: library, RelativePath: tabsDatabasePath,
-	}}); err != nil {
-		return nil, fmt.Errorf("copy SafariTabs.db: %w", err)
-	}
-	path, err := root.Snapshot(string(id)).Path(tabsDatabasePath)
-	if err != nil {
-		return nil, fmt.Errorf("copy SafariTabs.db: %w", err)
+		return nil, fmt.Errorf("SafariTabs.db: %w", err)
 	}
 
-	// Immutable, as on the live file before: the copied -wal is not replayed, so the profile list stays today's.
-	database, err := sqlitex.Open(path, sqlitex.ReadOnly, sqlitex.Immutable)
+	database, err := sqlitex.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("open SafariTabs.db: %w", err)
 	}
 	defer database.Close()
 
-	rows, err := database.Query(
+	rows, err := database.QueryContext(ctx,
 		`SELECT external_uuid, server_id, title FROM bookmarks WHERE subtype = ? AND external_uuid != ?`,
 		profileSubtype, defaultProfileSentinel,
 	)
@@ -121,8 +114,7 @@ func readNamedProfilesFromDB(ctx context.Context, library string, id browser.Use
 	for rows.Next() {
 		var externalUUID, serverID, title sql.NullString
 		if err := rows.Scan(&externalUUID, &serverID, &title); err != nil {
-			log.Debugf("safari profiles: scan row: %v", err)
-			continue
+			return nil, fmt.Errorf("read SafariTabs.db: %w", err)
 		}
 		if !isCanonicalUUID(externalUUID.String) {
 			continue
@@ -140,11 +132,11 @@ func readNamedProfilesFromDB(ctx context.Context, library string, id browser.Use
 	return out, nil
 }
 
-// readNamedProfilesFromDir synthesizes names from UUIDs when SafariTabs.db is missing.
-func readNamedProfilesFromDir(library string) []browser.Profile {
+// readNamedProfilesFromDir makes each name from the UUID, as only SafariTabs.db knows the real one.
+func readNamedProfilesFromDir(library string) ([]browser.Profile, error) {
 	entries, err := os.ReadDir(filepath.Join(library, filepath.FromSlash(namedProfilesDir)))
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	var out []browser.Profile
@@ -154,7 +146,7 @@ func readNamedProfilesFromDir(library string) []browser.Profile {
 		}
 		out = append(out, newNamedProfile(entry.Name(), ""))
 	}
-	return out
+	return out, nil
 }
 
 func newNamedProfile(upperUUID, title string) browser.Profile {

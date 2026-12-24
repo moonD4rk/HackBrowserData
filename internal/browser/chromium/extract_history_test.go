@@ -1,6 +1,7 @@
 package chromium
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,7 +24,7 @@ func TestExtractHistory(t *testing.T) {
 	path := setupHistoryDB(t)
 
 	var out browsertest.Collector
-	err := extractHistory(path, &out)
+	err := extractHistory(context.Background(), path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -39,6 +40,6 @@ func TestExtractHistory(t *testing.T) {
 }
 
 func TestExtractHistory_FileNotFound(t *testing.T) {
-	err := extractHistory("/nonexistent/History", &browsertest.Collector{})
+	err := extractHistory(context.Background(), "/nonexistent/History", &browsertest.Collector{})
 	require.Error(t, err)
 }

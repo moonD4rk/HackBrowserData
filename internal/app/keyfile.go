@@ -55,10 +55,15 @@ func vaultDirID(vault masterkey.Vault) browser.UserDataDirID {
 
 // writeKeyFile replaces outputPath only once the file is complete, so a failure keeps the old keys.json.
 func writeKeyFile(outputPath string, keyFile masterkey.KeyFile) error {
-	if err := atomicfile.Write(outputPath, keyFile.Write); err != nil {
+	file, err := atomicfile.Create(outputPath)
+	if err != nil {
+		return err
+	}
+	defer closeOrWarn(file)
+	if err := keyFile.Write(file); err != nil {
 		return fmt.Errorf("write %s: %w", outputPath, err)
 	}
-	return nil
+	return file.Commit()
 }
 
 func readKeyFile(path string, stdin io.Reader) (masterkey.KeyFile, error) {

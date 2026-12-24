@@ -2,10 +2,10 @@ package firefox
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/tidwall/gjson"
 
@@ -14,9 +14,9 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/sqlitex"
 )
 
-// retrieveMasterKey derives the key candidates in key4.db and returns the one that opens the logins in loginsPath.
-func retrieveMasterKey(key4Path, loginsPath string, primaryPassword []byte) ([]byte, error) {
-	key4, err := readKey4DB(key4Path)
+// retrieveMasterKey derives the key candidates in key4.db and returns the one that opens the logins.
+func retrieveMasterKey(ctx context.Context, key4Path string, logins []gjson.Result, primaryPassword []byte) ([]byte, error) {
+	key4, err := readKey4DB(ctx, key4Path)
 	if err != nil {
 		return nil, err
 	}
@@ -29,10 +29,12 @@ func retrieveMasterKey(key4Path, loginsPath string, primaryPassword []byte) ([]b
 		return nil, errors.New("no valid master key candidates in key4.db")
 	}
 
-	if key := validateKeyWithLogins(keys, loginsPath); key != nil {
-		return key, nil
+	samples := sampleEncryptedLogins(logins)
+	for _, key := range keys {
+		if tryDecryptLogins(key, samples) {
+			return key, nil
+		}
 	}
-
 	return nil, fmt.Errorf("derived %d key(s) but none could decrypt logins", len(keys))
 }
 
@@ -51,7 +53,7 @@ type privateKey struct {
 // nssKeyTypeTag is the a102 value of the nssPrivate rows that hold keys; see softoken/pkcs11i.h in NSS.
 var nssKeyTypeTag = []byte{248, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}
 
-func readKey4DB(path string) (*key4DB, error) {
+func readKey4DB(ctx context.Context, path string) (*key4DB, error) {
 	database, err := sqlitex.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("open key4.db: %w", err)
@@ -61,12 +63,12 @@ func readKey4DB(path string) (*key4DB, error) {
 	var record key4DB
 
 	const metaQuery = `SELECT item1, item2 FROM metaData WHERE id = 'password'`
-	if err := database.QueryRow(metaQuery).Scan(&record.globalSalt, &record.passwordCheck); err != nil {
+	if err := database.QueryRowContext(ctx, metaQuery).Scan(&record.globalSalt, &record.passwordCheck); err != nil {
 		return nil, fmt.Errorf("query metaData: %w", err)
 	}
 
 	const nssQuery = `SELECT a11, a102 FROM nssPrivate`
-	rows, err := database.Query(nssQuery)
+	rows, err := database.QueryContext(ctx, nssQuery)
 	if err != nil {
 		return nil, fmt.Errorf("query nssPrivate: %w", err)
 	}
@@ -161,27 +163,8 @@ type encryptedLogin struct {
 	password []byte
 }
 
-// validateKeyWithLogins returns nil when no key decrypts a login.
-func validateKeyWithLogins(keys [][]byte, loginsPath string) []byte {
-	raw, err := os.ReadFile(loginsPath)
-	if err != nil {
-		return nil
-	}
-	samples := sampleEncryptedLogins(raw)
-	if len(samples) == 0 {
-		return nil
-	}
-	for _, key := range keys {
-		if tryDecryptLogins(key, samples) {
-			return key
-		}
-	}
-	return nil
-}
-
 // sampleEncryptedLogins takes up to 5 logins, enough to tell which key opens them.
-func sampleEncryptedLogins(raw []byte) []encryptedLogin {
-	logins := gjson.GetBytes(raw, "logins").Array()
+func sampleEncryptedLogins(logins []gjson.Result) []encryptedLogin {
 	var samples []encryptedLogin
 	for _, value := range logins {
 		userRaw, err := base64.StdEncoding.DecodeString(value.Get("encryptedUsername").String())

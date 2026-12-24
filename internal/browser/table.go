@@ -18,19 +18,19 @@ var browsers = []Browser{
 		Name:        "chrome",
 		DisplayName: "Chrome",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Google/Chrome"},
-			SecretLabel:      chromeKeychainAccount,
+			KeychainAccount:  chromeKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{
 				".config/google-chrome",
 				".var/app/com.google.Chrome/config/google-chrome",
 			},
-			SecretLabel: "Chrome Safe Storage",
-			PortalAppID: "com.google.Chrome",
+			KeyringLabel: "Chrome Safe Storage",
+			PortalAppID:  "com.google.Chrome",
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Google/Chrome/User Data"},
 			Executable:       "chrome.exe",
 			ExecutableFallbacks: []string{
@@ -49,18 +49,18 @@ var browsers = []Browser{
 		Name:        "edge",
 		DisplayName: "Microsoft Edge",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Microsoft Edge"},
-			SecretLabel:      edgeKeychainAccount,
+			KeychainAccount:  edgeKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{
 				".config/microsoft-edge",
 				".var/app/com.microsoft.Edge/config/microsoft-edge",
 			},
-			SecretLabel: chromiumSafeStorage,
+			KeyringLabel: chromiumSafeStorage,
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge/User Data"},
 			Executable:       "msedge.exe",
 			ExecutableFallbacks: []string{
@@ -82,15 +82,15 @@ var browsers = []Browser{
 		Name:        "edge-beta",
 		DisplayName: "Microsoft Edge Beta",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Microsoft Edge Beta"},
-			SecretLabel:      edgeKeychainAccount,
+			KeychainAccount:  edgeKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/microsoft-edge-beta"},
-			SecretLabel:      chromiumSafeStorage,
+			KeyringLabel:     chromiumSafeStorage,
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge Beta/User Data"},
 			Executable:       "msedge.exe",
 			ExecutableFallbacks: []string{
@@ -112,15 +112,15 @@ var browsers = []Browser{
 		Name:        "edge-dev",
 		DisplayName: "Microsoft Edge Dev",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Microsoft Edge Dev"},
-			SecretLabel:      edgeKeychainAccount,
+			KeychainAccount:  edgeKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/microsoft-edge-dev"},
-			SecretLabel:      chromiumSafeStorage,
+			KeyringLabel:     chromiumSafeStorage,
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge Dev/User Data"},
 			Executable:       "msedge.exe",
 			ExecutableFallbacks: []string{
@@ -142,16 +142,16 @@ var browsers = []Browser{
 		Name:        "edge-canary",
 		DisplayName: "Microsoft Edge Canary",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Microsoft Edge Canary"},
-			SecretLabel:      edgeKeychainAccount,
+			KeychainAccount:  edgeKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/microsoft-edge-canary"},
-			SecretLabel:      chromiumSafeStorage,
+			KeyringLabel:     chromiumSafeStorage,
 		},
 		// Canary installs per user, without an elevation service, so its values are never app-bound.
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge SxS/User Data"},
 		},
 	},
@@ -159,21 +159,21 @@ var browsers = []Browser{
 		Name:        "chromium",
 		DisplayName: "Chromium",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Chromium"},
-			SecretLabel:      "Chromium",
+			KeychainAccount:  "Chromium",
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{
 				".config/chromium",
 				"snap/chromium/common/chromium",
 				".var/app/org.chromium.Chromium/config/chromium",
 				".var/app/io.github.ungoogled_software.ungoogled_chromium/config/chromium",
 			},
-			SecretLabel: chromiumSafeStorage,
-			PortalAppID: "org.chromium.Chromium",
+			KeyringLabel: chromiumSafeStorage,
+			PortalAppID:  "org.chromium.Chromium",
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Chromium/User Data"},
 		},
 	},
@@ -181,16 +181,16 @@ var browsers = []Browser{
 		Name:        "chrome-beta",
 		DisplayName: "Chrome Beta",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Google/Chrome Beta"},
-			SecretLabel:      chromeKeychainAccount,
+			KeychainAccount:  chromeKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/google-chrome-beta"},
-			SecretLabel:      "Chrome Safe Storage",
+			KeyringLabel:     "Chrome Safe Storage",
 			PortalAppID:      "com.google.Chrome.beta",
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Google/Chrome Beta/User Data"},
 			Executable:       "chrome.exe",
 			ExecutableFallbacks: []string{
@@ -209,16 +209,16 @@ var browsers = []Browser{
 		Name:        "chrome-dev",
 		DisplayName: "Chrome Dev",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Google/Chrome Dev"},
-			SecretLabel:      chromeKeychainAccount,
+			KeychainAccount:  chromeKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/google-chrome-unstable"},
-			SecretLabel:      "Chrome Safe Storage",
+			KeyringLabel:     "Chrome Safe Storage",
 			PortalAppID:      "com.google.Chrome.unstable",
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Google/Chrome Dev/User Data"},
 			Executable:       "chrome.exe",
 			ExecutableFallbacks: []string{
@@ -237,17 +237,17 @@ var browsers = []Browser{
 		Name:        "chrome-canary",
 		DisplayName: "Chrome Canary",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Google/Chrome Canary"},
-			SecretLabel:      chromeKeychainAccount,
+			KeychainAccount:  chromeKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/google-chrome-canary"},
-			SecretLabel:      "Chrome Safe Storage",
+			KeyringLabel:     "Chrome Safe Storage",
 			PortalAppID:      "com.google.Chrome.canary",
 		},
 		// Canary installs per user, without an elevation service, so its values are never app-bound.
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Google/Chrome SxS/User Data"},
 		},
 	},
@@ -255,19 +255,19 @@ var browsers = []Browser{
 		Name:        "opera",
 		DisplayName: "Opera",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/com.operasoftware.Opera"},
-			SecretLabel:      "Opera",
+			KeychainAccount:  "Opera",
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{
 				".config/opera",
 				"snap/opera/current/.config/opera",
 				".var/app/com.opera.Opera/config/opera",
 			},
-			SecretLabel: chromiumSafeStorage,
+			KeyringLabel: chromiumSafeStorage,
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Roaming/Opera Software/Opera Stable"},
 		},
 	},
@@ -275,15 +275,15 @@ var browsers = []Browser{
 		Name:        "opera-gx",
 		DisplayName: "OperaGX",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/com.operasoftware.OperaGX"},
-			SecretLabel:      "Opera",
+			KeychainAccount:  "Opera",
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/opera-gx"},
-			SecretLabel:      chromiumSafeStorage,
+			KeyringLabel:     chromiumSafeStorage,
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Roaming/Opera Software/Opera GX Stable"},
 		},
 	},
@@ -291,7 +291,7 @@ var browsers = []Browser{
 		Name:        "vought",
 		DisplayName: "Browser from Vought",
 		Base:        Chromium,
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Roaming/Browser from Vought"},
 		},
 	},
@@ -299,18 +299,18 @@ var browsers = []Browser{
 		Name:        "vivaldi",
 		DisplayName: "Vivaldi",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Vivaldi"},
-			SecretLabel:      "Vivaldi",
+			KeychainAccount:  "Vivaldi",
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{
 				".config/vivaldi",
 				".var/app/com.vivaldi.Vivaldi/config/vivaldi",
 			},
-			SecretLabel: "Chrome Safe Storage",
+			KeyringLabel: "Chrome Safe Storage",
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Vivaldi/User Data"},
 		},
 	},
@@ -318,15 +318,15 @@ var browsers = []Browser{
 		Name:        "coccoc",
 		DisplayName: "CocCoc",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/CocCoc/Browser"},
-			SecretLabel:      "CocCoc",
+			KeychainAccount:  "CocCoc",
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/coccoc-browser"},
-			SecretLabel:      chromiumSafeStorage,
+			KeyringLabel:     chromiumSafeStorage,
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/CocCoc/Browser/User Data"},
 			Executable:       "browser.exe",
 			ExecutableFallbacks: []string{
@@ -345,20 +345,20 @@ var browsers = []Browser{
 		Name:        "brave",
 		DisplayName: "Brave",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/BraveSoftware/Brave-Browser"},
-			SecretLabel:      braveKeychainAccount,
+			KeychainAccount:  braveKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{
 				".config/BraveSoftware/Brave-Browser",
 				"snap/brave/current/.config/BraveSoftware/Brave-Browser",
 				".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser",
 			},
-			SecretLabel: "Brave Safe Storage",
-			PortalAppID: "com.brave.Browser",
+			KeyringLabel: "Brave Safe Storage",
+			PortalAppID:  "com.brave.Browser",
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/BraveSoftware/Brave-Browser/User Data"},
 			Executable:       "brave.exe",
 			ExecutableFallbacks: []string{
@@ -377,15 +377,15 @@ var browsers = []Browser{
 		Name:        "brave-beta",
 		DisplayName: "Brave Beta",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/BraveSoftware/Brave-Browser-Beta"},
-			SecretLabel:      braveKeychainAccount,
+			KeychainAccount:  braveKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/BraveSoftware/Brave-Browser-Beta"},
-			SecretLabel:      "Brave Safe Storage",
+			KeyringLabel:     "Brave Safe Storage",
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/BraveSoftware/Brave-Browser-Beta/User Data"},
 			Executable:       "brave.exe",
 			ExecutableFallbacks: []string{
@@ -404,15 +404,15 @@ var browsers = []Browser{
 		Name:        "brave-nightly",
 		DisplayName: "Brave Nightly",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/BraveSoftware/Brave-Browser-Nightly"},
-			SecretLabel:      braveKeychainAccount,
+			KeychainAccount:  braveKeychainAccount,
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/BraveSoftware/Brave-Browser-Nightly"},
-			SecretLabel:      "Brave Safe Storage",
+			KeyringLabel:     "Brave Safe Storage",
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/BraveSoftware/Brave-Browser-Nightly/User Data"},
 			Executable:       "brave.exe",
 			ExecutableFallbacks: []string{
@@ -431,15 +431,15 @@ var browsers = []Browser{
 		Name:        "yandex",
 		DisplayName: "Yandex",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Yandex/YandexBrowser"},
-			SecretLabel:      "Yandex",
+			KeychainAccount:  "Yandex",
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{".config/yandex-browser"},
-			SecretLabel:      chromiumSafeStorage,
+			KeyringLabel:     chromiumSafeStorage,
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Yandex/YandexBrowser/User Data"},
 		},
 	},
@@ -447,7 +447,7 @@ var browsers = []Browser{
 		Name:        "360x",
 		DisplayName: "360 Speed X",
 		Base:        Chromium,
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/360ChromeX/Chrome/User Data"},
 		},
 	},
@@ -455,7 +455,7 @@ var browsers = []Browser{
 		Name:        "360",
 		DisplayName: "360 Speed",
 		Base:        Chromium,
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/360chrome/Chrome/User Data"},
 		},
 	},
@@ -463,7 +463,7 @@ var browsers = []Browser{
 		Name:        "qq",
 		DisplayName: "QQ",
 		Base:        Chromium,
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Tencent/QQBrowser/User Data"},
 		},
 	},
@@ -471,7 +471,7 @@ var browsers = []Browser{
 		Name:        "dc",
 		DisplayName: "DC",
 		Base:        Chromium,
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/DCBrowser/User Data"},
 		},
 	},
@@ -479,7 +479,7 @@ var browsers = []Browser{
 		Name:        "sogou",
 		DisplayName: "Sogou",
 		Base:        Chromium,
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Sogou/SogouExplorer/User Data"},
 		},
 	},
@@ -487,11 +487,11 @@ var browsers = []Browser{
 		Name:        "arc",
 		DisplayName: "Arc",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Arc/User Data"},
-			SecretLabel:      "Arc",
+			KeychainAccount:  "Arc",
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Packages/TheBrowserCompany.Arc_*/LocalCache/Local/Arc/User Data"},
 		},
 	},
@@ -499,7 +499,7 @@ var browsers = []Browser{
 		Name:        "duckduckgo",
 		DisplayName: "DuckDuckGo",
 		Base:        Chromium,
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Packages/DuckDuckGo.DesktopBrowser_*/LocalState/EBWebView"},
 		},
 	},
@@ -507,11 +507,11 @@ var browsers = []Browser{
 		Name:        "avast",
 		DisplayName: "Avast Secure Browser",
 		Base:        Chromium,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/AvastSecureBrowser/Browser"},
-			SecretLabel:      "Avast Secure Browser",
+			KeychainAccount:  "Avast Secure Browser",
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/AVAST Software/Browser/User Data"},
 			Executable:       "avastbrowser.exe",
 			ExecutableFallbacks: []string{
@@ -529,10 +529,10 @@ var browsers = []Browser{
 		Name:        "firefox",
 		DisplayName: "Firefox",
 		Base:        Firefox,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/Firefox/Profiles"},
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{
 				".mozilla/firefox",
 				".config/mozilla/firefox",
@@ -541,7 +541,7 @@ var browsers = []Browser{
 				".var/app/org.mozilla.firefox/.mozilla/firefox",
 			},
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Roaming/Mozilla/Firefox/Profiles"},
 		},
 	},
@@ -549,16 +549,16 @@ var browsers = []Browser{
 		Name:        "zen",
 		DisplayName: "Zen",
 		Base:        Firefox,
-		Darwin: Platform{
+		Darwin: Darwin{
 			UserDataDirPaths: []string{"Library/Application Support/zen/Profiles"},
 		},
-		Linux: Platform{
+		Linux: Linux{
 			UserDataDirPaths: []string{
 				".config/zen",
 				".var/app/app.zen_browser.zen/.zen",
 			},
 		},
-		Windows: Platform{
+		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Roaming/zen/Profiles"},
 		},
 	},
@@ -566,8 +566,8 @@ var browsers = []Browser{
 		Name:        "safari",
 		DisplayName: "Safari",
 		Base:        Safari,
-		Darwin: Platform{
-			UserDataDirPaths: []string{"Library/Safari"},
+		Darwin: Darwin{
+			UserDataDirPaths: []string{"Library"},
 		},
 	},
 }

@@ -1,45 +1,49 @@
 package chromium
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
-var (
-	localState                = browser.Source{RelativePath: "Local State", FromUserDataDir: true}
-	loginData                 = browser.Source{RelativePath: "Login Data", Optional: true, Encrypted: true}
-	accountLoginData          = browser.Source{RelativePath: "Login Data For Account", Optional: true, Encrypted: true} // the signed-in one's
-	legacyCookies             = browser.Source{RelativePath: "Cookies", Encrypted: true}
-	cookies                   = browser.Source{RelativePath: "Network/Cookies", Encrypted: true, Fallbacks: []browser.Source{legacyCookies}}
-	encryptedBookmarks        = browser.Source{RelativePath: "EncryptedBookmarks2", Encrypted: true} // the Bookmarks JSON as one value
-	bookmarks                 = browser.Source{RelativePath: "Bookmarks", Optional: true, Fallbacks: []browser.Source{encryptedBookmarks}}
-	encryptedAccountBookmarks = browser.Source{RelativePath: "EncryptedAccountBookmarks2", Encrypted: true}
-	accountBookmarks          = browser.Source{
-		RelativePath: "AccountBookmarks", Optional: true, Fallbacks: []browser.Source{encryptedAccountBookmarks},
-	}
-	history           = browser.Source{RelativePath: "History"}
-	webData           = browser.Source{RelativePath: "Web Data", Encrypted: true}
-	securePreferences = browser.Source{RelativePath: "Secure Preferences"}
-	preferences       = browser.Source{RelativePath: "Preferences", Optional: true}
-	localStorage      = browser.Source{RelativePath: "Local Storage/leveldb", IsDir: true}
-	sessionStorage    = browser.Source{RelativePath: "Session Storage", IsDir: true}
-	yaPassmanData     = browser.Source{RelativePath: "Ya Passman Data", Encrypted: true}
-	yaCreditCards     = browser.Source{RelativePath: "Ya Credit Cards", Encrypted: true}
+const (
+	localState       = "Local State"
+	accountLoginData = "Login Data For Account" // the signed-in account's logins
 )
 
-// extractor is how one category is read: the files it needs, and how it parses them with the dir's master keys.
+// What the extractors read.
+var (
+	logins            = browser.FileSpec{EncryptedPaths: []string{"Login Data"}, Optional: true}
+	accountLogins     = browser.FileSpec{EncryptedPaths: []string{accountLoginData}, Optional: true}
+	cookies           = browser.FileSpec{EncryptedPaths: []string{"Network/Cookies", "Cookies"}}
+	history           = browser.FileSpec{Paths: []string{"History"}}
+	webData           = browser.FileSpec{EncryptedPaths: []string{"Web Data"}}
+	securePreferences = browser.FileSpec{Paths: []string{"Secure Preferences"}}
+	preferences       = browser.FileSpec{Paths: []string{"Preferences"}, Optional: true}
+	localStorage      = browser.FileSpec{Paths: []string{"Local Storage/leveldb"}}
+	sessionStorage    = browser.FileSpec{Paths: []string{"Session Storage"}}
+	yaPassmanData     = browser.FileSpec{EncryptedPaths: []string{"Ya Passman Data"}}
+	yaCreditCards     = browser.FileSpec{EncryptedPaths: []string{"Ya Credit Cards"}}
+	bookmarks         = browser.FileSpec{
+		Paths: []string{"Bookmarks"}, EncryptedPaths: []string{"EncryptedBookmarks2"}, Optional: true,
+	}
+	accountBookmarks = browser.FileSpec{
+		Paths: []string{"AccountBookmarks"}, EncryptedPaths: []string{"EncryptedAccountBookmarks2"}, Optional: true,
+	}
+)
+
+// extractor is how one category is read: from which files, and how their copies are parsed.
 type extractor struct {
-	sources []browser.Source
-	extract func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error
+	specs   []browser.FileSpec
+	extract func(ctx context.Context, files []browser.CopiedFile, masterKeys masterkey.Set, out browser.Collector) error
 }
 
 var defaultExtractors = map[category.Category]extractor{
-	category.Password:       newDecryptingExtractor(extractPasswords, loginData, accountLoginData),
+	category.Password:       newDecryptingExtractor(extractPasswords, logins, accountLogins),
 	category.Cookie:         newDecryptingExtractor(extractCookies, cookies),
 	category.Bookmark:       newDecryptingExtractor(extractBookmarks, bookmarks, accountBookmarks),
 	category.History:        newPlainExtractor(extractHistory, history),
@@ -50,19 +54,26 @@ var defaultExtractors = map[category.Category]extractor{
 	category.SessionStorage: newPlainExtractor(extractSessionStorage, sessionStorage),
 }
 
-// Sources lists the files dataCategory is read from in any profile of dir; the dir's browser may not support it.
-func Sources(dir browser.UserDataDir, dataCategory category.Category) (sources []browser.Source, supported bool) {
-	categoryExtractor, ok := dirExtractors(dir)[dataCategory]
-	return categoryExtractor.sources, ok
+// FileSpecs lists what each category is read from, for the categories that dir's browser supports.
+func FileSpecs(dir browser.UserDataDir) map[category.Category][]browser.FileSpec {
+	specs := make(map[category.Category][]browser.FileSpec)
+	for dataCategory, categoryExtractor := range dirExtractors(dir) {
+		specs[dataCategory] = categoryExtractor.specs
+	}
+	return specs
 }
 
-// Extract decrypts with masterKeys, which lack each key version that could not be retrieved.
-func Extract(captured browser.ProfileSnapshot, masterKeys masterkey.Set, dataCategory category.Category, out browser.Collector) error {
-	categoryExtractor, ok := dirExtractors(captured.UserDataDir)[dataCategory]
+// Extract reads dataCategory from the copies of its files. It decrypts with masterKeys, which lack each key version that
+// could not be retrieved.
+func Extract(
+	ctx context.Context, dir browser.UserDataDir, dataCategory category.Category, files []browser.CopiedFile,
+	masterKeys masterkey.Set, out browser.Collector,
+) error {
+	categoryExtractor, ok := dirExtractors(dir)[dataCategory]
 	if !ok {
-		return fmt.Errorf("%s has no %s extractor", captured.UserDataDir.Browser.Name, dataCategory)
+		return fmt.Errorf("%s has no %s extractor", dir.Browser.Name, dataCategory)
 	}
-	return categoryExtractor.extract(captured, masterKeys, out)
+	return categoryExtractor.extract(ctx, files, masterKeys, out)
 }
 
 func dirExtractors(dir browser.UserDataDir) map[category.Category]extractor {
@@ -81,40 +92,39 @@ func dirExtractors(dir browser.UserDataDir) map[category.Category]extractor {
 	return extractors
 }
 
-// newDecryptingExtractor extracts each file in turn, so a store that is missing or broken keeps the others' records.
-func newDecryptingExtractor(extractFile func(masterkey.Set, string, browser.Collector) error, sources ...browser.Source) extractor {
+// newDecryptingExtractor extracts each file in turn, so one that is broken keeps the others' records.
+func newDecryptingExtractor(
+	extractFile func(context.Context, browser.CopiedFile, masterkey.Set, browser.Collector) error, specs ...browser.FileSpec,
+) extractor {
 	return extractor{
-		sources: sources,
-		extract: func(captured browser.ProfileSnapshot, masterKeys masterkey.Set, out browser.Collector) error {
-			var errs, missing []error
-			for _, source := range sources {
-				path, err := captured.Path(source)
-				if source.Optional && errors.Is(err, fs.ErrNotExist) {
-					missing = append(missing, err)
-					continue
-				}
+		specs: specs,
+		extract: func(ctx context.Context, files []browser.CopiedFile, masterKeys masterkey.Set, out browser.Collector) error {
+			var errs []error
+			for _, file := range files {
+				err := file.Err
 				if err == nil {
-					err = extractFile(masterKeys, path, out)
+					err = extractFile(ctx, file, masterKeys, out)
 				}
 				errs = append(errs, err)
-			}
-			if len(missing) == len(sources) {
-				return errors.Join(missing...)
 			}
 			return errors.Join(errs...)
 		},
 	}
 }
 
-func newPlainExtractor(extractFile func(string, browser.Collector) error, source browser.Source) extractor {
+func newPlainExtractor(extractFile func(context.Context, string, browser.Collector) error, spec browser.FileSpec) extractor {
 	return extractor{
-		sources: []browser.Source{source},
-		extract: func(captured browser.ProfileSnapshot, _ masterkey.Set, out browser.Collector) error {
-			path, err := captured.Path(source)
-			if err != nil {
-				return err
+		specs: []browser.FileSpec{spec},
+		extract: func(ctx context.Context, files []browser.CopiedFile, _ masterkey.Set, out browser.Collector) error {
+			for _, file := range files {
+				if file.Err != nil {
+					return file.Err
+				}
+				if err := extractFile(ctx, file.Path, out); err != nil {
+					return err
+				}
 			}
-			return extractFile(path, out)
+			return nil
 		},
 	}
 }

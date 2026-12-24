@@ -1,4 +1,4 @@
-// Package snapshot holds the point-in-time copies of browser files that extractors read instead of a live profile.
+// Package snapshot copies the files a run needs out of a user data dir, so that no parser reads a live profile.
 package snapshot
 
 import (
@@ -6,109 +6,80 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
+
+	"github.com/moond4rk/hackbrowserdata/internal/log"
 )
 
-type File struct {
-	UserDataDirID   string // the user data dir's ID; also the snapshot it lands in
-	UserDataDirPath string // absolute path of the user data dir it is copied from
-	RelativePath    string // slash-separated path relative to UserDataDirPath, and to the snapshot
-	IsDir           bool
+// Snapshot is a private temporary directory that holds the copies of one user data dir's files.
+type Snapshot struct {
+	Path     string
+	copyErrs map[string]error // by cleaned path, so any spelling of a file finds it; nil for one that was copied
 }
 
-// Root is the snapshot directory, laid out as <root>/<UserDataDirID>/<RelativePath>: one Snapshot per user data dir.
-type Root struct {
-	path   string
-	temp   bool
-	failed map[string]error // keyed by the cleaned <UserDataDirID>/<RelativePath>, so any spelling of a file finds its failure
-}
-
-// NewRoot creates a private temporary snapshot directory, which Close removes.
-func NewRoot() (*Root, error) {
+// Capture copies files out of the user data dir at dirPath, each once however often it is listed; relativePaths are
+// slash-separated, and the same in the copy. A file that cannot be copied keeps its error for Lookup; only a run that is
+// stopped, or a missing temporary directory, fails the capture.
+func Capture(ctx context.Context, dirPath string, relativePaths []string) (*Snapshot, error) {
 	path, err := os.MkdirTemp("", "hbd-snapshot-*")
 	if err != nil {
 		return nil, fmt.Errorf("create snapshot dir: %w", err)
 	}
-	return &Root{path: path, temp: true, failed: make(map[string]error)}, nil
-}
-
-// Open uses an existing snapshot directory in place; Close leaves it there.
-func Open(path string) *Root {
-	return &Root{path: path, failed: make(map[string]error)}
-}
-
-// Capture keeps a file's own failure for Snapshot.Path instead of stopping the rest of the capture.
-func (r *Root) Capture(ctx context.Context, files []File) error {
-	if err := os.MkdirAll(r.path, 0o700); err != nil {
-		return fmt.Errorf("snapshot dir: %w", err)
-	}
-	for _, file := range files {
+	captured := &Snapshot{Path: path, copyErrs: make(map[string]error)}
+	for _, relativePath := range relativePaths {
 		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("capture: %w", err)
+			captured.Close()
+			return nil, fmt.Errorf("capture: %w", err)
 		}
-		local, err := localPath(file.UserDataDirID, file.RelativePath)
-		if err != nil {
-			continue // Snapshot.Path reports the same error for this file
-		}
-		if err := r.capture(local, file); err != nil {
-			r.failed[local] = err
-		} else {
-			delete(r.failed, local)
-		}
+		captured.add(dirPath, relativePath)
 	}
-	return nil
+	return captured, nil
 }
 
-func (r *Root) capture(local string, file File) error {
-	target := filepath.Join(r.path, local)
+func (s *Snapshot) add(dirPath, relativePath string) {
+	local, err := localPath(relativePath)
+	if err != nil {
+		return // Lookup reports the same error
+	}
+	if _, added := s.copyErrs[local]; added {
+		return
+	}
+	target := filepath.Join(s.Path, local)
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		return fmt.Errorf("create %s: %w", filepath.Dir(target), err)
+		s.copyErrs[local] = err
+		return
 	}
-	return copyPath(filepath.Join(file.UserDataDirPath, filepath.FromSlash(file.RelativePath)), target, file.IsDir)
+	s.copyErrs[local] = copyPath(filepath.Join(dirPath, local), target)
 }
 
-func (r *Root) Snapshot(userDataDirID string) Snapshot {
-	return Snapshot{userDataDirID: userDataDirID, rootPath: r.path, failed: r.failed}
-}
-
-func (r *Root) Close() error {
-	if !r.temp {
-		return nil
-	}
-	if err := os.RemoveAll(r.path); err != nil {
-		return fmt.Errorf("remove snapshot dir %s: %w", r.path, err)
-	}
-	return nil
-}
-
-type Snapshot struct {
-	userDataDirID string
-	rootPath      string
-	failed        map[string]error
-}
-
-// Path reports fs.ErrNotExist for a file never captured or gone before Capture reached it, else the copy's error.
-func (s Snapshot) Path(relativePath string) (string, error) {
-	local, err := localPath(s.userDataDirID, relativePath)
+// Lookup returns where a file's copy is, or why there is none: fs.ErrNotExist for one never listed, or gone when
+// Capture reached it.
+func (s *Snapshot) Lookup(relativePath string) (string, error) {
+	local, err := localPath(relativePath)
 	if err != nil {
 		return "", err
 	}
-	if err, ok := s.failed[local]; ok {
+	if err := s.copyErrs[local]; err != nil {
 		return "", err
 	}
-	fullPath := filepath.Join(s.rootPath, local)
-	if _, err := os.Lstat(fullPath); err != nil {
+	copied := filepath.Join(s.Path, local)
+	if _, err := os.Lstat(copied); err != nil {
 		return "", err
 	}
-	return fullPath, nil
+	return copied, nil
 }
 
-// localPath keeps relativePath inside its own user data dir's snapshot, not merely inside the snapshot directory.
-func localPath(userDataDirID, relativePath string) (string, error) {
-	nativePath := filepath.FromSlash(relativePath)
-	if !filepath.IsLocal(userDataDirID) || userDataDirID == "." || strings.ContainsAny(userDataDirID, `/\`) ||
-		(nativePath != "" && !filepath.IsLocal(nativePath)) {
-		return "", fmt.Errorf("%q in %q is outside the snapshot directory", relativePath, userDataDirID)
+// Close removes the copies. One that stays is only worth a warning, as the run already has what it needs from it.
+func (s *Snapshot) Close() {
+	if err := os.RemoveAll(s.Path); err != nil {
+		log.Warnf("remove snapshot dir %s: %v", s.Path, err)
 	}
-	return filepath.Join(userDataDirID, nativePath), nil
+}
+
+// localPath refuses a path that would lead outside the user data dir, or outside its copy.
+func localPath(relativePath string) (string, error) {
+	local := filepath.Clean(filepath.FromSlash(relativePath))
+	if !filepath.IsLocal(local) {
+		return "", fmt.Errorf("%q is outside the user data dir", relativePath)
+	}
+	return local, nil
 }

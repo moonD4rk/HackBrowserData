@@ -33,7 +33,7 @@ func newDumpKeysCommand() *cobra.Command {
 			}
 			printFailures(command.ErrOrStderr(), discovery.DirFailures, nil)
 			if len(discovery.Dirs) == 0 {
-				log.Warnf("%s", nothingFound(options.Browsers, options.ProfilePath))
+				log.Warnf("%s", nothingFound(options.Search.Browsers, options.Search.ProfilePath))
 				return nil
 			}
 			if summary.KeychainErr != nil {

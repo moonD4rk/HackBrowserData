@@ -1,6 +1,7 @@
 package safari
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,7 +30,7 @@ func TestExtractHistory(t *testing.T) {
 	path := setupSafariHistoryDB(t)
 
 	var out browsertest.Collector
-	err := extractHistory(path, &out)
+	err := extractHistory(context.Background(), path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -49,7 +50,7 @@ func TestExtractHistory_Dedup(t *testing.T) {
 	path := setupSafariHistoryDB(t)
 
 	var out browsertest.Collector
-	err := extractHistory(path, &out)
+	err := extractHistory(context.Background(), path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	// 3 history_items, not 4 visits.
@@ -77,7 +78,7 @@ func TestExtractHistory_NullTitle(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	err := extractHistory(path, &out)
+	err := extractHistory(context.Background(), path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)

@@ -1,66 +1,88 @@
 package firefox
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 )
 
-var (
-	loginsJSON     = browser.Source{RelativePath: "logins.json"}
-	keyStore       = browser.Source{RelativePath: "key4.db", Optional: true}
-	placesDB       = browser.Source{RelativePath: "places.sqlite"}
-	cookiesDB      = browser.Source{RelativePath: "cookies.sqlite"}
-	extensionsJSON = browser.Source{RelativePath: "extensions.json"}
-	originStorage  = browser.Source{RelativePath: "storage/default/*/ls/data.sqlite", Optional: true}
-	// legacyStorage prefers the archive; webappsstore.sqlite beside it is only a copy, not updated since Firefox 102.
-	legacyStorage = browser.Source{
-		RelativePath: "storage/ls-archive.sqlite", Optional: true, Fallbacks: []browser.Source{{RelativePath: "webappsstore.sqlite"}},
-	}
+const (
+	loginsJSON     = "logins.json"
+	keyStore       = "key4.db"
+	placesDB       = "places.sqlite"
+	cookiesDB      = "cookies.sqlite"
+	extensionsJSON = "extensions.json"
+	originStorage  = "storage/default/*/ls/data.sqlite"
+	storageArchive = "storage/ls-archive.sqlite"
+	webappsStore   = "webappsstore.sqlite"
 )
 
-// extractor is how one category is read: the files it needs, and how it parses them with the user's primary password.
+// extractor is how one category is read: from which files, and how their copies are parsed.
 type extractor struct {
-	sources []browser.Source
-	extract func(captured browser.ProfileSnapshot, primaryPassword string, out browser.Collector) error
+	specs   []browser.FileSpec
+	extract func(ctx context.Context, files []browser.CopiedFile, primaryPassword string, out browser.Collector) error
 }
 
 // extractors has no credit card or session storage extractor, because Firefox keeps none that HBD reads.
 var extractors = map[category.Category]extractor{
-	category.Password:     {sources: []browser.Source{loginsJSON, keyStore}, extract: extractPasswords},
-	category.Cookie:       newPlainExtractor(extractCookies, cookiesDB),
-	category.Bookmark:     newPlainExtractor(extractBookmarks, placesDB),
-	category.History:      newPlainExtractor(extractHistory, placesDB),
-	category.Download:     newPlainExtractor(extractDownloads, placesDB),
-	category.Extension:    newPlainExtractor(extractExtensions, extensionsJSON),
-	category.LocalStorage: {sources: []browser.Source{originStorage, legacyStorage}, extract: extractLocalStorage},
+	category.Password: {
+		specs: []browser.FileSpec{
+			{Paths: []string{loginsJSON}},
+			{Paths: []string{keyStore}, Optional: true},
+		},
+		extract: extractPasswords,
+	},
+	category.Cookie:    newPlainExtractor(extractCookies, cookiesDB),
+	category.Bookmark:  newPlainExtractor(extractBookmarks, placesDB),
+	category.History:   newPlainExtractor(extractHistory, placesDB),
+	category.Download:  newPlainExtractor(extractDownloads, placesDB),
+	category.Extension: newPlainExtractor(extractExtensions, extensionsJSON),
+	category.LocalStorage: {
+		specs: []browser.FileSpec{
+			{Paths: []string{originStorage}, Optional: true},
+			// The archive comes first: webappsstore.sqlite beside it is only a copy, not updated since Firefox 102.
+			{Paths: []string{storageArchive, webappsStore}, Optional: true},
+		},
+		extract: extractLocalStorage,
+	},
 }
 
-// Sources lists the files dataCategory is read from in any profile; Firefox may not support it.
-func Sources(dataCategory category.Category) (sources []browser.Source, supported bool) {
-	categoryExtractor, ok := extractors[dataCategory]
-	return categoryExtractor.sources, ok
+// FileSpecs lists what each category that Firefox supports is read from.
+func FileSpecs() map[category.Category][]browser.FileSpec {
+	specs := make(map[category.Category][]browser.FileSpec)
+	for dataCategory, categoryExtractor := range extractors {
+		specs[dataCategory] = categoryExtractor.specs
+	}
+	return specs
 }
 
-// Extract opens a protected profile's key store with primaryPassword, "" when the user gave none.
-func Extract(captured browser.ProfileSnapshot, primaryPassword string, dataCategory category.Category, out browser.Collector) error {
+// Extract reads dataCategory from the copies of its files, and opens a protected profile's key store with primaryPassword,
+// "" when the user gave none.
+func Extract(
+	ctx context.Context, dataCategory category.Category, files []browser.CopiedFile, primaryPassword string, out browser.Collector,
+) error {
 	categoryExtractor, ok := extractors[dataCategory]
 	if !ok {
-		return fmt.Errorf("%s has no %s extractor", captured.UserDataDir.Browser.Name, dataCategory)
+		return fmt.Errorf("firefox has no %s extractor", dataCategory)
 	}
-	return categoryExtractor.extract(captured, primaryPassword, out)
+	return categoryExtractor.extract(ctx, files, primaryPassword, out)
 }
 
-func newPlainExtractor(extractFile func(string, browser.Collector) error, source browser.Source) extractor {
+func newPlainExtractor(extractFile func(context.Context, string, browser.Collector) error, path string) extractor {
 	return extractor{
-		sources: []browser.Source{source},
-		extract: func(captured browser.ProfileSnapshot, _ string, out browser.Collector) error {
-			path, err := captured.Path(source)
-			if err != nil {
-				return err
+		specs: []browser.FileSpec{{Paths: []string{path}}},
+		extract: func(ctx context.Context, files []browser.CopiedFile, _ string, out browser.Collector) error {
+			for _, file := range files {
+				if file.Err != nil {
+					return file.Err
+				}
+				if err := extractFile(ctx, file.Path, out); err != nil {
+					return err
+				}
 			}
-			return extractFile(path, out)
+			return nil
 		},
 	}
 }

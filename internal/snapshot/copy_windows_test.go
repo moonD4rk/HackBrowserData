@@ -21,11 +21,29 @@ func TestCopyPath_FallsBackToTheLockedRead(t *testing.T) {
 	defer syscall.CloseHandle(handle)
 
 	into := filepath.Join(t.TempDir(), "cookies.db")
-	require.NoError(t, copyPath(from, into, false), "copyPath should succeed via the locked-file fallback")
+	require.NoError(t, copyPath(from, into), "copyPath should succeed via the locked-file fallback")
 
 	copied, err := os.ReadFile(into)
 	require.NoError(t, err)
 	assert.Equal(t, testData, copied)
+}
+
+// TestCopyPath_LockedJournal: Chromium locks the journal together with Cookies.
+func TestCopyPath_LockedJournal(t *testing.T) {
+	from := filepath.Join(t.TempDir(), "Cookies")
+	for _, name := range []string{from, from + "-journal"} {
+		require.NoError(t, os.WriteFile(name, []byte(filepath.Base(name)), 0o644))
+		handle := openExclusive(t, name)
+		t.Cleanup(func() { assert.NoError(t, syscall.CloseHandle(handle)) })
+	}
+
+	into := filepath.Join(t.TempDir(), "Cookies")
+	require.NoError(t, copyPath(from, into))
+	for _, name := range []string{into, into + "-journal"} {
+		copied, err := os.ReadFile(name)
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Base(name), string(copied))
+	}
 }
 
 func TestCopyPath_PlainWhenNotLocked(t *testing.T) {
@@ -34,7 +52,7 @@ func TestCopyPath_PlainWhenNotLocked(t *testing.T) {
 	require.NoError(t, os.WriteFile(from, testData, 0o644))
 
 	into := filepath.Join(t.TempDir(), "unlocked.db")
-	require.NoError(t, copyPath(from, into, false))
+	require.NoError(t, copyPath(from, into))
 
 	copied, err := os.ReadFile(into)
 	require.NoError(t, err)

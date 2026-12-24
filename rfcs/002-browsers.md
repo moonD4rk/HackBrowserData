@@ -14,7 +14,7 @@ Facts spread across several lists drift apart, and fork checks scattered across 
 - **Exceptions stay inside their base.** A fork that stores data its own way gets an override inside its base, keyed by name, never a new classification.
 - **One table serves every OS.** The browsers supported here are the rows with data on this OS, while restore may look up any row, so data taken on one OS restores on another.
 - **Discovery reports; it never guesses.** Every matching data directory counts. One that exists but cannot be read is an error, not absence, and a profile counts only when it holds data some category reads.
-- **Tests keep facts in step.** Facts that must agree across languages, such as the Windows payload's own browser table, are checked by tests, not by review.
+- **Tests keep facts in step.** Facts that must agree across languages, such as the memory layout that the Windows loader and its payload share, are checked in CI, not by review.
 
 ## Rejected
 

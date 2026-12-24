@@ -12,7 +12,6 @@ import (
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
-	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 )
 
 func dirOf(t *testing.T, userDataDirID browser.UserDataDirID, browserName string) browser.UserDataDir {
@@ -28,11 +27,8 @@ func TestBuildKeyFile(t *testing.T) {
 	arc2, opera, vivaldi, brave := dirOf(t, "arc-2", "arc"), dirOf(t, "opera", "opera"), dirOf(t, "vivaldi", "vivaldi"), dirOf(t, "brave", "brave")
 	firefox := dirOf(t, "firefox", "firefox")
 
-	keys := keySourceFunc(func(_ context.Context, dir browser.UserDataDir, dirSnapshot snapshot.Snapshot) masterkey.Retrieval {
+	keys := keySourceFunc(func(_ context.Context, dir browser.UserDataDir) masterkey.Retrieval {
 		switch dir.ID {
-		case "chrome":
-			_, err := dirSnapshot.Path("Local State")
-			require.NoError(t, err, "key retrieval reads the captured Local State")
 		case "vivaldi":
 			return masterkey.Retrieval{Err: errors.New("v10 failed")}
 		case "brave":
@@ -71,7 +67,7 @@ func TestBuildKeyFile_StoppedRunReturnsNoKeyFile(t *testing.T) {
 	defer cancel()
 	chrome, brave := chromeDir(t, "Default"), dirOf(t, "brave", "brave")
 	touch(t, chrome.Path, "Local State")
-	keys := keySourceFunc(func(_ context.Context, dir browser.UserDataDir, _ snapshot.Snapshot) masterkey.Retrieval {
+	keys := keySourceFunc(func(_ context.Context, dir browser.UserDataDir) masterkey.Retrieval {
 		require.Equal(t, browser.UserDataDirID("chrome"), dir.ID, "keys were retrieved after the stop")
 		cancel()
 		return masterkey.Retrieval{Keys: masterkey.Set{masterkey.V10: []byte("chrome")}}

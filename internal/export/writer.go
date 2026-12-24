@@ -2,6 +2,7 @@ package export
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -173,7 +174,7 @@ func (w *Writer) writeZip() error {
 	}
 	sort.Strings(names)
 	zipName := filepath.Base(w.dir) + ".zip"
-	if err := zipfile.Write(filepath.Join(w.dir, zipName), w.dir, names); err != nil {
+	if err := w.packFiles(zipName, names); err != nil {
 		return fmt.Errorf("zip: %w", err)
 	}
 	w.chown(filepath.Join(w.dir, zipName))
@@ -184,6 +185,22 @@ func (w *Writer) writeZip() error {
 	}
 	w.listing.ZipName = zipName
 	return nil
+}
+
+// packFiles runs to its end even in a stopped run, whose files are packed as well.
+func (w *Writer) packFiles(zipName string, names []string) (err error) {
+	ctx := context.Background()
+	archive, err := zipfile.Create(filepath.Join(w.dir, zipName))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, archive.Close()) }()
+	for _, name := range names {
+		if err := archive.AddFile(ctx, name, filepath.Join(w.dir, name)); err != nil {
+			return err
+		}
+	}
+	return archive.Commit(ctx)
 }
 
 func (w *Writer) open(dataCategory category.Category) (*categoryFile, error) {

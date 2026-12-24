@@ -44,7 +44,7 @@ func TestRestoreGolden(t *testing.T) {
 		archive := filepath.Join(out, "results.zip")
 		golden.Assert(t, "restore-zip.golden", golden.ZipListing(t, archive))
 		unzipped := t.TempDir()
-		require.NoError(t, zipfile.Extract(archive, unzipped))
+		require.NoError(t, zipfile.Extract(context.Background(), archive, unzipped))
 		assert.Equal(t, want, golden.ConcatDir(t, unzipped))
 	})
 
@@ -64,12 +64,12 @@ func TestArchiveRestoreRoundTrip(t *testing.T) {
 	for _, fixture := range browsertest.ChromiumUserDataDirs {
 		namedBrowser, ok := browser.Lookup(fixture.Name)
 		require.True(t, ok, fixture.Name)
-		browsertest.WriteChromiumUserDataDir(t, filepath.Join(home, filepath.FromSlash(namedBrowser.Platform().UserDataDirPaths[0])), fixture.Name)
+		browsertest.WriteChromiumUserDataDir(t, filepath.Join(home, filepath.FromSlash(namedBrowser.UserDataDirPaths()[0])), fixture.Name)
 	}
 	archive := filepath.Join(t.TempDir(), "data.zip")
 	options, err := app.ValidateArchive(app.ArchiveFlags{Browser: "all", Categories: "all", OutputPath: archive})
 	require.NoError(t, err)
-	options.HomeDir = home
+	options.Search.HomeDir = home
 	_, _, err = app.Archive(context.Background(), options)
 	require.NoError(t, err)
 

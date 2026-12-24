@@ -7,39 +7,55 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strings"
 )
 
-// copyPath copies a file together with its SQLite -wal and -shm sidecars, or a directory minus every entry named *lock.
-func copyPath(from, into string, isDir bool) error {
-	if isDir {
-		return copyDir(from, into)
+// sidecarSuffixes name what SQLite keeps beside a database: changes not merged into it yet, and in the journal the
+// pages that a write cut short by a crash has to be undone with.
+var sidecarSuffixes = []string{"-wal", "-shm", "-journal"}
+
+// copyPath copies a file and its SQLite sidecars, or a LevelDB directory.
+func copyPath(from, into string) error {
+	info, err := os.Stat(from)
+	if err != nil {
+		return fmt.Errorf("copy: %w", err)
+	}
+	if info.IsDir() {
+		return copyLevelDB(from, into)
 	}
 	if err := copyFile(from, into); err != nil {
-		// Chromium on Windows holds Cookies under an exclusive lock that a plain read cannot pass.
-		if runtime.GOOS != "windows" {
-			return fmt.Errorf("copy: %w", err)
-		}
-		if lockedErr := copyLocked(from, into); lockedErr != nil {
-			return errors.Join(fmt.Errorf("copy: %w", err), fmt.Errorf("locked copy: %w", lockedErr))
-		}
+		return err
 	}
-
-	var sidecarErrs []error
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if !isFile(from + suffix) {
+	var errs []error
+	for _, suffix := range sidecarSuffixes {
+		if isEmpty(from + suffix) {
 			continue
 		}
-		if err := copyFile(from+suffix, into+suffix); err != nil {
-			sidecarErrs = append(sidecarErrs, fmt.Errorf("copy %s: %w", suffix, err))
+		if err := copyFile(from+suffix, into+suffix); !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
 		}
 	}
-	return errors.Join(sidecarErrs...)
+	return errors.Join(errs...)
 }
 
-// copyFile streams, so a large database is never held in memory.
+// isEmpty is true of most journals, which SQLite empties after each write.
+func isEmpty(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Size() == 0
+}
+
 func copyFile(from, into string) error {
+	err := copyUnlocked(from, into)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		err = retryLocked(from, into, err)
+	}
+	if err != nil {
+		return fmt.Errorf("copy: %w", err)
+	}
+	return nil
+}
+
+// copyUnlocked streams, so a large database is never held in memory.
+func copyUnlocked(from, into string) error {
 	input, err := os.Open(from)
 	if err != nil {
 		return err
@@ -61,76 +77,30 @@ func writeCopy(into string, input io.Reader) error {
 	return nil
 }
 
-func copyDir(from, into string) error {
-	info, err := os.Lstat(from)
+// copyLevelDB copies the files of a LevelDB, which has no subdirectories of use. It leaves out LOCK, which the running
+// browser holds, and a file that vanished after the directory was listed: a live LevelDB compacts while it is copied.
+func copyLevelDB(from, into string) error {
+	entries, err := os.ReadDir(from)
 	if err != nil {
 		return err
 	}
-	return copyEntry(from, into, info)
-}
-
-func copyEntry(from, into string, info fs.FileInfo) error {
-	switch {
-	case info.Mode()&fs.ModeSymlink != 0:
-		target, err := os.Readlink(from)
-		if err != nil {
-			return err
-		}
-		return os.Symlink(target, into)
-	case info.IsDir():
-		return copyChildren(from, into)
-	case info.Mode().IsRegular():
-		return copyRegular(from, into)
-	default:
-		return nil
-	}
-}
-
-func copyChildren(from, into string) error {
 	if err := os.MkdirAll(into, 0o700); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(from)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
 	for _, entry := range entries {
-		child := filepath.Join(from, entry.Name())
-		// LevelDB's LOCK is held by the running browser and means nothing in a copy; any name ending in lock is skipped.
-		if strings.HasSuffix(strings.ToLower(child), "lock") {
+		if entry.IsDir() || entry.Name() == "LOCK" {
 			continue
 		}
-		info, err := entry.Info()
+		input, err := os.Open(filepath.Join(from, entry.Name()))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		if err := copyEntry(child, filepath.Join(into, entry.Name()), info); err != nil {
+		if err := errors.Join(writeCopy(filepath.Join(into, entry.Name()), input), input.Close()); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// copyRegular skips a file that vanished after its directory was listed: a live LevelDB compacts while it is copied.
-func copyRegular(from, into string) error {
-	input, err := os.Open(from)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	defer input.Close()
-	return writeCopy(into, input)
-}
-
-func isFile(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
 }

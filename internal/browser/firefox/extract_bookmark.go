@@ -1,6 +1,8 @@
 package firefox
 
 import (
+	"context"
+
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/sqlitex"
@@ -13,14 +15,14 @@ const bookmarkQuery = `SELECT b.id, p.url, b.type, b.dateAdded, COALESCE(b.title
 	INNER JOIN moz_places p ON b.fk = p.id
 	LEFT JOIN moz_bookmarks f ON b.parent = f.id`
 
-func extractBookmarks(path string, out browser.Collector) error {
-	database, err := sqlitex.Open(path, sqlitex.JournalOff)
+func extractBookmarks(ctx context.Context, path string, out browser.Collector) error {
+	database, err := sqlitex.Open(path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(bookmarkQuery)
+	rows, err := database.QueryContext(ctx, bookmarkQuery)
 	if err != nil {
 		return err
 	}

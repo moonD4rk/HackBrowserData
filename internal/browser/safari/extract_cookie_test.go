@@ -1,6 +1,7 @@
 package safari
 
 import (
+	"context"
 	"encoding/binary"
 	"math"
 	"os"
@@ -123,7 +124,7 @@ func TestExtractCookies(t *testing.T) {
 	})
 
 	var out browsertest.Collector
-	err := extractCookies(path, &out)
+	err := extractCookies(context.Background(), path, &out)
 	cookies := browsertest.Collected[record.Cookie](t, &out)
 	require.NoError(t, err)
 	require.Len(t, cookies, 2)
@@ -146,11 +147,11 @@ func TestExtractCookies_InvalidFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bad.binarycookies")
 	require.NoError(t, os.WriteFile(path, []byte("not a cookies file"), 0o644))
 
-	err := extractCookies(path, &browsertest.Collector{})
+	err := extractCookies(context.Background(), path, &browsertest.Collector{})
 	assert.Error(t, err)
 }
 
 func TestExtractCookies_FileNotFound(t *testing.T) {
-	err := extractCookies("/nonexistent/Cookies.binarycookies", &browsertest.Collector{})
+	err := extractCookies(context.Background(), "/nonexistent/Cookies.binarycookies", &browsertest.Collector{})
 	assert.Error(t, err)
 }

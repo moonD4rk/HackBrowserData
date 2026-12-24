@@ -1,3 +1,4 @@
+// Package browsertest builds the browser files that tests read, and collects what is read from them.
 package browsertest
 
 import (
