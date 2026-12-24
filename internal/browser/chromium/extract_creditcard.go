@@ -2,7 +2,6 @@ package chromium
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
@@ -34,9 +33,6 @@ func extractCreditCards(ctx context.Context, file browser.CopiedFile, masterKeys
 			continue
 		}
 		number, err := decryptValue(masterKeys, encryptedNumber)
-		if err != nil {
-			out.Fail(fmt.Errorf("decrypt card %s: %w", guid, err))
-		}
 		out.Add(&record.CreditCard{
 			GUID:     guid,
 			Name:     name,
@@ -45,7 +41,7 @@ func extractCreditCards(ctx context.Context, file browser.CopiedFile, masterKeys
 			ExpYear:  year,
 			NickName: nickname,
 			Address:  address,
-		})
+		}, err)
 	}
 	return rows.Err()
 }

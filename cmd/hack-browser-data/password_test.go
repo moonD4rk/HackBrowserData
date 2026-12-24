@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestKeychainPasswordFunc(t *testing.T) {
+func TestReadKeychainPassword(t *testing.T) {
 	tests := []struct {
 		name  string
 		flags passwordFlags
@@ -33,7 +33,7 @@ func TestKeychainPasswordFunc(t *testing.T) {
 			_, err = pipeWriter.WriteString(testCase.stdin)
 			require.NoError(t, errors.Join(err, pipeWriter.Close()))
 
-			got, err := keychainPasswordFunc(testCase.flags, pipeReader)(context.Background())
+			got, err := readKeychainPassword(context.Background(), testCase.flags, pipeReader)
 			require.ErrorIs(t, err, testCase.err)
 			assert.Equal(t, testCase.want, got)
 		})

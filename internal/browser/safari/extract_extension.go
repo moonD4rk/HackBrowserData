@@ -34,7 +34,7 @@ func extractExtensions(paths []string, out browser.Collector) error {
 			Name:    entry.bundleID,
 			ID:      entry.key,
 			Enabled: entry.enabled,
-		})
+		}, nil)
 	}
 	return nil
 }

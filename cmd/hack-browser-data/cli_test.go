@@ -13,13 +13,19 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/app"
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/golden"
 )
 
-// browsersPlaceholder stands for this OS's browser names, so one golden serves every OS.
-const browsersPlaceholder = "<browsers>"
+// hideBrowserNames puts placeholders where this OS's browsers are listed, so one golden serves every OS.
+func hideBrowserNames(screen string) string {
+	return strings.NewReplacer(
+		browserNames(browser.Supported()), "<browsers>", browserNames(app.CrossHostBrowsers()), "<chromium browsers>",
+	).Replace(screen)
+}
 
 func TestHelpGolden(t *testing.T) {
 	var screens strings.Builder
@@ -47,14 +53,18 @@ func TestUsageErrorsGolden(t *testing.T) {
 		{"dump", "-c", "nosuch"},
 		{"dump", "-f", "xml"},
 		{"dump", "--max-storage-value", "-1"},
+		{"dump", "--max-storage-value", "many"},
 		{"dump", "--keychain-pw", "secret", "--keychain-pw-stdin"},
 		{"dumpkeys", "-b", "nosuch"},
+		{"dumpkeys", "-b", "chrome,firefox"},
 		{"dumpkeys", "-p", "nosuch"},
+		{"archive", "-b", "firefox"},
 		{"archive", "-c", "nosuch"},
 		{"archive", "-p", "nosuch"},
 		{"restore"},
 		{"restore", "--keys", "keys.json"},
 		{"restore", "--keys", "keys.json", "--data-dir", "data", "--data-zip", "data.zip"},
+		{"restore", "--keys", "keys.json", "--data-dir", "data", "-b", ","},
 		{"restore", "--keys", "keys.json", "--data-dir", "nosuch"},
 		{"list", "--nosuch"},
 		{"list", "-b", "nosuch"},
@@ -64,7 +74,7 @@ func TestUsageErrorsGolden(t *testing.T) {
 		root, screen, err := runRoot(args...)
 		require.Error(t, err, args)
 		for _, command := range sortedCommands(root) {
-			usage := strings.ReplaceAll(command.UsageString(), browserNames(), browsersPlaceholder)
+			usage := hideBrowserNames(command.UsageString())
 			screen = strings.Replace(screen, usage, "<usage: "+command.CommandPath()+">\n", 1)
 		}
 		screens = append(screens, commandLine(args)+strings.TrimRight(screen, "\n")+"\n")
@@ -84,16 +94,18 @@ func TestNothingFound(t *testing.T) {
 
 	t.Run("dump creates no output dir", func(t *testing.T) {
 		outputDir := filepath.Join(t.TempDir(), "results")
-		_, _, err := runRoot("dump", "-d", outputDir)
+		_, screen, err := runRoot("dump", "-d", outputDir)
 		require.NoError(t, err)
 		assert.NoDirExists(t, outputDir)
+		assert.Equal(t, "[WRN] no browsers found\n", screen)
 	})
 
 	t.Run("archive creates no archive", func(t *testing.T) {
 		archivePath := filepath.Join(t.TempDir(), "browser-data.zip")
-		_, _, err := runRoot("archive", "-o", archivePath)
+		_, screen, err := runRoot("archive", "-o", archivePath)
 		require.NoError(t, err)
 		assert.NoFileExists(t, archivePath)
+		assert.Equal(t, "[WRN] no Chromium-based browsers found\n", screen)
 	})
 
 	t.Run("list says so", func(t *testing.T) {
@@ -107,7 +119,7 @@ func TestNothingFound(t *testing.T) {
 		_, screen, err := runRoot("dumpkeys", "-o", keyPath)
 		require.NoError(t, err)
 		assert.NoFileExists(t, keyPath)
-		assert.Empty(t, screen)
+		assert.Equal(t, "[WRN] no Chromium-based browsers found\n", screen)
 	})
 }
 
@@ -138,7 +150,7 @@ func TestJSONSummary(t *testing.T) {
 
 	summary, err := runStdout("dump", "--json", "-d", filepath.Join(t.TempDir(), "results"))
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"results": [], "browser_failures": [], "files": []}`, summary, "nothing found is still a document")
+	assert.JSONEq(t, `{"results": [], "browser_failures": [], "key_failures": [], "files": []}`, summary, "nothing found is still a document")
 
 	browsertest.WriteFirefoxUserDataDir(t, userDataDirOf(t, home, "firefox"))
 	outputDir := filepath.Join(t.TempDir(), "results")
@@ -152,18 +164,23 @@ func unescapeBackslashes(document string) string {
 	return strings.ReplaceAll(document, `\\`, `\`)
 }
 
-// TestNothingToExport pins one answer from both cross-host commands when the browsers found hold no Chromium data.
-func TestNothingToExport(t *testing.T) {
+// TestFirefoxPrimaryPasswordIsAskedFor: each login counts once and gives its reason; only the command names the flag.
+func TestFirefoxPrimaryPasswordIsAskedFor(t *testing.T) {
 	home := t.TempDir()
 	setHome(t, home)
-	browsertest.WriteFirefoxUserDataDir(t, userDataDirOf(t, home, "firefox"))
+	browsertest.WriteFirefoxPrimaryPasswordProfile(t, filepath.Join(userDataDirOf(t, home, "firefox"), "a.default"),
+		bytes.Repeat([]byte("16-byte-salt-abc"), 3), []byte("hunter2"), [][]byte{[]byte("firefox-pw-master-key-24")})
+	dump := []string{"dump", "-b", "firefox", "-c", "password", "-d", filepath.Join(t.TempDir(), "results")}
 
-	for _, name := range []string{"dumpkeys", "archive"} {
-		outputPath := filepath.Join(t.TempDir(), "out")
-		_, _, err := runRoot(name, "-o", outputPath)
-		require.Error(t, err, name)
-		assert.NoFileExists(t, outputPath, name)
-	}
+	_, screen, err := runRoot(dump...)
+	require.NoError(t, err)
+	assert.Regexp(t, `partial +3 +3 not recovered: the profile has a primary password, which was not given\n`, screen)
+	assert.Contains(t, screen, "--firefox-pw")
+
+	_, screen, err = runRoot(append(dump, "--firefox-pw", "hunter2")...)
+	require.NoError(t, err)
+	assert.Regexp(t, `firefox +a\.default +password +ok +3 `, screen)
+	assert.NotContains(t, screen, "--firefox-pw")
 }
 
 // TestUnreadableProfileIsReported guards a fixed bug: a profile dir that could not be read vanished from every command.
@@ -179,13 +196,13 @@ func TestUnreadableProfileIsReported(t *testing.T) {
 	require.NoError(t, os.Chmod(unreadable, 0o000))
 	defer func() { require.NoError(t, os.Chmod(unreadable, 0o700)) }()
 
-	_, screen, err := runRoot("list", "--detail")
+	table, err := runStdout("list", "--detail")
 	require.NoError(t, err)
-	rows := strings.Split(screen, "\n")
+	rows := strings.Split(table, "\n")
 	require.Greater(t, len(rows), 2)
 	assert.Equal(t, append([]string{"Chrome", "Default"}, repeat("error", len(category.All()))...), strings.Fields(rows[1]))
 
-	_, screen, err = runRoot("archive", "-o", filepath.Join(t.TempDir(), "browser-data.zip"))
+	_, screen, err := runRoot("archive", "-o", filepath.Join(t.TempDir(), "browser-data.zip"))
 	require.NoError(t, err, "the readable profile is still archived")
 	assert.Contains(t, screen, "permission denied")
 }
@@ -206,7 +223,7 @@ func runRoot(args ...string) (*cobra.Command, string, error) {
 	root.SetErr(&screen)
 	root.SetArgs(args)
 	err := root.Execute()
-	return root, strings.ReplaceAll(screen.String(), browserNames(), browsersPlaceholder), err
+	return root, hideBrowserNames(screen.String()), err
 }
 
 // runStdout returns only what a run wrote to stdout, which is all a script reading --json sees.

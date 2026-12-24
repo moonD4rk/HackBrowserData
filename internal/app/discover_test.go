@@ -61,6 +61,16 @@ func TestDiscover_ProfilePath(t *testing.T) {
 	assert.Equal(t, custom, discovery.Dirs[0].Path)
 }
 
+func TestDiscover_ProfilePathMustBeADirectory(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	for _, profilePath := range []string{file, file + "-missing"} {
+		_, err := discover(context.Background(), SearchOptions{Browsers: []browser.Browser{lookup(t, "chrome")}, ProfilePath: profilePath})
+		assert.Error(t, err, profilePath)
+	}
+}
+
+// TestCheckDir_SaysWhatIsWrong guards a fixed bug: restore called a file, or a dir without permission, missing.
 func TestCheckDir_SaysWhatIsWrong(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "file")

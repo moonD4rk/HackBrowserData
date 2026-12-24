@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -36,8 +37,8 @@ func restoreFixture(t *testing.T, withoutData ...string) (keys, dataZip string) 
 	return keys, dataZip
 }
 
-// TestRunRestore_FromADataZip runs the command from its flags to the file it writes.
-func TestRunRestore_FromADataZip(t *testing.T) {
+// TestRestore_FromADataZip runs the command from its flags to the file it writes.
+func TestRestore_FromADataZip(t *testing.T) {
 	keys, dataZip := restoreFixture(t)
 	out := t.TempDir()
 	_, _, err := runRoot("restore", "--keys", keys, "--data-zip", dataZip, "-c", "cookie", "-d", out)
@@ -47,19 +48,34 @@ func TestRunRestore_FromADataZip(t *testing.T) {
 	assert.Contains(t, string(cookies), `"value": "theme=dark"`)
 }
 
-// TestRunRestore_ReportsABrowserWithoutData: a script reads only the JSON, so a browser it could not restore is in there.
-func TestRunRestore_ReportsABrowserWithoutData(t *testing.T) {
+func TestRestore_KeysFromStdin(t *testing.T) {
+	keys, dataZip := restoreFixture(t)
+	keyFile, err := os.Open(keys)
+	require.NoError(t, err)
+	defer keyFile.Close()
+	out := t.TempDir()
+	root := newRootCommand()
+	root.SetIn(keyFile)
+	root.SetErr(io.Discard)
+	root.SetArgs([]string{"restore", "--keys", "-", "--data-zip", dataZip, "-b", "Edge, chrome", "-c", "cookie", "-d", out})
+
+	require.NoError(t, root.Execute())
+	assert.FileExists(t, filepath.Join(out, "cookie.json"))
+}
+
+// TestRestore_ReportsABrowserWithoutData: a script reads only the JSON, so a browser it could not restore is in there.
+func TestRestore_ReportsABrowserWithoutData(t *testing.T) {
 	keys, dataZip := restoreFixture(t, "vivaldi")
 	document, err := runStdout("restore", "--json", "--keys", keys, "--data-zip", dataZip, "-c", "cookie", "-d", t.TempDir())
 	require.NoError(t, err)
 	var summary summaryJSON
 	require.NoError(t, json.Unmarshal([]byte(document), &summary))
-	assert.Equal(t, []browserFailureJSON{{Browser: "vivaldi", Error: "no vivaldi directory in the copied data"}}, summary.BrowserFailures)
+	assert.Equal(t, []failureJSON{{Browser: "vivaldi", Error: "no vivaldi directory in the copied data"}}, summary.BrowserFailures)
 	assert.NotEmpty(t, summary.Results, "the other browsers are restored")
 }
 
-// TestRunRestore_FailsWhenItsOutputCannotBeWritten: the run's own error is in its Summary, which the command returns.
-func TestRunRestore_FailsWhenItsOutputCannotBeWritten(t *testing.T) {
+// TestRestore_FailsWhenItsOutputCannotBeWritten: the run's own error is in its Summary, which the command returns.
+func TestRestore_FailsWhenItsOutputCannotBeWritten(t *testing.T) {
 	keys, dataZip := restoreFixture(t)
 	out := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(out, "cookie.json"), 0o700))

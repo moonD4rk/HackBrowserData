@@ -11,8 +11,6 @@ import (
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
-
-	"github.com/moond4rk/hackbrowserdata/internal/keychain"
 )
 
 // passwordFlags say where one password comes from: its flag, or the first line of stdin. Neither leaves it to the
@@ -29,35 +27,32 @@ func addPasswordFlags(command *cobra.Command, flags *passwordFlags, name, what s
 	command.MarkFlagsMutuallyExclusive(name, name+"-stdin")
 }
 
-// readFirefoxPassword takes the flag, else the first line of stdin; "" is the empty password, and it never prompts.
+// readFirefoxPassword never prompts; "" opens a profile without a primary password.
 func readFirefoxPassword(ctx context.Context, flags passwordFlags, stdin io.Reader) (string, error) {
 	if flags.fromStdin {
-		return readContext(ctx, func() (string, error) { return firstLine(stdin) })
+		return readFirstLine(ctx, stdin)
 	}
 	return flags.value, nil
 }
 
 var errNoPassword = errors.New("macOS login password not given and stdin is not a terminal")
 
-// keychainPasswordFunc is read lazily: a flag, else a no-echo prompt on a terminal, else none (metadata only).
-func keychainPasswordFunc(flags passwordFlags, stdin *os.File) keychain.PasswordFunc {
+// readKeychainPassword prompts only on a terminal; without a password the keychain yields metadata only.
+func readKeychainPassword(ctx context.Context, flags passwordFlags, stdin *os.File) (string, error) {
 	switch {
 	case flags.value != "":
-		password := flags.value
-		return func(context.Context) (string, error) { return password, nil }
+		return flags.value, nil
 	case flags.fromStdin:
-		return func(ctx context.Context) (string, error) {
-			return readContext(ctx, func() (string, error) { return firstLine(stdin) })
-		}
+		return readFirstLine(ctx, stdin)
 	case term.IsTerminal(int(stdin.Fd())):
-		return func(ctx context.Context) (string, error) { return promptPassword(ctx, stdin) }
+		return promptPassword(ctx, stdin)
 	default:
-		return func(context.Context) (string, error) { return "", errNoPassword }
+		return "", errNoPassword
 	}
 }
 
-func firstLine(reader io.Reader) (string, error) {
-	line, err := bufio.NewReader(reader).ReadString('\n')
+func readFirstLine(ctx context.Context, stdin io.Reader) (string, error) {
+	line, err := readContext(ctx, func() (string, error) { return bufio.NewReader(stdin).ReadString('\n') })
 	if err != nil && !errors.Is(err, io.EOF) {
 		return "", fmt.Errorf("read the password from stdin: %w", err)
 	}

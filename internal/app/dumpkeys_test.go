@@ -25,7 +25,6 @@ func TestBuildKeyFile(t *testing.T) {
 	chrome := chromeDir(t, "Default", "Profile 1")
 	touch(t, chrome.Path, "Local State")
 	arc2, opera, vivaldi, brave := dirOf(t, "arc-2", "arc"), dirOf(t, "opera", "opera"), dirOf(t, "vivaldi", "vivaldi"), dirOf(t, "brave", "brave")
-	firefox := dirOf(t, "firefox", "firefox")
 
 	keys := keySourceFunc(func(_ context.Context, dir browser.UserDataDir) masterkey.Retrieval {
 		switch dir.ID {
@@ -33,14 +32,15 @@ func TestBuildKeyFile(t *testing.T) {
 			return masterkey.Retrieval{Err: errors.New("v10 failed")}
 		case "brave":
 			return masterkey.Retrieval{Keys: masterkey.Set{masterkey.V10: []byte("brave")}, Err: errors.New("v20 failed")}
-		case "firefox":
-			t.Error("Firefox has no keys.json vault")
 		}
 		return masterkey.Retrieval{Keys: masterkey.Set{masterkey.V10: []byte(dir.ID)}}
 	})
-	discovery := Discovery{Dirs: []browser.UserDataDir{chrome, firefox, arc2, opera, vivaldi, brave}}
-	keyFile, err := buildKeyFile(context.Background(), discovery, keys)
+
+	keyFile, keyFailures, err := buildKeyFile(context.Background(), []browser.UserDataDir{chrome, arc2, opera, vivaldi, brave}, keys)
 	require.NoError(t, err)
+	assert.Equal(t, []DirFailure{
+		{DirID: "vivaldi", Err: errors.New("v10 failed")}, {DirID: "brave", Err: errors.New("v20 failed")},
+	}, keyFailures, "a key that is missing from the file is always reported")
 
 	assert.Equal(t, []masterkey.Vault{
 		{
@@ -73,7 +73,7 @@ func TestBuildKeyFile_StoppedRunReturnsNoKeyFile(t *testing.T) {
 		return masterkey.Retrieval{Keys: masterkey.Set{masterkey.V10: []byte("chrome")}}
 	})
 
-	keyFile, err := buildKeyFile(ctx, Discovery{Dirs: []browser.UserDataDir{chrome, brave}}, keys)
+	keyFile, _, err := buildKeyFile(ctx, []browser.UserDataDir{chrome, brave}, keys)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Empty(t, keyFile.Vaults)
 }

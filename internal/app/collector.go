@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"unicode/utf8"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser/chromium"
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
@@ -13,15 +14,36 @@ import (
 type collector struct {
 	browserName, profileName string
 	records                  []record.Record
-	failures                 int
-	firstFailure             error
+	losses                   []loss
 	maxStorageValue          int
+	countOnly                bool // no key was asked for, so a value that stays encrypted is no loss
 }
 
-func (c *collector) Add(row record.Record) {
+// loss is one reason rows were not fully recovered, and how many it holds for: a missing key loses every row alike.
+type loss struct {
+	reason error
+	rows   int
+}
+
+func (c *collector) Add(row record.Record, missing error) {
 	row.SetBrowserAndProfile(c.browserName, c.profileName)
 	capStorageValue(row, c.maxStorageValue)
 	c.records = append(c.records, row)
+	if missing != nil && !c.countOnly {
+		c.countLoss(missing)
+	}
+}
+
+func (c *collector) Fail(err error) { c.countLoss(err) }
+
+func (c *collector) countLoss(reason error) {
+	for i := range c.losses {
+		if c.losses[i].reason.Error() == reason.Error() {
+			c.losses[i].rows++
+			return
+		}
+	}
+	c.losses = append(c.losses, loss{reason: reason, rows: 1})
 }
 
 // capStorageValue replaces an over-long localStorage/sessionStorage value with a size marker; limit <= 0 keeps it whole.
@@ -48,26 +70,25 @@ func cappedValue(value string, limit int) string {
 	return value
 }
 
-func (c *collector) Fail(err error) {
-	c.failures++
-	if c.firstFailure == nil {
-		c.firstFailure = err
-	}
-	log.Debugf("%s/%s: %v", c.browserName, c.profileName, err)
-}
-
-// result treats a file gone since planning as absent; failures alone are an error, and failures beside records partial.
+// result takes data that turns out not to be there, as in an empty LevelDB directory, for absent. Losses alone are an
+// error, and losses beside records partial.
 func (c *collector) result(extraction Extraction, err error) Result {
-	result := Result{Extraction: extraction, Records: len(c.records), Failures: c.failures}
+	result := Result{Extraction: extraction, Records: len(c.records)}
+	for _, current := range c.losses {
+		result.NotRecovered += current.rows
+		log.Debugf("%s/%s %s: %d not recovered: %v", c.browserName, c.profileName, extraction.Category, current.rows, current.reason)
+	}
 	switch {
 	case err != nil && errors.Is(err, fs.ErrNotExist) && result.Records == 0:
 		result.Outcome = OutcomeAbsent
+	case c.countOnly && errors.Is(err, chromium.ErrNoMasterKey):
+		result.Outcome = OutcomeEncrypted
 	case err != nil:
 		result.Outcome, result.Err = OutcomeError, err
-	case result.Failures > 0 && result.Records == 0:
-		result.Outcome, result.Err = OutcomeError, c.firstFailure
-	case result.Failures > 0:
-		result.Outcome = OutcomePartial
+	case result.NotRecovered > 0 && result.Records == 0:
+		result.Outcome, result.Err = OutcomeError, c.losses[0].reason
+	case result.NotRecovered > 0:
+		result.Outcome, result.Err = OutcomePartial, c.losses[0].reason
 	default:
 		result.Outcome = OutcomeOK
 	}

@@ -14,7 +14,12 @@ type Collector struct {
 	Failures []error
 }
 
-func (c *Collector) Add(row record.Record) { c.Records = append(c.Records, row) }
+func (c *Collector) Add(row record.Record, missing error) {
+	c.Records = append(c.Records, row)
+	if missing != nil {
+		c.Fail(missing)
+	}
+}
 
 func (c *Collector) Fail(err error) { c.Failures = append(c.Failures, err) }
 

@@ -31,7 +31,7 @@ func extractExtensions(_ context.Context, path string, out browser.Collector) er
 			Version:     value.Get("version").String(),
 			HomepageURL: value.Get("defaultLocale.homepageURL").String(),
 			Enabled:     value.Get("active").Bool(),
-		})
+		}, nil)
 	}
 	return browser.CheckJSON(path, data)
 }

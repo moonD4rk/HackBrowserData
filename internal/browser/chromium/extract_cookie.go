@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"fmt"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
@@ -47,9 +46,6 @@ func extractCookies(ctx context.Context, file browser.CopiedFile, masterKeys mas
 		}
 
 		value, err := decryptValue(masterKeys, encryptedValue)
-		if err != nil {
-			out.Fail(fmt.Errorf("decrypt cookie %s on %s: %w", name, host, err))
-		}
 		value = stripCookieHash(value, host)
 		sameSiteName := "unspecified"
 		switch sameSite {
@@ -74,7 +70,7 @@ func extractCookies(ctx context.Context, file browser.CopiedFile, masterKeys mas
 			ExpireAt:     timeconv.Chromium(expireAt),
 			CreatedAt:    timeconv.Chromium(createdAt),
 			SameSite:     sameSiteName,
-		})
+		}, err)
 	}
 	return rows.Err()
 }

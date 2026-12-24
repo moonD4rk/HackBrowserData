@@ -43,7 +43,7 @@ func TestSelectPassword_PrimaryPassword(t *testing.T) {
 	assert.Equal(t, []byte(password), selected, "the right primary password is selected")
 
 	_, err = key4.selectPassword(nil)
-	require.ErrorIs(t, err, errPrimaryPasswordRequired, "a protected profile with no password asks for one")
+	require.ErrorIs(t, err, ErrPrimaryPasswordRequired, "a protected profile with no password asks for one")
 
 	_, err = key4.selectPassword([]byte("wrong"))
 	require.ErrorIs(t, err, errPrimaryPasswordWrong, "a wrong password is reported as wrong")
@@ -63,7 +63,7 @@ func TestSelectPassword_CorruptCheck(t *testing.T) {
 	key4 := &key4DB{globalSalt: []byte("salt"), passwordCheck: []byte("not a valid pbe blob")}
 	_, err := key4.selectPassword([]byte("whatever"))
 	require.Error(t, err)
-	require.NotErrorIs(t, err, errPrimaryPasswordRequired)
+	require.NotErrorIs(t, err, ErrPrimaryPasswordRequired)
 	require.NotErrorIs(t, err, errPrimaryPasswordWrong)
 }
 
@@ -83,7 +83,7 @@ func TestRetrieveMasterKey_PrimaryPassword(t *testing.T) {
 	assert.Equal(t, masterKey, got, "the right password recovers the master key")
 
 	_, err = retrieveMasterKey(context.Background(), key4, logins, nil)
-	require.ErrorIs(t, err, errPrimaryPasswordRequired, "a protected profile with no password asks for one")
+	require.ErrorIs(t, err, ErrPrimaryPasswordRequired, "a protected profile with no password asks for one")
 
 	_, err = retrieveMasterKey(context.Background(), key4, logins, []byte("wrong"))
 	require.ErrorIs(t, err, errPrimaryPasswordWrong, "a wrong password is reported as wrong")

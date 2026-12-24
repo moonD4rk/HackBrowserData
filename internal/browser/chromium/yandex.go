@@ -19,50 +19,20 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/timeconv"
 )
 
-func yandexLoginAAD(originURL, usernameElement, usernameValue, passwordElement, signonRealm string, keyID []byte) []byte {
-	hasher := sha1.New()
-	hasher.Write([]byte(originURL))
-	hasher.Write([]byte{0})
-	hasher.Write([]byte(usernameElement))
-	hasher.Write([]byte{0})
-	hasher.Write([]byte(usernameValue))
-	hasher.Write([]byte{0})
-	hasher.Write([]byte(passwordElement))
-	hasher.Write([]byte{0})
-	hasher.Write([]byte(signonRealm))
-	sum := hasher.Sum(nil)
-	if len(keyID) == 0 {
-		return sum
-	}
-	out := make([]byte, 0, len(sum)+len(keyID))
-	out = append(out, sum...)
-	out = append(out, keyID...)
-	return out
-}
-
-func yandexCardAAD(guid string, keyID []byte) []byte {
-	if len(keyID) == 0 {
-		return []byte(guid)
-	}
-	out := make([]byte, 0, len(guid)+len(keyID))
-	out = append(out, guid...)
-	out = append(out, keyID...)
-	return out
+// yandexLoginAAD is what a password is encrypted together with, so that it opens only in its own row.
+func yandexLoginAAD(originURL, usernameElement, usernameValue, passwordElement, signonRealm string) []byte {
+	columns := []string{originURL, usernameElement, usernameValue, passwordElement, signonRealm}
+	sum := sha1.Sum([]byte(strings.Join(columns, "\x00")))
+	return sum[:]
 }
 
 // errYandexMasterPasswordSet fails the extraction; decrypting a master-password profile is deferred.
 var errYandexMasterPasswordSet = errors.New("yandex: profile protected by master password, skipping")
 
-func loadYandexDataKey(ctx context.Context, dbPath string, masterKeys masterkey.Set) ([]byte, error) {
+func loadYandexDataKey(ctx context.Context, database *sql.DB, masterKeys masterkey.Set) ([]byte, error) {
 	if len(masterKeys) == 0 {
 		return nil, fmt.Errorf("yandex: master key not available")
 	}
-	database, err := sqlitex.Open(dbPath)
-	if err != nil {
-		return nil, fmt.Errorf("yandex db: %w", err)
-	}
-	defer database.Close()
-
 	if hasMasterPassword(ctx, database) {
 		return nil, errYandexMasterPasswordSet
 	}
@@ -176,17 +146,13 @@ func extractYandexPasswords(ctx context.Context, file browser.CopiedFile, master
 	}
 	defer database.Close()
 
+	dataKey, keyErr := loadYandexDataKey(ctx, database, masterKeys)
 	rows, err := database.QueryContext(ctx, yandexLoginQuery)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 
-	// The data key is loaded by the first row, so an empty table fetches no key.
-	var (
-		dataKey []byte
-		keyErr  error
-	)
 	for rows.Next() {
 		var originURL, usernameElement, usernameValue, passwordElement, signonRealm string
 		var passwordValue []byte
@@ -201,23 +167,14 @@ func extractYandexPasswords(ctx context.Context, file browser.CopiedFile, master
 			CreatedAt: timeconv.Chromium(created),
 			Store:     record.StoreLocal,
 		}
-		if dataKey == nil && keyErr == nil {
-			dataKey, keyErr = loadYandexDataKey(ctx, file.Path, masterKeys)
-		}
-		if dataKey == nil {
-			out.Fail(fmt.Errorf("yandex: password for %s: %w", originURL, keyErr))
-			out.Add(&entry)
+		if keyErr != nil {
+			out.Add(&entry, keyErr)
 			continue
 		}
-		aad := yandexLoginAAD(originURL, usernameElement, usernameValue, passwordElement, signonRealm, nil)
+		aad := yandexLoginAAD(originURL, usernameElement, usernameValue, passwordElement, signonRealm)
 		plaintext, err := crypto.AESGCMDecryptBlob(dataKey, passwordValue, aad)
-		if err != nil {
-			out.Fail(fmt.Errorf("yandex: decrypt password for %s: %w", originURL, err))
-			out.Add(&entry)
-			continue
-		}
 		entry.Password = string(plaintext)
-		out.Add(&entry)
+		out.Add(&entry, err)
 	}
 	return rows.Err()
 }
@@ -245,17 +202,13 @@ func extractYandexCreditCards(ctx context.Context, file browser.CopiedFile, mast
 	}
 	defer database.Close()
 
+	dataKey, keyErr := loadYandexDataKey(ctx, database, masterKeys)
 	rows, err := database.QueryContext(ctx, yandexCreditCardQuery)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 
-	// The data key is loaded by the first row, so an empty table fetches no key.
-	var (
-		dataKey []byte
-		keyErr  error
-	)
 	for rows.Next() {
 		var guid, publicData string
 		var privateData []byte
@@ -265,9 +218,10 @@ func extractYandexCreditCards(ctx context.Context, file browser.CopiedFile, mast
 		}
 
 		var public yandexPublicData
+		var publicErr error
 		if publicData != "" {
 			if err := json.Unmarshal([]byte(publicData), &public); err != nil {
-				out.Fail(fmt.Errorf("yandex: parse public_data for %s: %w", guid, err))
+				publicErr = fmt.Errorf("yandex: parse public_data: %w", err)
 			}
 		}
 		entry := record.CreditCard{
@@ -277,32 +231,27 @@ func extractYandexCreditCards(ctx context.Context, file browser.CopiedFile, mast
 			ExpYear:  public.ExpireDateYear,
 			NickName: public.CardTitle,
 		}
-		if dataKey == nil && keyErr == nil {
-			dataKey, keyErr = loadYandexDataKey(ctx, file.Path, masterKeys)
-		}
-		if dataKey == nil {
-			out.Fail(fmt.Errorf("yandex: card %s: %w", guid, keyErr))
-			out.Add(&entry)
+		if keyErr != nil {
+			out.Add(&entry, errors.Join(publicErr, keyErr))
 			continue
 		}
-
-		plaintext, err := crypto.AESGCMDecryptBlob(dataKey, privateData, yandexCardAAD(guid, nil))
-		if err != nil {
-			out.Fail(fmt.Errorf("yandex: decrypt card %s: %w", guid, err))
-			out.Add(&entry)
-			continue
-		}
-
-		var private yandexPrivateData
-		if err := json.Unmarshal(plaintext, &private); err != nil {
-			out.Fail(fmt.Errorf("yandex: parse private_data for %s: %w", guid, err))
-			out.Add(&entry)
-			continue
-		}
+		private, privateErr := decryptYandexCard(dataKey, guid, privateData)
 		entry.Number = private.FullCardNumber
 		entry.CVC = private.PinCode
 		entry.Comment = private.SecretComment
-		out.Add(&entry)
+		out.Add(&entry, errors.Join(publicErr, privateErr))
 	}
 	return rows.Err()
+}
+
+func decryptYandexCard(dataKey []byte, guid string, privateData []byte) (yandexPrivateData, error) {
+	plaintext, err := crypto.AESGCMDecryptBlob(dataKey, privateData, []byte(guid))
+	if err != nil {
+		return yandexPrivateData{}, err
+	}
+	var private yandexPrivateData
+	if err := json.Unmarshal(plaintext, &private); err != nil {
+		return yandexPrivateData{}, fmt.Errorf("yandex: parse private_data: %w", err)
+	}
+	return private, nil
 }

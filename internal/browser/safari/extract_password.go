@@ -12,7 +12,7 @@ import (
 
 var errNoKeychain = errors.New("no login keychain")
 
-// extractPasswords reads no file, so it always runs; a locked keychain's logins lack a password and count as failures.
+// extractPasswords reads no file, so it always runs; a locked keychain's logins lack their passwords.
 func extractPasswords(ctx context.Context, _ []browser.CopiedFile, loginKeychain LoginKeychain, out browser.Collector) error {
 	if loginKeychain == nil {
 		return errNoKeychain
@@ -28,16 +28,13 @@ func extractPasswords(ctx context.Context, _ []browser.CopiedFile, loginKeychain
 		if url == "" || internetPassword.Account == "" {
 			continue
 		}
-		if lockedErr != nil {
-			out.Fail(fmt.Errorf("password for %s: %w", url, lockedErr))
-		}
 		out.Add(&record.Login{
 			URL:       url,
 			Username:  internetPassword.Account,
 			Password:  internetPassword.Password,
 			CreatedAt: internetPassword.Created.UTC(),
 			Store:     record.StoreLocal,
-		})
+		}, lockedErr)
 	}
 	return nil
 }

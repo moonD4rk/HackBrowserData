@@ -91,10 +91,10 @@ func readKey4DB(ctx context.Context, path string) (*key4DB, error) {
 	return &record, nil
 }
 
-var (
-	errPrimaryPasswordRequired = errors.New("profile has a primary password; pass it with --firefox-pw")
-	errPrimaryPasswordWrong    = errors.New("primary password is incorrect")
-)
+// ErrPrimaryPasswordRequired is why a protected profile's logins stay encrypted when no password was given.
+var ErrPrimaryPasswordRequired = errors.New("the profile has a primary password, which was not given")
+
+var errPrimaryPasswordWrong = errors.New("the primary password is incorrect")
 
 func (k *key4DB) deriveKeys(primaryPassword []byte) ([][]byte, error) {
 	password, err := k.selectPassword(primaryPassword)
@@ -131,7 +131,7 @@ func (k *key4DB) selectPassword(primaryPassword []byte) ([]byte, error) {
 		return primaryPassword, nil
 	}
 	if len(primaryPassword) == 0 {
-		return nil, errPrimaryPasswordRequired
+		return nil, ErrPrimaryPasswordRequired
 	}
 	return nil, errPrimaryPasswordWrong
 }

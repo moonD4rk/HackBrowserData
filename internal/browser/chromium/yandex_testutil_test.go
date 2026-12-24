@@ -142,7 +142,7 @@ func setupYandexPasswordDB(t *testing.T, masterKey, dataKey []byte, hasMasterPas
 	}
 
 	for _, row := range rows {
-		aad := yandexLoginAAD(row.OriginURL, row.UsernameElem, row.UsernameVal, row.PasswordElem, row.SignonRealm, nil)
+		aad := yandexLoginAAD(row.OriginURL, row.UsernameElem, row.UsernameVal, row.PasswordElem, row.SignonRealm)
 		ciphertext := encryptYandexAESGCM(t, dataKey, yandexTestNonce, []byte(row.Password), aad)
 		passwordBlob := append([]byte{}, yandexTestNonce...)
 		passwordBlob = append(passwordBlob, ciphertext...)
@@ -199,7 +199,7 @@ func setupYandexCreditCardDB(t *testing.T, masterKey, dataKey []byte, rows ...ya
 		privateJSON, err := json.Marshal(private)
 		require.NoError(t, err)
 
-		aad := yandexCardAAD(row.GUID, nil)
+		aad := []byte(row.GUID)
 		ciphertext := encryptYandexAESGCM(t, dataKey, yandexTestNonce, privateJSON, aad)
 		privateBlob := append([]byte{}, yandexTestNonce...)
 		privateBlob = append(privateBlob, ciphertext...)

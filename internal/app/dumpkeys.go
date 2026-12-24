@@ -2,107 +2,78 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"io"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/keychain"
-	"github.com/moond4rk/hackbrowserdata/internal/log"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
-	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 )
 
-// DumpKeysFlags are dumpkeys' command-line values as cobra parsed them.
-type DumpKeysFlags struct {
-	Browser     string
-	ProfilePath string
-	OutputPath  string
-}
-
 type DumpKeysOptions struct {
-	Search     SearchOptions
-	OutputPath string     // "" writes the key file to stdout
-	Owner      *sudo.User // who ran sudo and is given the key file; nil outside sudo
-	// KeychainPasswordFunc is set by the caller once ValidateDumpKeys passes. It runs when the macOS login keychain first
-	// opens; "" leaves it locked. Other systems ignore it.
+	Search     SearchOptions // its Browsers from CrossHostBrowsers
+	OutputPath string        // "" writes the key file to stdout
+	// KeychainPasswordFunc runs when the macOS login keychain first opens; "" leaves it locked. Other systems ignore it.
 	KeychainPasswordFunc keychain.PasswordFunc
 }
 
-func ValidateDumpKeys(flags DumpKeysFlags) (DumpKeysOptions, error) {
-	search, err := parseSearch(flags.Browser, flags.ProfilePath)
-	if err != nil {
-		return DumpKeysOptions{}, err
-	}
-	if flags.OutputPath != "" {
-		if err := checkOutputFile(flags.OutputPath); err != nil {
-			return DumpKeysOptions{}, err
-		}
-	}
-	return DumpKeysOptions{Search: search, OutputPath: flags.OutputPath, Owner: sudo.Invoker()}, nil
-}
-
-// KeyFileSummary is what DumpKeys reports about the key file it wrote.
+// KeyFileSummary is what DumpKeys found and wrote.
 type KeyFileSummary struct {
-	Vaults      int   // vaults in the key file; 0 means no key file was written
-	KeychainErr error // why the macOS login keychain stayed locked; nil when it opened or was never read
-	OwnerErr    error // why a key file written under sudo stayed root's; nil when it reached the user who ran sudo
+	DirCount    int // user data dirs found
+	VaultCount  int // vaults in the key file; 0 means no key file was written
+	DirFailures []DirFailure
+	KeyFailures []DirFailure // the dirs with a master key that could not be retrieved
+	KeychainErr error        // why the macOS login keychain stayed locked; nil when it opened or was never read
 }
 
 // DumpKeys writes the key file to options.OutputPath, or to stdout when it is "". A run that is stopped, or that has no
 // vault to export, writes nothing, so it never leaves an empty keys.json behind.
-func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (Discovery, KeyFileSummary, error) {
+func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (KeyFileSummary, error) {
+	if options.OutputPath != "" {
+		if err := checkOutputFile(options.OutputPath); err != nil {
+			return KeyFileSummary{}, err
+		}
+	}
 	discovery, err := discover(ctx, options.Search)
 	if err != nil {
-		return Discovery{}, KeyFileSummary{}, err
-	}
-	if len(discovery.Dirs) == 0 {
-		return discovery, KeyFileSummary{}, nil
+		return KeyFileSummary{}, err
 	}
 	loginKeychain := newLoginKeychain(options.Search.HomeDir, options.KeychainPasswordFunc)
-	keyFile, err := buildKeyFile(ctx, discovery, machineKeys{loginKeychain: loginKeychain})
+	keyFile, keyFailures, err := buildKeyFile(ctx, discovery.Dirs, machineKeys{loginKeychain: loginKeychain})
 	if err != nil {
-		return Discovery{}, KeyFileSummary{}, err
+		return KeyFileSummary{}, err
 	}
-	summary := KeyFileSummary{Vaults: len(keyFile.Vaults), KeychainErr: keychainErr(loginKeychain)}
-	if summary.Vaults == 0 {
-		return discovery, summary, nil
+	summary := KeyFileSummary{
+		DirCount: len(discovery.Dirs), VaultCount: len(keyFile.Vaults),
+		DirFailures: discovery.DirFailures, KeyFailures: keyFailures, KeychainErr: keychainErr(loginKeychain),
+	}
+	if summary.VaultCount == 0 {
+		return summary, nil
 	}
 	if options.OutputPath == "" {
-		if err := keyFile.Write(stdout); err != nil {
-			return Discovery{}, KeyFileSummary{}, err
-		}
-		return discovery, summary, nil
+		return summary, keyFile.Write(stdout)
 	}
 	if err := writeKeyFile(options.OutputPath, keyFile); err != nil {
-		return Discovery{}, KeyFileSummary{}, err
+		return KeyFileSummary{}, err
 	}
-	summary.OwnerErr = options.Owner.Chown(options.OutputPath)
-	return discovery, summary, nil
+	return summary, nil
 }
 
 // buildKeyFile keeps the keys that worked when a dir's others fail, and leaves out a dir with none.
 // It fails only when the run is stopped.
-func buildKeyFile(ctx context.Context, discovery Discovery, keySource keySource) (masterkey.KeyFile, error) {
+func buildKeyFile(ctx context.Context, dirs []browser.UserDataDir, keys keySource) (masterkey.KeyFile, []DirFailure, error) {
 	keyFile := masterkey.NewKeyFile()
-	for _, dir := range discovery.Dirs {
-		if dir.Browser.Base != browser.Chromium {
-			continue
-		}
-		retrieval := keySource.MasterKeys(ctx, dir)
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return masterkey.KeyFile{}, fmt.Errorf("run stopped: %w", ctxErr)
+	var failures []DirFailure
+	for _, dir := range dirs {
+		retrieval := keys.MasterKeys(ctx, dir)
+		if err := ctx.Err(); err != nil {
+			return masterkey.KeyFile{}, nil, err
 		}
 		if retrieval.Err != nil {
-			status := "partial"
-			if len(retrieval.Keys) == 0 {
-				status = "failed"
-			}
-			log.Warnf("dumpkeys: %s %s: %v", dir.Browser.DisplayName, status, retrieval.Err)
+			failures = append(failures, DirFailure{DirID: dir.ID, Err: retrieval.Err})
 		}
-		if len(retrieval.Keys) == 0 {
-			continue
+		if len(retrieval.Keys) > 0 {
+			keyFile.Vaults = append(keyFile.Vaults, newVault(dir, retrieval.Keys))
 		}
-		keyFile.Vaults = append(keyFile.Vaults, newVault(dir, retrieval.Keys))
 	}
-	return keyFile, nil
+	return keyFile, failures, nil
 }

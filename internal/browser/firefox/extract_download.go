@@ -53,7 +53,7 @@ func extractDownloads(ctx context.Context, path string, out browser.Collector) e
 			entry.TargetPath = content
 		}
 
-		out.Add(&entry)
+		out.Add(&entry, nil)
 	}
 	return rows.Err()
 }

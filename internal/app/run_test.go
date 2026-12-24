@@ -17,7 +17,6 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
-	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 )
 
 type keySourceFunc func(ctx context.Context, dir browser.UserDataDir) masterkey.Retrieval
@@ -78,8 +77,7 @@ func chromeDirWithData(t *testing.T, id browser.UserDataDirID) browser.UserDataD
 func run(t *testing.T, keys keySource, categories []category.Category, dirs ...browser.UserDataDir) (Summary, string) {
 	t.Helper()
 	output := OutputOptions{Dir: t.TempDir()}
-	summary, err := runner{keySource: keys}.export(context.Background(), Discovery{Dirs: dirs}, categories, output)
-	require.NoError(t, err)
+	summary := runExport(context.Background(), Discovery{Dirs: dirs}, categories, secrets{keySource: keys}, output)
 	require.NoError(t, summary.Err)
 	return summary, output.Dir
 }
@@ -128,24 +126,33 @@ func TestRun_UnreadableStorageIsNeverOK(t *testing.T) {
 	}
 }
 
-// TestRun_UnchangeableOwnerLeavesTheExportWhole gives the output to root, which a process that is not root never can.
-func TestRun_UnchangeableOwnerLeavesTheExportWhole(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root can give a file to anyone")
-	}
-	dir := chromeDirWithData(t, "chrome")
-	dir.Profiles = dir.Profiles[:1]
-	output := OutputOptions{Dir: filepath.Join(t.TempDir(), "results"), Owner: &sudo.User{}}
-
-	summary, err := runner{keySource: noKeys{}}.export(
-		context.Background(), Discovery{Dirs: []browser.UserDataDir{dir}}, []category.Category{category.History}, output,
-	)
-	require.NoError(t, err)
+// TestRunExport_ListsWhatItCreated: under sudo the command gives exactly these paths to the user who ran it.
+func TestRunExport_ListsWhatItCreated(t *testing.T) {
+	output := OutputOptions{Dir: filepath.Join(t.TempDir(), "results"), Zip: true}
+	summary := runExport(context.Background(), Discovery{Dirs: []browser.UserDataDir{chromeDirWithData(t, "chrome")}},
+		[]category.Category{category.History}, secrets{keySource: noKeys{}}, output)
 	require.NoError(t, summary.Err)
-	require.Error(t, summary.OwnerErr)
-	require.Len(t, summary.Exported.Files, 1)
-	assert.Positive(t, summary.Exported.Files[0].Count)
-	assert.FileExists(t, filepath.Join(output.Dir, "history.json"))
+	assert.Equal(t, []string{output.Dir, filepath.Join(output.Dir, "results.zip")}, summary.Created)
+}
+
+// TestRunExport_StoppedRunIsNotZipped guards a fixed bug: a run stopped with Ctrl-C still packed what it had.
+func TestRunExport_StoppedRunIsNotZipped(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stopAtSecondDir := keySourceFunc(func(_ context.Context, dir browser.UserDataDir) masterkey.Retrieval {
+		if dir.ID == "chrome-2" {
+			cancel()
+		}
+		return masterkey.Retrieval{Keys: browsertest.ChromiumKeys}
+	})
+	output := OutputOptions{Dir: filepath.Join(t.TempDir(), "results"), Zip: true}
+	discovery := Discovery{Dirs: []browser.UserDataDir{chromeDirWithData(t, "chrome"), chromeDirWithData(t, "chrome-2")}}
+
+	summary := runExport(ctx, discovery, []category.Category{category.Cookie}, secrets{keySource: stopAtSecondDir}, output)
+	require.ErrorIs(t, summary.Err, context.Canceled)
+	assert.Empty(t, summary.Exported.ZipName)
+	assert.FileExists(t, filepath.Join(output.Dir, "cookie.json"))
+	assert.NoFileExists(t, filepath.Join(output.Dir, "results.zip"))
 }
 
 func TestRun_ReportsEachDirWhatNeverRanFirst(t *testing.T) {
@@ -160,8 +167,7 @@ func TestRun_ReportsEachDirWhatNeverRanFirst(t *testing.T) {
 	categories := []category.Category{category.History, category.Bookmark}
 	discovery := Discovery{Dirs: []browser.UserDataDir{chrome, second}, DirFailures: []DirFailure{failed}}
 
-	summary, err := runner{keySource: noKeys{}}.export(context.Background(), discovery, categories, OutputOptions{Dir: t.TempDir()})
-	require.NoError(t, err)
+	summary := runExport(context.Background(), discovery, categories, secrets{keySource: noKeys{}}, OutputOptions{Dir: t.TempDir()})
 	require.NoError(t, summary.Err)
 	assert.Equal(t, []DirFailure{failed}, summary.DirFailures, "discovery's failures are reported with the run's")
 	var got []string
@@ -185,9 +191,10 @@ func TestRun_KeysAreRetrievedOncePerUserDataDir(t *testing.T) {
 	summary, out := run(t, keys, categories, chromeDirWithData(t, "chrome"))
 
 	assert.Equal(t, 1, calls, "two profiles and two categories share one retrieval")
-	require.Len(t, summary.DirFailures, 1, "a retrieval error is reported once, for the dir")
-	assert.Equal(t, browser.UserDataDirID("chrome"), summary.DirFailures[0].DirID)
-	require.ErrorContains(t, summary.DirFailures[0].Err, "v20: no ABE")
+	require.Len(t, summary.KeyFailures, 1, "a retrieval error is reported once, for the dir")
+	assert.Equal(t, browser.UserDataDirID("chrome"), summary.KeyFailures[0].DirID)
+	require.EqualError(t, summary.KeyFailures[0].Err, "v20: no ABE")
+	assert.Empty(t, summary.DirFailures, "the dir was read, so its other data is exported")
 	assert.Len(t, summary.Results, 4)
 	data, err := os.ReadFile(filepath.Join(out, "cookie.json"))
 	require.NoError(t, err)
@@ -225,7 +232,7 @@ func TestRun_RemovesEachSnapshotBeforeTheNextDir(t *testing.T) {
 	})
 	discovery := Discovery{Dirs: []browser.UserDataDir{chromeDirWithData(t, "chrome"), chromeDirWithData(t, "chrome-2")}}
 
-	summary := runner{keySource: noKeys{}, writer: countingSnapshots}.run(context.Background(), discovery, []category.Category{category.Cookie})
+	summary := runner{secrets: secrets{keySource: noKeys{}}, writer: countingSnapshots}.run(context.Background(), discovery, []category.Category{category.Cookie})
 
 	require.NoError(t, summary.Err)
 	assert.Equal(t, 4, written)
@@ -244,7 +251,7 @@ func TestRun_StopEndsTheRunBeforeTheNextExtractionAndRemovesTheCopy(t *testing.T
 	})
 	discovery := Discovery{Dirs: []browser.UserDataDir{chromeDirWithData(t, "chrome"), chromeDirWithData(t, "chrome-2")}}
 
-	summary := runner{keySource: noKeys{}, writer: stopping}.run(ctx, discovery, []category.Category{category.Cookie, category.Password})
+	summary := runner{secrets: secrets{keySource: noKeys{}}, writer: stopping}.run(ctx, discovery, []category.Category{category.Cookie, category.Password})
 
 	require.ErrorIs(t, summary.Err, context.Canceled)
 	require.Len(t, summary.Results, 1, "what ran before the stop is still reported")
@@ -270,7 +277,7 @@ func TestRun_StoppedExtractionWritesNothing(t *testing.T) {
 		t.Error("a stopped extraction was written")
 		return nil
 	})
-	_, err = runner{keySource: keys, writer: unwritten}.runExtraction(ctx, dir, plan.extractions[0], captured, browsertest.ChromiumKeys)
+	_, err = runner{secrets: secrets{keySource: keys}, writer: unwritten}.runExtraction(ctx, dir, plan.extractions[0], captured, browsertest.ChromiumKeys)
 	require.ErrorIs(t, err, context.Canceled)
 }
 
@@ -298,7 +305,7 @@ func TestRun_OutputFailureStopsTheRunAndLeavesNoCopies(t *testing.T) {
 	})
 	discovery := Discovery{Dirs: []browser.UserDataDir{chromeDirWithData(t, "chrome"), chromeDirWithData(t, "chrome-2")}}
 
-	summary := runner{keySource: noKeys{}, writer: failing}.run(
+	summary := runner{secrets: secrets{keySource: noKeys{}}, writer: failing}.run(
 		context.Background(), discovery, []category.Category{category.Cookie, category.Password})
 
 	require.ErrorIs(t, summary.Err, diskFull)
@@ -319,7 +326,7 @@ func TestDump_FirefoxPrimaryPasswordOpensEveryProtectedProfile(t *testing.T) {
 		browsertest.WriteFirefoxPrimaryPasswordProfile(t, filepath.Join(profilesDir, profile), globalSalt, []byte("hunter2"), [][]byte{masterKey})
 	}
 
-	_, summary, err := Dump(context.Background(), DumpOptions{
+	summary, err := Dump(context.Background(), DumpOptions{
 		Search:                 SearchOptions{Browsers: []browser.Browser{firefoxBrowser}, HomeDir: home},
 		Categories:             []category.Category{category.Password},
 		Output:                 OutputOptions{Dir: t.TempDir()},

@@ -45,7 +45,7 @@ func newLocalStorageExtractor(storeDir string) extractor {
 	}
 }
 
-// extractLocalStorage reports a site it cannot read, which must not cost the others.
+// extractLocalStorage counts a site it cannot read as one loss, which must not cost the others.
 func extractLocalStorage(ctx context.Context, files []browser.CopiedFile, _ LoginKeychain, out browser.Collector) error {
 	origins := make(map[string]browser.CopiedFile)
 	for _, file := range files {
@@ -66,7 +66,7 @@ func extractLocalStorage(ctx context.Context, files []browser.CopiedFile, _ Logi
 			continue
 		}
 		if err := extractSiteStorage(ctx, origin, file, out); err != nil {
-			out.Fail(fmt.Errorf("%s: %w", siteDir, err))
+			out.Fail(browser.StripPath(err))
 		}
 	}
 	return nil
@@ -201,7 +201,7 @@ func extractOriginStorage(ctx context.Context, path, origin string, out browser.
 			out.Fail(errNullKey)
 			continue
 		}
-		out.Add(&record.LocalStorage{URL: origin, Key: key.String, Value: decodeUTF16LE(value)})
+		out.Add(&record.LocalStorage{URL: origin, Key: key.String, Value: decodeUTF16LE(value)}, nil)
 	}
 	return rows.Err()
 }

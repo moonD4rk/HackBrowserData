@@ -9,7 +9,7 @@ Usage:
   hack-browser-data [command]
 
 Available Commands:
-  archive     Pack decryption-relevant profile files into a zip for cross-host restore
+  archive     Pack Chromium profile files into a zip for cross-host restore
   dump        Extract and decrypt browser data (default command)
   dumpkeys    Export Chromium master keys as JSON for cross-host decryption
   help        Help about any command
@@ -77,7 +77,7 @@ Examples:
   hack-browser-data dumpkeys -b chrome
 
 Flags:
-  -b, --browser string        target browsers (comma-separated): all|<browsers> (default "all")
+  -b, --browser string        target browsers (comma-separated): all|<chromium browsers> (default "all")
   -h, --help                  help for dumpkeys
       --keychain-pw string    macOS keychain password (visible in ps and shell history)
       --keychain-pw-stdin     read the macOS keychain password from the first line of stdin
@@ -87,7 +87,7 @@ Flags:
 Global Flags:
   -v, --verbose   enable debug logging
 $ hack-browser-data archive -h
-Pack decryption-relevant profile files into a zip for cross-host restore
+Pack Chromium profile files into a zip for cross-host restore
 
 Usage:
   hack-browser-data archive [flags]
@@ -97,10 +97,10 @@ Examples:
   hack-browser-data archive -b chrome -c cookie -o chrome-cookies.zip
 
 Flags:
-  -b, --browser string        target browsers (comma-separated): all|<browsers> (default "all")
+  -b, --browser string        target browsers (comma-separated): all|<chromium browsers> (default "all")
   -c, --category string       data categories (comma-separated): all|password,cookie,bookmark,history,download,creditcard,extension,localstorage,sessionstorage (default "all")
   -h, --help                  help for archive
-  -o, --output string         output archive of decryption-relevant browser files (default "browser-data.zip")
+  -o, --output string         output archive (default "browser-data.zip")
   -p, --profile-path string   profile dir from chrome://version or about:profiles, or the dir that holds all profiles; needs one browser in -b
 
 Global Flags:

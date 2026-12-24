@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -9,44 +8,51 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/spf13/cobra"
+
 	"github.com/moond4rk/hackbrowserdata/internal/app"
-	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/export"
 	"github.com/moond4rk/hackbrowserdata/internal/log"
+	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 )
 
-// reportEmptyRun reports a run that found nothing to read, which leaves only the browsers that could not be read to show.
-func reportEmptyRun(stdout, stderr io.Writer, asJSON bool, dirFailures []app.DirFailure) error {
-	if asJSON {
-		return writeJSON(stdout, newSummaryJSON(app.Summary{DirFailures: dirFailures}))
+// reportRun prints what a dump or a restore did. A stopped run only lists the files it left: its summary is incomplete,
+// and the stop itself may be what left the keychain locked.
+func reportRun(command *cobra.Command, summary app.Summary, asJSON bool) error {
+	stderr := command.ErrOrStderr()
+	printExportedFiles(stderr, summary.Exported)
+	if command.Context().Err() != nil {
+		return summary.Err
 	}
-	printFailures(stderr, dirFailures, nil)
-	return nil
-}
-
-// reportRun reports a run that read at least one browser. A stopped run prints no summary: what it holds is incomplete.
-func reportRun(ctx context.Context, stdout, stderr io.Writer, asJSON bool, summary app.Summary) error {
-	if ctx.Err() == nil {
-		if asJSON {
-			if err := writeJSON(stdout, newSummaryJSON(summary)); err != nil {
-				return err
-			}
-		} else {
-			printSummary(stderr, summary)
+	if summary.KeychainErr != nil {
+		log.Warnf("%v; values only it holds are listed as not recovered", summary.KeychainErr)
+	}
+	if asJSON {
+		if err := writeJSON(command.OutOrStdout(), newSummaryJSON(summary)); err != nil {
+			return err
 		}
+	} else {
+		printSummary(stderr, summary.DirFailures, summary.KeyFailures, summary.Results)
 	}
 	return summary.Err
 }
 
-// printSummary is not part of the output, so failing to print it never fails the run.
-func printSummary(stderr io.Writer, summary app.Summary) {
+// printSummary prints nothing when there is nothing to list. It is not part of the output, so failing to print it never
+// fails the run.
+func printSummary(stderr io.Writer, dirFailures, keyFailures []app.DirFailure, results []app.Result) {
+	if len(dirFailures)+len(keyFailures)+len(results) == 0 {
+		return
+	}
 	table := tabwriter.NewWriter(stderr, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(table, "Browser\tProfile\tCategory\tResult\tRecords\tDetail")
-	for _, failure := range summary.DirFailures {
+	for _, failure := range dirFailures {
 		fmt.Fprintf(table, "%s\t-\t-\t%s\t0\t%s\n", failure.DirID, app.OutcomeError, oneLine(failure.Err))
 	}
-	for _, result := range summary.Results {
+	for _, failure := range keyFailures {
+		fmt.Fprintf(table, "%s\t-\t-\t%s\t0\tmaster key retrieval: %s\n", failure.DirID, app.OutcomeError, oneLine(failure.Err))
+	}
+	for _, result := range results {
 		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d\t%s\n",
 			result.DirID, result.Profile.Name, result.Category, result.Outcome, result.Records, resultDetail(result))
 	}
@@ -57,10 +63,10 @@ func printSummary(stderr io.Writer, summary app.Summary) {
 
 func resultDetail(result app.Result) string {
 	switch {
+	case result.Outcome == app.OutcomePartial:
+		return fmt.Sprintf("%d not recovered: %s", result.NotRecovered, oneLine(result.Err))
 	case result.Err != nil:
 		return oneLine(result.Err)
-	case result.Failures > 0:
-		return fmt.Sprintf("%d not recovered", result.Failures)
 	default:
 		return ""
 	}
@@ -71,26 +77,19 @@ func oneLine(err error) string {
 	return strings.ReplaceAll(err.Error(), "\n", "; ")
 }
 
-// warnRootOwned says why a run under sudo could not give its output to the user who ran sudo; the output is complete.
-func warnRootOwned(err error) {
-	if err != nil {
+// giveToSudoUser gives what a run under sudo created to the user who ran sudo. The output is complete either way.
+func giveToSudoUser(created ...string) {
+	if err := sudo.GiveBack(created...); err != nil {
 		log.Warnf("%v; the output stays owned by root", err)
 	}
 }
 
 // nothingFound names the -p directory when one was given, because then nowhere else was looked in.
-func nothingFound(browsers []browser.Browser, profilePath string) string {
-	if profilePath != "" {
-		return fmt.Sprintf("no %s profile data found in %s", browsers[0].DisplayName, profilePath)
+func nothingFound(sought string, search app.SearchOptions) string {
+	if search.ProfilePath != "" {
+		return fmt.Sprintf("no %s profile data found in %s", search.Browsers[0].DisplayName, search.ProfilePath)
 	}
-	return "no browsers found"
-}
-
-// printFailures lists what a run could not read in the summary's own rows, and prints nothing when it read everything.
-func printFailures(stderr io.Writer, dirFailures []app.DirFailure, skipped []app.Result) {
-	if len(dirFailures)+len(skipped) > 0 {
-		printSummary(stderr, app.Summary{DirFailures: dirFailures, Results: skipped})
-	}
+	return "no " + sought + " found"
 }
 
 // printExportedFiles lists the files a run wrote, even when it stopped early, so the user finds what it left.
@@ -121,10 +120,10 @@ func printProfiles(out io.Writer, discovery app.Discovery) error {
 }
 
 // recordCount keeps 0 for a category that was read and holds nothing; the other outcomes have no count to show.
-func recordCount(count app.RecordCount) string {
-	switch count.Outcome {
-	case app.OutcomeOK:
-		return strconv.Itoa(count.Records)
+func recordCount(result app.Result) string {
+	switch result.Outcome {
+	case app.OutcomeOK, app.OutcomePartial:
+		return strconv.Itoa(result.Records)
 	case app.OutcomeEncrypted:
 		return "?"
 	case app.OutcomeUnsupported:
@@ -136,10 +135,10 @@ func recordCount(count app.RecordCount) string {
 	}
 }
 
-func printRecordCounts(out io.Writer, discovery app.Discovery, counts []app.RecordCount) error {
-	counted := make(map[app.Extraction]app.RecordCount, len(counts))
-	for _, count := range counts {
-		counted[count.Extraction] = count
+func printRecordCounts(out io.Writer, discovery app.Discovery, results []app.Result) error {
+	counted := make(map[app.Extraction]app.Result, len(results))
+	for _, result := range results {
+		counted[result.Extraction] = result
 	}
 
 	table := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)

@@ -17,80 +17,49 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/zipfile"
 )
 
-// RestoreFlags are restore's command-line values as cobra parsed them.
-type RestoreFlags struct {
-	KeyFile    string // a keys.json path, or "-" for stdin
-	DataDir    string
-	DataZip    string
-	Browser    string
-	Categories string
-	Output     OutputFlags
-}
-
 type RestoreOptions struct {
-	Vaults     []masterkey.Vault // the key file's vaults that -b selects
-	DataDir    string            // the copied data: an archive's layout or one browser's User Data; "" with DataZip
-	DataZip    string            // an archive from the archive command; "" with DataDir
-	Categories []category.Category
-	Output     OutputOptions
-}
-
-// ValidateRestore checks restore's flags and reads its keys, from stdin for "-", before any data is opened. A restore's
-// browsers are the key file's vaults, not this OS's table, so -b selects among them.
-func ValidateRestore(flags RestoreFlags, stdin io.Reader) (RestoreOptions, error) {
-	if flags.KeyFile == "" {
-		return RestoreOptions{}, &FlagError{Err: errors.New("requires --keys <file> (or - for stdin)")}
-	}
-	if (flags.DataDir == "") == (flags.DataZip == "") {
-		return RestoreOptions{}, &FlagError{Err: errors.New("exactly one of --data-dir or --data-zip is required")}
-	}
-	categories, err := parseCategories(flags.Categories)
-	if err != nil {
-		return RestoreOptions{}, err
-	}
-	output, err := parseOutput(flags.Output)
-	if err != nil {
-		return RestoreOptions{}, err
-	}
-	if err := checkRestoreData(flags.DataDir, flags.DataZip); err != nil {
-		return RestoreOptions{}, err
-	}
-	keyFile, err := readKeyFile(flags.KeyFile, stdin)
-	if err != nil {
-		return RestoreOptions{}, err
-	}
-	vaults, err := selectVaults(keyFile.Vaults, flags.Browser)
-	if err != nil {
-		return RestoreOptions{}, err
-	}
-	return RestoreOptions{Vaults: vaults, DataDir: flags.DataDir, DataZip: flags.DataZip, Categories: categories, Output: output}, nil
+	KeyFilePath  string   // "-" reads the key file from stdin
+	BrowserNames []string // the key file's browsers to restore, in lower case; none restores them all
+	DataDir      string   // the copied data: an archive's layout or one browser's User Data; "" with DataZip
+	DataZip      string   // an archive from the archive command; "" with DataDir
+	Categories   []category.Category
+	Output       OutputOptions
 }
 
 // Restore exports the copied data with the key file's keys, so it never reads this machine's secret stores. It returns
-// what Dump returns: a Discovery without dirs means nothing ran, and a run that ended early says so in Summary.Err.
-func Restore(ctx context.Context, options RestoreOptions) (Discovery, Summary, error) {
-	archiveDir := options.DataDir
+// what Dump returns, and reads the key file, from stdin for "-", before it opens any data.
+func Restore(ctx context.Context, options RestoreOptions, stdin io.Reader) (Summary, error) {
+	if err := checkOutputDir(options.Output.Dir); err != nil {
+		return Summary{}, err
+	}
+	if err := checkRestoreData(options.DataDir, options.DataZip); err != nil {
+		return Summary{}, err
+	}
+	keyFile, err := readKeyFile(options.KeyFilePath, stdin)
+	if err != nil {
+		return Summary{}, err
+	}
+	vaults, err := selectVaults(keyFile.Vaults, options.BrowserNames)
+	if err != nil {
+		return Summary{}, err
+	}
+	dataDir := options.DataDir
 	if options.DataZip != "" {
 		unzipped, err := unzipArchive(ctx, options.DataZip)
 		if err != nil {
-			return Discovery{}, Summary{}, err
+			return Summary{}, err
 		}
 		defer removeUnzipped(unzipped)
-		archiveDir = unzipped
+		dataDir = unzipped
 	}
-	discovery, keys, err := discoverArchive(archiveDir, options.Vaults)
+	discovery, keys, err := discoverArchive(dataDir, vaults)
 	if err != nil {
-		return Discovery{}, Summary{}, err
+		return Summary{}, err
 	}
 	if len(discovery.Dirs) == 0 {
-		return discovery, Summary{}, nil
+		return Summary{DirFailures: discovery.DirFailures}, nil
 	}
-	fromKeyFile := runner{keySource: keyFileKeys(keys)}
-	summary, err := fromKeyFile.export(ctx, discovery, options.Categories, options.Output)
-	if err != nil {
-		return Discovery{}, Summary{}, err
-	}
-	return discovery, summary, nil
+	return runExport(ctx, discovery, options.Categories, secrets{keySource: keyFileKeys(keys)}, options.Output), nil
 }
 
 // unzipArchive extracts into a private temporary directory, rejecting entries that would land outside it.
@@ -111,23 +80,19 @@ func removeUnzipped(unzipped string) {
 	}
 }
 
-// selectVaults keeps the vaults of the browsers -b names, or every vault when it names none.
-func selectVaults(vaults []masterkey.Vault, value string) ([]masterkey.Vault, error) {
-	if isAllBrowsers(value) {
+// selectVaults fails on a name the key file lacks: its browsers are the key file's, not this OS's table.
+func selectVaults(vaults []masterkey.Vault, names []string) ([]masterkey.Vault, error) {
+	if len(names) == 0 {
 		return vaults, nil
 	}
-	names := splitNames(value)
-	if len(names) == 0 {
-		return nil, &FlagError{Err: errors.New("no browsers specified")}
-	}
-	named := make(map[string]bool, len(names))
+	found := make(map[string]bool, len(names))
 	for _, name := range names {
-		named[name] = true
+		found[name] = false
 	}
 	var selected []masterkey.Vault
-	found := make(map[string]bool, len(names))
 	for _, vault := range vaults {
-		if name := strings.ToLower(vault.Browser); named[name] {
+		name := strings.ToLower(vault.Browser)
+		if _, named := found[name]; named {
 			selected = append(selected, vault)
 			found[name] = true
 		}
@@ -142,8 +107,8 @@ func selectVaults(vaults []masterkey.Vault, value string) ([]masterkey.Vault, er
 
 func checkRestoreData(dataDir, dataZip string) error {
 	if dataDir != "" {
-		if !dirExists(dataDir) {
-			return fmt.Errorf("data dir %q does not exist", dataDir)
+		if err := checkDir(dataDir); err != nil {
+			return fmt.Errorf("data dir: %w", err)
 		}
 		return nil
 	}
@@ -153,32 +118,34 @@ func checkRestoreData(dataDir, dataZip string) error {
 	return nil
 }
 
-// discoverArchive rebuilds the user data dirs under archiveDir, and their keys, from the vaults: each vault names a
-// subdirectory of archiveDir, or archiveDir is one browser's User Data.
-func discoverArchive(archiveDir string, vaults []masterkey.Vault) (Discovery, map[browser.UserDataDirID]masterkey.Set, error) {
+var errRepeatedVault = errors.New("the keys file holds this browser twice; only the first is restored")
+
+// discoverArchive rebuilds the user data dirs under dataDir, and their keys, from the vaults: each vault names a
+// subdirectory of dataDir, or dataDir is one browser's User Data.
+func discoverArchive(dataDir string, vaults []masterkey.Vault) (Discovery, map[browser.UserDataDirID]masterkey.Set, error) {
 	archived := false
 	for _, vault := range vaults {
-		if dirExists(filepath.Join(archiveDir, string(vaultDirID(vault)))) {
+		if dirExists(filepath.Join(dataDir, string(vaultDirID(vault)))) {
 			archived = true
 			break
 		}
 	}
 	if !archived && len(vaults) > 1 {
-		return Discovery{}, nil, fmt.Errorf("--data-dir %q has no per-browser subdir but keys has %d browsers; "+
-			"point it at the archive root, or use -b <browser> for one browser's User Data (have: %s)",
-			archiveDir, len(vaults), vaultBrowserNames(vaults))
+		return Discovery{}, nil, fmt.Errorf("data dir %q has no per-browser subdir but keys has %d browsers; "+
+			"give the archive root, or select the one browser whose User Data it is (have: %s)",
+			dataDir, len(vaults), vaultBrowserNames(vaults))
 	}
 	var discovery Discovery
 	keys := make(map[browser.UserDataDirID]masterkey.Set)
 	for _, vault := range vaults {
 		id := vaultDirID(vault)
 		if _, duplicate := keys[id]; duplicate {
-			log.Warnf("restore: keys hold %s twice, restoring the first", id)
+			discovery.DirFailures = append(discovery.DirFailures, DirFailure{DirID: id, Err: errRepeatedVault})
 			continue
 		}
-		path := archiveDir
+		path := dataDir
 		if archived {
-			path = filepath.Join(archiveDir, string(id))
+			path = filepath.Join(dataDir, string(id))
 		}
 		dir, err := restoredDir(vault, id, path)
 		if err != nil {

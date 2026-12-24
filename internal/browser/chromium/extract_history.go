@@ -37,7 +37,7 @@ func extractHistory(ctx context.Context, path string, out browser.Collector) err
 			Title:      title,
 			VisitCount: visitCount,
 			LastVisit:  timeconv.Chromium(lastVisit),
-		})
+		}, nil)
 	}
 	return rows.Err()
 }

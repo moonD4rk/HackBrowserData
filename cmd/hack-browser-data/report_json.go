@@ -11,13 +11,14 @@ import (
 // The JSON forms are what scripts read: a field may be added, but none is renamed or removed.
 
 type summaryJSON struct {
-	Results         []resultJSON         `json:"results"`
-	BrowserFailures []browserFailureJSON `json:"browser_failures"`
-	OutputDir       string               `json:"output_dir,omitempty"`
-	Zip             string               `json:"zip,omitempty"`
-	Files           []fileJSON           `json:"files"`
-	KeychainError   string               `json:"keychain_error,omitempty"`
-	Error           string               `json:"error,omitempty"`
+	Results         []resultJSON  `json:"results"`
+	BrowserFailures []failureJSON `json:"browser_failures"`
+	KeyFailures     []failureJSON `json:"key_failures"`
+	OutputDir       string        `json:"output_dir,omitempty"`
+	Zip             string        `json:"zip,omitempty"`
+	Files           []fileJSON    `json:"files"`
+	KeychainError   string        `json:"keychain_error,omitempty"`
+	Error           string        `json:"error,omitempty"`
 }
 
 type resultJSON struct {
@@ -30,7 +31,7 @@ type resultJSON struct {
 	Error        string `json:"error,omitempty"`
 }
 
-type browserFailureJSON struct {
+type failureJSON struct {
 	Browser string `json:"browser"`
 	Error   string `json:"error"`
 }
@@ -40,20 +41,11 @@ type fileJSON struct {
 	Records int    `json:"records"`
 }
 
+// listJSON counts records with no key, so its not_recovered leaves out the values that stay encrypted.
 type listJSON struct {
-	Browsers        []browserJSON        `json:"browsers"`
-	BrowserFailures []browserFailureJSON `json:"browser_failures"`
-	Counts          []countJSON          `json:"counts,omitempty"`
-}
-
-// countJSON has no not_recovered: list counts with no key, so it cannot tell which values would decrypt.
-type countJSON struct {
-	Browser  string `json:"browser"`
-	Profile  string `json:"profile"`
-	Category string `json:"category"`
-	Outcome  string `json:"outcome"`
-	Records  int    `json:"records"`
-	Error    string `json:"error,omitempty"`
+	Browsers        []browserJSON `json:"browsers"`
+	BrowserFailures []failureJSON `json:"browser_failures"`
+	Counts          []resultJSON  `json:"counts,omitempty"`
 }
 
 type browserJSON struct {
@@ -75,7 +67,8 @@ func newSummaryJSON(summary app.Summary) summaryJSON {
 	}
 	return summaryJSON{
 		Results:         newResultsJSON(summary.Results),
-		BrowserFailures: newBrowserFailuresJSON(summary.DirFailures),
+		BrowserFailures: newFailuresJSON(summary.DirFailures),
+		KeyFailures:     newFailuresJSON(summary.KeyFailures),
 		OutputDir:       summary.Exported.Dir,
 		Zip:             summary.Exported.ZipName,
 		Files:           files,
@@ -84,26 +77,16 @@ func newSummaryJSON(summary app.Summary) summaryJSON {
 	}
 }
 
-func newListJSON(discovery app.Discovery, counts []app.RecordCount) listJSON {
+func newListJSON(discovery app.Discovery, results []app.Result) listJSON {
 	browsers := make([]browserJSON, len(discovery.Dirs))
 	for i, dir := range discovery.Dirs {
 		profiles := make([]profileJSON, len(dir.Profiles))
 		for j, profile := range dir.Profiles {
 			profiles[j] = profileJSON{Name: profile.Name, Path: filepath.Join(dir.Path, filepath.FromSlash(profile.RelativePath))}
 		}
-		// Clean gives the dir this OS's separators: on Windows discovery joins it with slashes, as keys.json records it.
-		browsers[i] = browserJSON{
-			Browser: string(dir.ID), Name: dir.Browser.DisplayName, Path: filepath.Clean(dir.Path), Profiles: profiles,
-		}
+		browsers[i] = browserJSON{Browser: string(dir.ID), Name: dir.Browser.DisplayName, Path: dir.Path, Profiles: profiles}
 	}
-	list := listJSON{Browsers: browsers, BrowserFailures: newBrowserFailuresJSON(discovery.DirFailures)}
-	for _, count := range counts {
-		list.Counts = append(list.Counts, countJSON{
-			Browser: string(count.DirID), Profile: count.Profile.Name, Category: count.Category.String(),
-			Outcome: count.Outcome.String(), Records: count.Records, Error: errorText(count.Err),
-		})
-	}
-	return list
+	return listJSON{Browsers: browsers, BrowserFailures: newFailuresJSON(discovery.DirFailures), Counts: newResultsJSON(results)}
 }
 
 func newResultsJSON(results []app.Result) []resultJSON {
@@ -111,16 +94,16 @@ func newResultsJSON(results []app.Result) []resultJSON {
 	for i, result := range results {
 		rows[i] = resultJSON{
 			Browser: string(result.DirID), Profile: result.Profile.Name, Category: result.Category.String(),
-			Outcome: result.Outcome.String(), Records: result.Records, NotRecovered: result.Failures, Error: errorText(result.Err),
+			Outcome: result.Outcome.String(), Records: result.Records, NotRecovered: result.NotRecovered, Error: errorText(result.Err),
 		}
 	}
 	return rows
 }
 
-func newBrowserFailuresJSON(failures []app.DirFailure) []browserFailureJSON {
-	rows := make([]browserFailureJSON, len(failures))
+func newFailuresJSON(failures []app.DirFailure) []failureJSON {
+	rows := make([]failureJSON, len(failures))
 	for i, failure := range failures {
-		rows[i] = browserFailureJSON{Browser: string(failure.DirID), Error: errorText(failure.Err)}
+		rows[i] = failureJSON{Browser: string(failure.DirID), Error: errorText(failure.Err)}
 	}
 	return rows
 }
