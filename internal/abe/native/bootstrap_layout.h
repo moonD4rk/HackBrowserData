@@ -90,7 +90,7 @@ _Static_assert(sizeof(struct BootstrapParams)                      == 48, "boots
 #define ABE_ENV_ENC_B64 "HBD_ABE_ENC_B64"  // the base64 app-bound key the injector passes in
 #define ABE_ENV_IDS     "HBD_ABE_IDS"      // the base64 elevator blob the injector passes in
 #define ABE_MAX_IIDS    4                  // caps the IID list so the parsed blob fits a fixed array
-#define ABE_GUID_SIZE   ((size_t)16)       // size_t so blob arithmetic keeps the width sizeof(GUID) had
+#define ABE_GUID_SIZE   16
 
 // AbeElevatorBlob is the packed HBD_ABE_IDS wire format: Go's packElevator writes it, ParseElevator reads it.
 typedef struct __attribute__((packed)) AbeElevatorBlob {

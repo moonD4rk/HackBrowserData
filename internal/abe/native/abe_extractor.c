@@ -7,10 +7,7 @@
 
 #include "bootstrap.h"
 
-#define ENV_ENC_B64 ABE_ENV_ENC_B64
 #define ENV_ENC_MAX 8192
-
-#define ENV_IDS     ABE_ENV_IDS
 #define ENV_IDS_MAX 1024
 
 // AbeElevator is the identity Go sends in HBD_ABE_IDS, since only Go knows which channel a path belongs to.
@@ -80,7 +77,7 @@ static extract_result extract_key_inner(void)
     extract_result r = {0, 0, ABE_ERR_OK, NULL};
 
     char idsB64[ENV_IDS_MAX];
-    DWORD idsLen = GetEnvironmentVariableA(ENV_IDS, idsB64, ENV_IDS_MAX);
+    DWORD idsLen = GetEnvironmentVariableA(ABE_ENV_IDS, idsB64, ENV_IDS_MAX);
     if (idsLen == 0 || idsLen >= ENV_IDS_MAX) {
         r.errCode = ABE_ERR_IDS_MISSING;
         return r;
@@ -95,7 +92,7 @@ static extract_result extract_key_inner(void)
     }
 
     char envEnc[ENV_ENC_MAX];
-    DWORD envEncLen = GetEnvironmentVariableA(ENV_ENC_B64, envEnc, ENV_ENC_MAX);
+    DWORD envEncLen = GetEnvironmentVariableA(ABE_ENV_ENC_B64, envEnc, ENV_ENC_MAX);
     if (envEncLen == 0 || envEncLen >= ENV_ENC_MAX) {
         r.errCode = ABE_ERR_ENV_MISSING;
         return r;
@@ -188,7 +185,7 @@ static BOOL Base64DecodeStack(const char *b64, BYTE *out_buf, DWORD *out_len)
 // ParseElevator reads the blob packElevator writes: slot, count, CLSID, IIDs, at the offsets bootstrap_layout.h fixes.
 static BOOL ParseElevator(const BYTE *blob, DWORD len, AbeElevator *out)
 {
-    if (len < ABE_ELEVATOR_CLSID_OFFSET + ABE_GUID_SIZE) {
+    if (len < ABE_ELEVATOR_IIDS_OFFSET) {
         return FALSE;
     }
     unsigned int slot = blob[ABE_ELEVATOR_SLOT_OFFSET];
@@ -196,14 +193,14 @@ static BOOL ParseElevator(const BYTE *blob, DWORD len, AbeElevator *out)
     if (count == 0 || count > ABE_MAX_IIDS) {
         return FALSE;
     }
-    if (len != ABE_ELEVATOR_CLSID_OFFSET + ABE_GUID_SIZE + count * ABE_GUID_SIZE) {
+    if (len != ABE_ELEVATOR_IIDS_OFFSET + count * sizeof(GUID)) {
         return FALSE;
     }
     out->slot = slot;
     out->iidCount = count;
     memcpy(&out->clsid, blob + ABE_ELEVATOR_CLSID_OFFSET, sizeof(GUID));
     for (unsigned int i = 0; i < count; ++i) {
-        memcpy(&out->iids[i], blob + ABE_ELEVATOR_IIDS_OFFSET + i * ABE_GUID_SIZE, sizeof(GUID));
+        memcpy(&out->iids[i], blob + ABE_ELEVATOR_IIDS_OFFSET + i * sizeof(GUID), sizeof(GUID));
     }
     return TRUE;
 }
