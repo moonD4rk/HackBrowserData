@@ -27,8 +27,8 @@ func TestTableOrderPerOS(t *testing.T) {
 			"360x", "360", "qq", "dc", "sogou", "arc", "duckduckgo", "avast", "firefox", "zen",
 		},
 	}
-	for goos, platform := range platformOf {
-		assert.Equal(t, want[goos], namesOn(platform), goos)
+	for goos, paths := range userDataDirPaths {
+		assert.Equal(t, want[goos], listNames(paths), goos)
 	}
 }
 
@@ -41,11 +41,17 @@ func TestTableRows(t *testing.T) {
 		assert.NotEmpty(t, browser.DisplayName, browser.Name)
 		assert.Contains(t, []Base{Chromium, Firefox, Safari}, browser.Base, browser.Name)
 
-		for goos, platform := range platformOf {
-			for _, dir := range platform(browser).UserDataDirPaths {
+		for goos, paths := range userDataDirPaths {
+			for _, dir := range paths(browser) {
 				assert.Truef(t, dir != "" && !path.IsAbs(dir) && !strings.Contains(dir, `\`),
 					"%s %s: user data dir %q must be slash-separated and relative to the home dir", browser.Name, goos, dir)
+				assert.NotRegexp(t, `\*[^/]`, dir, "a * ends its path component")
 			}
+		}
+
+		if browser.Base == Chromium {
+			assert.Equal(t, len(browser.Darwin.UserDataDirPaths) > 0, browser.Darwin.KeychainAccount != "", browser.Name)
+			assert.Equal(t, len(browser.Linux.UserDataDirPaths) > 0, browser.Linux.KeyringLabel != "", browser.Name)
 		}
 
 		windows := browser.Windows

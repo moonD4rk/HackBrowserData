@@ -1,6 +1,7 @@
 package firefox
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,7 +49,7 @@ func TestExtractExtensions(t *testing.T) {
 	path := setupMozExtensionJSON(t)
 
 	var out browsertest.Collector
-	err := extractExtensions(path, &out)
+	err := extractExtensions(context.Background(), path, &out)
 	got := browsertest.Collected[record.Extension](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2) // system addon filtered out
@@ -67,7 +68,7 @@ func TestExtractExtensions(t *testing.T) {
 func TestExtractExtensions_EmptyAddons(t *testing.T) {
 	path := createTestJSON(t, "extensions.json", `{"addons": []}`)
 	var out browsertest.Collector
-	err := extractExtensions(path, &out)
+	err := extractExtensions(context.Background(), path, &out)
 	got := browsertest.Collected[record.Extension](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, got)

@@ -1,6 +1,7 @@
 package firefox
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -11,7 +12,8 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
-	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
+	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
+	"github.com/moond4rk/hackbrowserdata/internal/category"
 )
 
 // Real Firefox schemas from sqlite3 .schema, so the queries are tested against the columns browsers have.
@@ -166,17 +168,24 @@ func createTestJSON(t *testing.T, name, content string) string {
 	return path
 }
 
-func snapshotOf(t *testing.T, files map[string]string) snapshot.Snapshot {
+// profileDir installs each fixture under its path relative to a new profile, which is a user data dir of its own.
+func profileDir(t *testing.T, fixtures map[string]string) string {
 	t.Helper()
-	root := t.TempDir()
-	for relativePath, fixturePath := range files {
-		dir := filepath.Join(root, "firefox", filepath.Dir(filepath.FromSlash(relativePath)))
+	profilePath := t.TempDir()
+	for relativePath, fixturePath := range fixtures {
+		dir := filepath.Join(profilePath, filepath.Dir(filepath.FromSlash(relativePath)))
 		require.NoError(t, os.MkdirAll(dir, 0o700))
 		installFile(t, dir, fixturePath, filepath.Base(relativePath))
 	}
-	return snapshot.Open(root).Snapshot("firefox")
+	return profilePath
 }
 
-func profileP(dirSnapshot snapshot.Snapshot) browser.ProfileSnapshot {
-	return browser.NewProfileSnapshot(browser.UserDataDir{Browser: testBrowser()}, browser.Profile{Name: "p", RelativePath: "p"}, dirSnapshot)
+func extract(t *testing.T, profilePath string, dataCategory category.Category) (*browsertest.Collector, error) {
+	t.Helper()
+	specs, supported := FileSpecs()[dataCategory]
+	require.True(t, supported, dataCategory)
+	var out browsertest.Collector
+	files := browsertest.FindFiles(t, profilePath, browser.Profile{}, specs)
+	err := Extract(context.Background(), dataCategory, files, "", &out)
+	return &out, err
 }

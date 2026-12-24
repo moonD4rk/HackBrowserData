@@ -1,6 +1,8 @@
 package firefox
 
 import (
+	"context"
+
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/sqlitex"
@@ -10,14 +12,14 @@ import (
 const cookieQuery = `SELECT name, value, host, path,
 	creationTime, expiry, isSecure, isHttpOnly, sameSite FROM moz_cookies`
 
-func extractCookies(path string, out browser.Collector) error {
-	database, err := sqlitex.Open(path, sqlitex.JournalOff)
+func extractCookies(ctx context.Context, path string, out browser.Collector) error {
+	database, err := sqlitex.Open(path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(cookieQuery)
+	rows, err := database.QueryContext(ctx, cookieQuery)
 	if err != nil {
 		return err
 	}
@@ -36,14 +38,14 @@ func extractCookies(path string, out browser.Collector) error {
 			continue
 		}
 		hasExpire := expiry > 0
-		sameSiteStr := "unspecified"
+		sameSiteName := "unspecified"
 		switch sameSite {
 		case 0:
-			sameSiteStr = "none"
+			sameSiteName = "none"
 		case 1:
-			sameSiteStr = "lax"
+			sameSiteName = "lax"
 		case 2:
-			sameSiteStr = "strict"
+			sameSiteName = "strict"
 		case 256:
 			// not specified by Set-Cookie
 		}
@@ -58,7 +60,7 @@ func extractCookies(path string, out browser.Collector) error {
 			IsPersistent: hasExpire,
 			ExpireAt:     timeconv.Unix(expiry),
 			CreatedAt:    timeconv.UnixMicro(createdAt),
-			SameSite:     sameSiteStr,
+			SameSite:     sameSiteName,
 		})
 	}
 	return rows.Err()

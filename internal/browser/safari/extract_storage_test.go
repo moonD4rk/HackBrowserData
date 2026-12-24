@@ -1,6 +1,7 @@
 package safari
 
 import (
+	"context"
 	"database/sql"
 	"encoding/binary"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
@@ -90,12 +92,20 @@ func TestDecodeUTF16LE_OddLengthStaysRaw(t *testing.T) {
 	assert.Equal(t, "abc", decodeUTF16LE([]byte("abc")))
 }
 
+// extractStore reads the website data in storeDir, as an extraction does.
+func extractStore(t *testing.T, storeDir string, out browser.Collector) error {
+	t.Helper()
+	storage := newLocalStorageExtractor(filepath.Base(storeDir))
+	files := browsertest.FindFiles(t, filepath.Dir(storeDir), browser.Profile{}, storage.specs)
+	return storage.extract(context.Background(), files, nil, out)
+}
+
 func TestExtractLocalStorage_SingleOrigin(t *testing.T) {
 	root := buildTestLocalStorageDir(t, map[string][]testLocalStorageItem{
 		"https://example.com": {{Key: "auth_token", Value: "abc123"}},
 	})
 	var out browsertest.Collector
-	err := extractLocalStorage(root, &out)
+	err := extractStore(t, root, &out)
 	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
@@ -116,7 +126,7 @@ func TestExtractLocalStorage_MultiOrigin(t *testing.T) {
 		},
 	})
 	var out browsertest.Collector
-	err := extractLocalStorage(root, &out)
+	err := extractStore(t, root, &out)
 	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, entries, 3)
@@ -137,7 +147,7 @@ func TestExtractLocalStorage_CJKAndEmoji(t *testing.T) {
 		},
 	})
 	var out browsertest.Collector
-	err := extractLocalStorage(root, &out)
+	err := extractStore(t, root, &out)
 	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
@@ -155,7 +165,7 @@ func TestExtractLocalStorage_EmptyItemTable(t *testing.T) {
 		"https://example.com": nil,
 	})
 	var out browsertest.Collector
-	err := extractLocalStorage(root, &out)
+	err := extractStore(t, root, &out)
 	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, entries)
@@ -167,7 +177,7 @@ func TestExtractLocalStorage_EmitsFullValue(t *testing.T) {
 		"https://example.com": {{Key: "big", Value: strings.Repeat("x", 1100)}},
 	})
 	var out browsertest.Collector
-	err := extractLocalStorage(root, &out)
+	err := extractStore(t, root, &out)
 	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
@@ -184,7 +194,7 @@ func TestExtractLocalStorage_Partitioned(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	err := extractLocalStorage(root, &out)
+	err := extractStore(t, root, &out)
 	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
@@ -201,24 +211,11 @@ func TestExtractLocalStorage_SkipsFrameDirsWithoutDB(t *testing.T) {
 		encodeOriginFile("https://example.com", "https://example.com"), 0o644))
 
 	var out browsertest.Collector
-	err := extractLocalStorage(root, &out)
+	err := extractStore(t, root, &out)
 	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 	assert.Empty(t, out.Failures)
-}
-
-func TestExtractLocalStorage_DirMissing(t *testing.T) {
-	err := extractLocalStorage(filepath.Join(t.TempDir(), "does-not-exist"), &browsertest.Collector{})
-	require.Error(t, err)
-}
-
-func TestExtractLocalStorage_EmptyRoot(t *testing.T) {
-	var out browsertest.Collector
-	err := extractLocalStorage(t.TempDir(), &out)
-	entries := browsertest.Collected[record.LocalStorage](t, &out)
-	require.NoError(t, err)
-	assert.Empty(t, entries)
 }
 
 func TestExtractLocalStorage_ReportsBrokenOriginsAndGoesOn(t *testing.T) {
@@ -227,12 +224,12 @@ func TestExtractLocalStorage_ReportsBrokenOriginsAndGoesOn(t *testing.T) {
 		writeTestOriginStore(t, root, hash, hash, "https://"+hash+".example", "https://"+hash+".example",
 			[]testLocalStorageItem{{Key: "k", Value: "v"}})
 	}
-	require.NoError(t, os.WriteFile(filepath.Join(root, "badOrigin", "badOrigin", webkitOriginFile), []byte{0xff}, 0o644))
-	badDB := filepath.Join(root, "badDB", "badDB", webkitLocalStorageSubdir, webkitLocalStorageDB)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "badOrigin", "badOrigin", originFile), []byte{0xff}, 0o644))
+	badDB := filepath.Join(root, "badDB", "badDB", filepath.FromSlash(localStorageFile))
 	require.NoError(t, os.WriteFile(badDB, []byte("not a database"), 0o644))
 
 	var out browsertest.Collector
-	require.NoError(t, extractLocalStorage(root, &out))
+	require.NoError(t, extractStore(t, root, &out))
 	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "https://good.example", entries[0].URL)
@@ -246,7 +243,7 @@ func TestExtractOriginStorage_ReportsNullKey(t *testing.T) {
 	}, true /*addNullKey*/)
 
 	var out browsertest.Collector
-	require.NoError(t, extractOriginStorage(dbPath, "https://example.com", &out))
+	require.NoError(t, extractOriginStorage(context.Background(), dbPath, "https://example.com", &out))
 	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "real", entries[0].Key)
@@ -264,7 +261,7 @@ func TestExtractOriginStorage_EmitsRowsInKeyOrder(t *testing.T) {
 	}, false /*addNullKey*/)
 
 	var out browsertest.Collector
-	require.NoError(t, extractOriginStorage(dbPath, "https://example.com", &out))
+	require.NoError(t, extractOriginStorage(context.Background(), dbPath, "https://example.com", &out))
 	entries := browsertest.Collected[record.LocalStorage](t, &out)
 	require.Len(t, entries, 3)
 	assert.Equal(t, "apple", entries[0].Key)
@@ -295,15 +292,15 @@ func buildTestLocalStorageDir(t *testing.T, origins map[string][]testLocalStorag
 func writeTestOriginStore(t *testing.T, root, topHash, frameHash, topOrigin, frameOrigin string, items []testLocalStorageItem) {
 	t.Helper()
 	frameDir := filepath.Join(root, topHash, frameHash)
-	require.NoError(t, os.MkdirAll(filepath.Join(frameDir, webkitLocalStorageSubdir), 0o755))
+	dbPath := filepath.Join(frameDir, filepath.FromSlash(localStorageFile))
+	require.NoError(t, os.MkdirAll(filepath.Dir(dbPath), 0o755))
 
 	require.NoError(t, os.WriteFile(
-		filepath.Join(frameDir, webkitOriginFile),
+		filepath.Join(frameDir, originFile),
 		encodeOriginFile(topOrigin, frameOrigin),
 		0o644,
 	))
 
-	dbPath := filepath.Join(frameDir, webkitLocalStorageSubdir, webkitLocalStorageDB)
 	database, err := sql.Open("sqlite", dbPath)
 	require.NoError(t, err)
 	_, err = database.Exec(`CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB NOT NULL ON CONFLICT FAIL)`)

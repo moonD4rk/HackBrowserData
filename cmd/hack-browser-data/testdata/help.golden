@@ -29,7 +29,7 @@ Flags:
       --keychain-pw string      macOS keychain password (visible in ps and shell history)
       --keychain-pw-stdin       read the macOS keychain password from the first line of stdin
       --max-storage-value int   max storage value chars, 0=unlimited (default 2048)
-  -p, --profile-path string     profile dir of the one browser in -b, from chrome://version or about:profiles
+  -p, --profile-path string     profile dir from chrome://version or about:profiles, or the dir that holds all profiles; needs one browser in -b
   -v, --verbose                 enable debug logging
       --zip                     compress output to zip
 
@@ -61,7 +61,7 @@ Flags:
       --keychain-pw string      macOS keychain password (visible in ps and shell history)
       --keychain-pw-stdin       read the macOS keychain password from the first line of stdin
       --max-storage-value int   max storage value chars, 0=unlimited (default 2048)
-  -p, --profile-path string     profile dir of the one browser in -b, from chrome://version or about:profiles
+  -p, --profile-path string     profile dir from chrome://version or about:profiles, or the dir that holds all profiles; needs one browser in -b
       --zip                     compress output to zip
 
 Global Flags:
@@ -82,7 +82,7 @@ Flags:
       --keychain-pw string    macOS keychain password (visible in ps and shell history)
       --keychain-pw-stdin     read the macOS keychain password from the first line of stdin
   -o, --output string         output file (default: stdout)
-  -p, --profile-path string   profile dir of the one browser in -b, from chrome://version or about:profiles
+  -p, --profile-path string   profile dir from chrome://version or about:profiles, or the dir that holds all profiles; needs one browser in -b
 
 Global Flags:
   -v, --verbose   enable debug logging
@@ -101,7 +101,7 @@ Flags:
   -c, --category string       data categories (comma-separated): all|password,cookie,bookmark,history,download,creditcard,extension,localstorage,sessionstorage (default "all")
   -h, --help                  help for archive
   -o, --output string         output archive of decryption-relevant browser files (default "browser-data.zip")
-  -p, --profile-path string   profile dir of the one browser in -b, from chrome://version or about:profiles
+  -p, --profile-path string   profile dir from chrome://version or about:profiles, or the dir that holds all profiles; needs one browser in -b
 
 Global Flags:
   -v, --verbose   enable debug logging
@@ -149,7 +149,7 @@ Flags:
       --detail                show per-category entry counts
   -h, --help                  help for list
       --json                  print the list as JSON, not as a table
-  -p, --profile-path string   profile dir of the one browser in -b, from chrome://version or about:profiles
+  -p, --profile-path string   profile dir from chrome://version or about:profiles, or the dir that holds all profiles; needs one browser in -b
 
 Global Flags:
   -v, --verbose   enable debug logging

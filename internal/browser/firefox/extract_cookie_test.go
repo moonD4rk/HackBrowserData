@@ -1,6 +1,7 @@
 package firefox
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -22,7 +23,7 @@ func TestExtractCookies(t *testing.T) {
 	path := setupMozCookieDB(t)
 
 	var out browsertest.Collector
-	err := extractCookies(path, &out)
+	err := extractCookies(context.Background(), path, &out)
 	got := browsertest.Collected[record.Cookie](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)

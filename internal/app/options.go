@@ -62,12 +62,24 @@ func parseOutput(flags OutputFlags) (OutputOptions, error) {
 	}, nil
 }
 
-func homeDir() (string, error) {
+func parseSearch(browserNames, profilePath string) (SearchOptions, error) {
+	browsers, err := parseBrowsers(browserNames)
+	if err != nil {
+		return SearchOptions{}, err
+	}
+	if profilePath != "" {
+		if len(browsers) != 1 {
+			return SearchOptions{}, &FlagError{Err: errors.New("-p needs -b to name exactly one browser")}
+		}
+		if err := checkDir(profilePath); err != nil {
+			return SearchOptions{}, fmt.Errorf("profile path: %w", err)
+		}
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("home directory: %w", err)
+		return SearchOptions{}, fmt.Errorf("home directory: %w", err)
 	}
-	return home, nil
+	return SearchOptions{Browsers: browsers, HomeDir: home, ProfilePath: profilePath}, nil
 }
 
 const allBrowsers = "all"
@@ -117,24 +129,6 @@ func splitNames(value string) []string {
 		}
 	}
 	return names
-}
-
-// parseProfilePath takes -p for exactly one browser: one directory cannot be the data of several.
-func parseProfilePath(browsers []browser.Browser, path string) (string, error) {
-	if path == "" {
-		return "", nil
-	}
-	if len(browsers) != 1 {
-		return "", &FlagError{Err: errors.New("-p needs -b to name exactly one browser")}
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", fmt.Errorf("profile path: %w", err)
-	}
-	if !info.IsDir() {
-		return "", fmt.Errorf("profile path %s: not a directory", path)
-	}
-	return path, nil
 }
 
 // parseCategories keeps a repeated category once, or its records would be exported twice.
@@ -192,14 +186,8 @@ func checkOutputDir(outputDir string) error {
 // checkOutputFile creates nothing: -o is written whole and renamed into place, so its directory must already exist.
 func checkOutputFile(path string) error {
 	parent := filepath.Dir(path)
-	info, err := os.Stat(parent)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return fmt.Errorf("output file %s: directory %s does not exist", path, parent)
-	case err != nil:
+	if err := checkDir(parent); err != nil {
 		return fmt.Errorf("output file %s: %w", path, err)
-	case !info.IsDir():
-		return fmt.Errorf("output file %s: %s is not a directory", path, parent)
 	}
 	if err := checkWritable(parent); err != nil {
 		return fmt.Errorf("output file %s: %w", path, err)

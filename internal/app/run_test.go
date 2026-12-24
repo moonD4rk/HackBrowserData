@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,31 +17,34 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
-	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 )
 
-type keySourceFunc func(ctx context.Context, dir browser.UserDataDir, dirSnapshot snapshot.Snapshot) masterkey.Retrieval
+type keySourceFunc func(ctx context.Context, dir browser.UserDataDir) masterkey.Retrieval
 
-func (f keySourceFunc) MasterKeys(ctx context.Context, dir browser.UserDataDir, dirSnapshot snapshot.Snapshot) masterkey.Retrieval {
-	return f(ctx, dir, dirSnapshot)
+func (f keySourceFunc) MasterKeys(ctx context.Context, dir browser.UserDataDir) masterkey.Retrieval {
+	return f(ctx, dir)
 }
 
 func keysNeverRetrieved(t *testing.T) keySource {
-	return keySourceFunc(func(context.Context, browser.UserDataDir, snapshot.Snapshot) masterkey.Retrieval {
+	return keySourceFunc(func(context.Context, browser.UserDataDir) masterkey.Retrieval {
 		t.Error("keys were retrieved")
 		return masterkey.Retrieval{}
 	})
 }
 
-// fixtureKeys notes where each dir's snapshot keeps its Local State, which is on disk only while that dir runs.
-func fixtureKeys(t *testing.T, copied *[]string) keySource {
-	return keySourceFunc(func(_ context.Context, _ browser.UserDataDir, dirSnapshot snapshot.Snapshot) masterkey.Retrieval {
-		path, err := dirSnapshot.Path("Local State")
-		require.NoError(t, err, "keys are read from the dir's own snapshot")
-		*copied = append(*copied, path)
-		return masterkey.Retrieval{Keys: browsertest.ChromiumKeys}
-	})
+// trackSnapshots gives the run a temporary directory of its own, and returns what lists the snapshots in it.
+func trackSnapshots(t *testing.T) func() []string {
+	t.Helper()
+	tempRoot := t.TempDir()
+	for _, variable := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(variable, tempRoot)
+	}
+	return func() []string {
+		snapshots, err := filepath.Glob(filepath.Join(tempRoot, "hbd-snapshot-*"))
+		require.NoError(t, err)
+		return snapshots
+	}
 }
 
 // writerFunc lets a test act as the run writes one extraction's records, before the next extraction starts.
@@ -174,10 +176,8 @@ func TestRun_ReportsEachDirWhatNeverRanFirst(t *testing.T) {
 
 func TestRun_KeysAreRetrievedOncePerUserDataDir(t *testing.T) {
 	calls := 0
-	keys := keySourceFunc(func(_ context.Context, _ browser.UserDataDir, dirSnapshot snapshot.Snapshot) masterkey.Retrieval {
+	keys := keySourceFunc(func(context.Context, browser.UserDataDir) masterkey.Retrieval {
 		calls++
-		_, err := dirSnapshot.Path("Local State")
-		require.NoError(t, err, "keys are read from the dir's own snapshot")
 		return masterkey.Retrieval{Keys: browsertest.ChromiumKeys, Err: errors.New("v20: no ABE")}
 	})
 	categories := []category.Category{category.Cookie, category.Password}
@@ -216,31 +216,26 @@ func TestRun_PlainBookmarksNeverRetrieveKeys(t *testing.T) {
 }
 
 func TestRun_RemovesEachSnapshotBeforeTheNextDir(t *testing.T) {
-	var copied []string
-	checkingEarlierCopies := writerFunc(func(category.Category, []record.Record) error {
-		for _, earlier := range copied[:len(copied)-1] {
-			_, err := os.Stat(earlier)
-			require.ErrorIs(t, err, fs.ErrNotExist, "an earlier dir's copy is still on disk")
-		}
+	snapshots := trackSnapshots(t)
+	written := 0
+	countingSnapshots := writerFunc(func(category.Category, []record.Record) error {
+		written++
+		assert.Len(t, snapshots(), 1, "an earlier dir's copies are still on disk")
 		return nil
 	})
 	discovery := Discovery{Dirs: []browser.UserDataDir{chromeDirWithData(t, "chrome"), chromeDirWithData(t, "chrome-2")}}
 
-	summary := runner{keySource: fixtureKeys(t, &copied), writer: checkingEarlierCopies}.run(
-		context.Background(), discovery, []category.Category{category.Cookie})
+	summary := runner{keySource: noKeys{}, writer: countingSnapshots}.run(context.Background(), discovery, []category.Category{category.Cookie})
 
 	require.NoError(t, summary.Err)
-	require.Len(t, copied, 2)
-	for _, path := range copied {
-		_, err := os.Stat(path)
-		assert.ErrorIs(t, err, fs.ErrNotExist)
-	}
+	assert.Equal(t, 4, written)
+	assert.Empty(t, snapshots())
 }
 
 func TestRun_StopEndsTheRunBeforeTheNextExtractionAndRemovesTheCopy(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var copied []string
+	snapshots := trackSnapshots(t)
 	written := 0
 	stopping := writerFunc(func(category.Category, []record.Record) error {
 		written++
@@ -249,19 +244,52 @@ func TestRun_StopEndsTheRunBeforeTheNextExtractionAndRemovesTheCopy(t *testing.T
 	})
 	discovery := Discovery{Dirs: []browser.UserDataDir{chromeDirWithData(t, "chrome"), chromeDirWithData(t, "chrome-2")}}
 
-	summary := runner{keySource: fixtureKeys(t, &copied), writer: stopping}.run(
-		ctx, discovery, []category.Category{category.Cookie, category.Password})
+	summary := runner{keySource: noKeys{}, writer: stopping}.run(ctx, discovery, []category.Category{category.Cookie, category.Password})
 
 	require.ErrorIs(t, summary.Err, context.Canceled)
 	require.Len(t, summary.Results, 1, "what ran before the stop is still reported")
 	assert.Equal(t, 1, written, "an extraction ran after the stop")
-	require.Len(t, copied, 1, "the next user data dir is never captured")
-	_, err := os.Stat(copied[0])
-	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.Empty(t, snapshots())
+}
+
+// TestRun_StoppedExtractionWritesNothing stops the run while an extraction reads, whose half of the records must not
+// pass for all of them.
+func TestRun_StoppedExtractionWritesNothing(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	keys := keySourceFunc(func(context.Context, browser.UserDataDir) masterkey.Retrieval {
+		return masterkey.Retrieval{Keys: browsertest.ChromiumKeys}
+	})
+	dir := chromeDirWithData(t, "chrome")
+	plan := planExtractions(dir, []category.Category{category.Cookie})
+	captured, err := captureFiles(ctx, dir, plan.files())
+	require.NoError(t, err)
+	defer captured.Close()
+	cancel()
+
+	unwritten := writerFunc(func(category.Category, []record.Record) error {
+		t.Error("a stopped extraction was written")
+		return nil
+	})
+	_, err = runner{keySource: keys, writer: unwritten}.runExtraction(ctx, dir, plan.extractions[0], captured, browsertest.ChromiumKeys)
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+// TestRunExtraction_FilesGoneSincePlannedAreAbsent covers a file the browser deletes before it is copied.
+func TestRunExtraction_FilesGoneSincePlannedAreAbsent(t *testing.T) {
+	dir := chromeDir(t, "Default")
+	plan := planExtractions(dir, []category.Category{category.History})
+	require.NoError(t, os.Remove(filepath.Join(dir.Path, "Default", "History")))
+	captured, err := captureFiles(context.Background(), dir, plan.files())
+	require.NoError(t, err)
+	defer captured.Close()
+
+	result, err := runner{writer: discard{}}.runExtraction(context.Background(), dir, plan.extractions[0], captured, nil)
+	require.NoError(t, err)
+	assert.Equal(t, Result{Extraction: plan.extractions[0].Extraction, Outcome: OutcomeAbsent}, result)
 }
 
 func TestRun_OutputFailureStopsTheRunAndLeavesNoCopies(t *testing.T) {
-	var copied []string
+	snapshots := trackSnapshots(t)
 	diskFull := errors.New("disk full")
 	written := 0
 	failing := writerFunc(func(category.Category, []record.Record) error {
@@ -270,7 +298,7 @@ func TestRun_OutputFailureStopsTheRunAndLeavesNoCopies(t *testing.T) {
 	})
 	discovery := Discovery{Dirs: []browser.UserDataDir{chromeDirWithData(t, "chrome"), chromeDirWithData(t, "chrome-2")}}
 
-	summary := runner{keySource: fixtureKeys(t, &copied), writer: failing}.run(
+	summary := runner{keySource: noKeys{}, writer: failing}.run(
 		context.Background(), discovery, []category.Category{category.Cookie, category.Password})
 
 	require.ErrorIs(t, summary.Err, diskFull)
@@ -278,24 +306,24 @@ func TestRun_OutputFailureStopsTheRunAndLeavesNoCopies(t *testing.T) {
 	assert.Equal(t, OutcomeError, summary.Results[0].Outcome)
 	require.ErrorIs(t, summary.Results[0].Err, diskFull)
 	assert.Equal(t, 1, written, "an extraction ran after the output failed")
-	require.Len(t, copied, 1, "the next user data dir is never captured")
-	_, err := os.Stat(copied[0])
-	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.Empty(t, snapshots())
 }
 
 func TestDump_FirefoxPrimaryPasswordOpensEveryProtectedProfile(t *testing.T) {
 	home := t.TempDir()
 	firefoxBrowser, ok := browser.Lookup("firefox")
 	require.True(t, ok)
-	profilesDir := filepath.Join(home, filepath.FromSlash(firefoxBrowser.Platform().UserDataDirPaths[0]))
+	profilesDir := filepath.Join(home, filepath.FromSlash(firefoxBrowser.UserDataDirPaths()[0]))
 	globalSalt, masterKey := bytes.Repeat([]byte("16-byte-salt-abc"), 3), []byte("firefox-pw-master-key-24")
 	for _, profile := range []string{"a.default", "b.work"} {
 		browsertest.WriteFirefoxPrimaryPasswordProfile(t, filepath.Join(profilesDir, profile), globalSalt, []byte("hunter2"), [][]byte{masterKey})
 	}
 
 	_, summary, err := Dump(context.Background(), DumpOptions{
-		Browsers: []browser.Browser{firefoxBrowser}, HomeDir: home, Categories: []category.Category{category.Password},
-		Output: OutputOptions{Dir: t.TempDir()}, FirefoxPrimaryPassword: "hunter2",
+		Search:                 SearchOptions{Browsers: []browser.Browser{firefoxBrowser}, HomeDir: home},
+		Categories:             []category.Category{category.Password},
+		Output:                 OutputOptions{Dir: t.TempDir()},
+		FirefoxPrimaryPassword: "hunter2",
 	})
 	require.NoError(t, err)
 	require.NoError(t, summary.Err)

@@ -4,9 +4,11 @@ import (
 	"archive/zip"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/moond4rk/hackbrowserdata/internal/app"
+	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/golden"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
@@ -45,6 +48,7 @@ var archiveLayoutExtraFiles = []string{
 	"Default/AccountBookmarks",
 	"Default/Network/Cookies-wal",
 	"Default/Network/Cookies-shm",
+	"Default/Network/Cookies-journal",
 	"Default/Favicons",
 	"System Profile/Preferences",
 	"System Profile/History",
@@ -81,25 +85,26 @@ func TestArchiveGolden(t *testing.T) {
 	home := t.TempDir()
 	namedBrowser, ok := browser.Lookup(archiveLayoutBrowser)
 	require.True(t, ok)
-	archiveLayoutUserData(t, filepath.Join(home, filepath.FromSlash(namedBrowser.Platform().UserDataDirPaths[0])))
+	archiveLayoutUserData(t, filepath.Join(home, filepath.FromSlash(namedBrowser.UserDataDirPaths()[0])))
 
 	tests := []struct {
 		name       string
 		golden     string
-		categories string
+		categories []category.Category
 	}{
-		{name: "all", golden: "archive-all.golden", categories: "all"},
-		{name: "cookie", golden: "archive-cookie.golden", categories: "cookie"},
+		{name: "all", golden: "archive-all.golden", categories: category.All()},
+		{name: "cookie", golden: "archive-cookie.golden", categories: []category.Category{category.Cookie}},
 	}
 	for _, testCase := range tests {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "browser-data.zip")
-			options, err := app.ValidateArchive(app.ArchiveFlags{Browser: archiveLayoutBrowser, Categories: testCase.categories, OutputPath: out})
+			_, summary, err := app.Archive(context.Background(), app.ArchiveOptions{
+				Search: app.SearchOptions{Browsers: []browser.Browser{namedBrowser}, HomeDir: home}, Categories: testCase.categories, ArchivePath: out,
+			})
 			require.NoError(t, err)
-			options.HomeDir = home
-			_, summary, err := app.Archive(context.Background(), options)
-			require.NoError(t, err)
+			assert.Empty(t, summary.DirFailures)
+			assert.Empty(t, summary.Skipped)
 			golden.Assert(t, testCase.golden, fmt.Sprintf("entries=%d\n", summary.Entries)+golden.ZipListing(t, out))
 
 			prefix := archiveLayoutBrowser + "/"
@@ -115,4 +120,65 @@ func TestArchiveGolden(t *testing.T) {
 			assert.NotContains(t, names, prefix+"Default/Favicons")
 		})
 	}
+}
+
+// TestArchive_ReportsWhatItCouldNotCopy: these were only logged, so an archive that lacked them passed for a whole one.
+func TestArchive_ReportsWhatItCouldNotCopy(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("file permissions do not deny reads here")
+	}
+	home := t.TempDir()
+	chrome, ok := browser.Lookup(archiveLayoutBrowser)
+	require.True(t, ok)
+	userDataDir := filepath.Join(home, filepath.FromSlash(chrome.UserDataDirPaths()[0]))
+	archiveLayoutUserData(t, userDataDir)
+	require.NoError(t, os.Chmod(filepath.Join(userDataDir, "Local State"), 0))
+	require.NoError(t, os.Chmod(filepath.Join(userDataDir, "Profile 1", "History"), 0))
+
+	out := filepath.Join(t.TempDir(), "browser-data.zip")
+	_, summary, err := app.Archive(context.Background(), app.ArchiveOptions{
+		Search: app.SearchOptions{Browsers: []browser.Browser{chrome}, HomeDir: home}, Categories: []category.Category{category.History}, ArchivePath: out,
+	})
+	require.NoError(t, err)
+	assert.FileExists(t, out, "what could be read is still archived")
+	require.Len(t, summary.DirFailures, 1, "Local State belongs to no category")
+	assert.Equal(t, browser.UserDataDirID("chrome"), summary.DirFailures[0].DirID)
+	require.ErrorIs(t, summary.DirFailures[0].Err, fs.ErrPermission)
+	require.Len(t, summary.Skipped, 1)
+	assert.Equal(t, "Profile 1", summary.Skipped[0].Profile.Name)
+	assert.Equal(t, category.History, summary.Skipped[0].Category)
+	require.ErrorIs(t, summary.Skipped[0].Err, fs.ErrPermission)
+}
+
+// TestArchive_NothingCopiedKeepsTheOldArchive: an empty archive would replace one that restore can still read.
+func TestArchive_NothingCopiedKeepsTheOldArchive(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("file permissions do not deny reads here")
+	}
+	home := t.TempDir()
+	chrome, ok := browser.Lookup(archiveLayoutBrowser)
+	require.True(t, ok)
+	userDataDir := filepath.Join(home, filepath.FromSlash(chrome.UserDataDirPaths()[0]))
+	archiveLayoutUserData(t, userDataDir)
+	require.NoError(t, filepath.WalkDir(userDataDir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		return os.Chmod(path, 0)
+	}))
+	out := filepath.Join(t.TempDir(), "browser-data.zip")
+	require.NoError(t, os.WriteFile(out, []byte("old archive"), 0o600))
+
+	_, summary, err := app.Archive(context.Background(), app.ArchiveOptions{
+		Search: app.SearchOptions{Browsers: []browser.Browser{chrome}, HomeDir: home}, Categories: category.All(), ArchivePath: out,
+	})
+	require.NoError(t, err)
+	assert.Zero(t, summary.Entries)
+	assert.NotEmpty(t, summary.Skipped)
+	content, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, "old archive", string(content))
+	entries, err := os.ReadDir(filepath.Dir(out))
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "a temporary file stayed behind")
 }

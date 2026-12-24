@@ -1,11 +1,13 @@
 package chromium
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
@@ -23,7 +25,7 @@ func TestExtractPasswords(t *testing.T) {
 	path := setupLoginDB(t)
 
 	var out browsertest.Collector
-	err := extractPasswords(masterkey.Set{}, path, &out)
+	err := extractPasswords(context.Background(), browser.CopiedFile{Path: path}, masterkey.Set{}, &out)
 	got := browsertest.Collected[record.Login](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -41,12 +43,12 @@ func TestExtractPasswords(t *testing.T) {
 
 // TestExtractPasswords_UndecryptableBlobStillListed keeps such a login, or a missing key would shrink the export.
 func TestExtractPasswords_UndecryptableBlobStillListed(t *testing.T) {
-	path := createTestDB(t, accountLoginData.RelativePath, loginsSchema,
+	path := createTestDB(t, accountLoginData, loginsSchema,
 		insertLogin("https://enc.com", "https://enc.com/login", "carol", "763130deadbeef", 13350000000000000),
 	)
 
 	var out browsertest.Collector
-	err := extractPasswords(masterkey.Set{}, path, &out)
+	err := extractPasswords(context.Background(), browser.CopiedFile{FoundFile: browser.FoundFile{SpecPath: accountLoginData}, Path: path}, masterkey.Set{}, &out)
 	got := browsertest.Collected[record.Login](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)

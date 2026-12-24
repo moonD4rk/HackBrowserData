@@ -1,137 +1,77 @@
-// Package chromium is the Chromium base: profile discovery, file parsing, and where a user data dir's keys come from.
+// Package chromium is the Chromium base: its profiles, file parsing, and where a user data dir's keys come from.
 package chromium
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
-	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
-	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 )
 
 // profileMarkers add Preferences_02 for Sogou and QQ; a marker keeps dirs like Crashpad from passing as profiles.
 var profileMarkers = []string{"Preferences", "Preferences_02"}
 
-// Discover yields nothing for a missing user data dir; any other failure is returned beside whatever was found.
-func Discover(chromiumBrowser browser.Browser, options browser.DiscoverOptions) ([]browser.UserDataDir, error) {
-	if dir, ok := dirFromProfilePath(chromiumBrowser, options.ProfilePath); ok {
-		return []browser.UserDataDir{dir}, nil
-	}
-	paths, err := userDataDirPaths(chromiumBrowser, options)
-	errs := []error{err}
-	var dirs []browser.UserDataDir
-	for i, path := range paths {
-		dir := browser.UserDataDir{ID: chromiumBrowser.UserDataDirID(i), Browser: chromiumBrowser, Path: path}
-		profiles, err := discoverProfiles(dir)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", path, err))
-			continue
-		}
-		dir.Profiles = profiles
-		dirs = append(dirs, dir)
-	}
-	return dirs, errors.Join(errs...)
-}
-
-// DiscoverProfiles reads the profiles of a user data dir the table does not name, such as a copy restore was given, in
-// the on-disk format dir.VaultKind names.
-func DiscoverProfiles(dir browser.UserDataDir) ([]browser.Profile, error) {
-	if !isKnownVaultKind(dir.VaultKind) {
-		return nil, fmt.Errorf("unknown vault kind %q", dir.VaultKind)
-	}
-	profiles, err := discoverProfiles(dir)
+// FindProfiles returns dir with its profiles, those that hold data.
+func FindProfiles(dir browser.UserDataDir) (browser.UserDataDir, error) {
+	names, err := browser.ListDirs(dir.Path)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", dir.Path, err)
+		return browser.UserDataDir{}, err
 	}
-	return profiles, nil
-}
-
-// dirFromProfilePath takes chrome://version's path: a profile dir without Local State selects that profile of its parent.
-func dirFromProfilePath(chromiumBrowser browser.Browser, path string) (browser.UserDataDir, bool) {
-	if path == "" || !isProfileDir(path) || hasAnyFile(path, localState.RelativePaths()) {
-		return browser.UserDataDir{}, false
-	}
-	clean := filepath.Clean(path)
-	name := filepath.Base(clean)
-	return browser.UserDataDir{
-		ID:       chromiumBrowser.UserDataDirID(0),
-		Browser:  chromiumBrowser,
-		Path:     filepath.Dir(clean),
-		Profiles: []browser.Profile{{Name: name, RelativePath: name}},
-	}, true
-}
-
-// userDataDirPaths keeps every glob match, for both Arc packages; "/" joins keep the paths keys.json recorded.
-func userDataDirPaths(chromiumBrowser browser.Browser, options browser.DiscoverOptions) ([]string, error) {
-	if options.ProfilePath != "" {
-		return []string{options.ProfilePath}, nil
-	}
-	var (
-		paths []string
-		errs  []error
-	)
-	for _, relativePath := range chromiumBrowser.Platform().UserDataDirPaths {
-		matches, err := filepath.Glob(options.HomeDir + "/" + relativePath)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("user data dir %q: %w", relativePath, err))
+	var marked, unmarked []browser.Profile
+	for _, name := range names {
+		if isSkippedProfileDir(name) {
 			continue
 		}
-		paths = append(paths, matches...)
-	}
-	return paths, errors.Join(errs...)
-}
-
-func discoverProfiles(dir browser.UserDataDir) ([]browser.Profile, error) {
-	entries, err := os.ReadDir(dir.Path)
-	if err != nil {
-		return nil, err
-	}
-
-	var profiles []browser.Profile
-	for _, entry := range entries {
-		if !entry.IsDir() || isSkippedProfileDir(entry.Name()) {
-			continue
-		}
-		path := filepath.Join(dir.Path, entry.Name())
-		if isProfileDir(path) || isUnreadable(path) {
-			profiles = append(profiles, browser.Profile{Name: entry.Name(), RelativePath: entry.Name()})
+		profile := browser.Profile{Name: name, RelativePath: name}
+		if isMarked(filepath.Join(dir.Path, name)) {
+			marked = append(marked, profile)
+		} else {
+			unmarked = append(unmarked, profile)
 		}
 	}
-	if len(profiles) > 0 {
-		return profiles, nil
+	specs := FileSpecs(dir)
+	if len(marked) > 0 {
+		dir.Profiles = browser.DropEmptyProfiles(dir.Path, marked, specs)
+		return dir, nil
 	}
-
-	// Flat layout (older Opera): check the root before subdirs, so a stray subdir holding profile files can't hide it.
-	profileFiles := profileFilePaths(dir)
-	if hasAnyFile(dir.Path, profileFiles) {
-		return []browser.Profile{{Name: filepath.Base(dir.Path)}}, nil
+	// Flat layout (older Opera): checked before the subdirs, so that a stray one holding profile files cannot hide it.
+	if root := (browser.Profile{Name: filepath.Base(dir.Path)}); browser.HasData(dir.Path, root, specs) {
+		dir.Profiles = []browser.Profile{root}
+		return dir, nil
 	}
+	// Copied or restored trees may lack the marker, which no category reads.
+	dir.Profiles = browser.DropEmptyProfiles(dir.Path, unmarked, specs)
+	return dir, nil
+}
 
-	// Copied or restored trees may lack the marker, which no category reads, so a subdir with profile files is one too.
-	for _, entry := range entries {
-		if entry.IsDir() && !isSkippedProfileDir(entry.Name()) && hasAnyFile(filepath.Join(dir.Path, entry.Name()), profileFiles) {
-			profiles = append(profiles, browser.Profile{Name: entry.Name(), RelativePath: entry.Name()})
+// FindUserDataDir takes the path chrome://version shows. That of a profile, which has no Local State, selects it alone;
+// that of a user data dir selects all of its profiles.
+func FindUserDataDir(chromiumBrowser browser.Browser, path string) (browser.UserDataDir, error) {
+	dir := browser.UserDataDir{ID: chromiumBrowser.UserDataDirID(0), Browser: chromiumBrowser, Path: path}
+	if isMarked(path) && !exists(filepath.Join(path, localState)) {
+		name := filepath.Base(path)
+		dir.Path = filepath.Dir(path)
+		dir.Profiles = browser.DropEmptyProfiles(dir.Path, []browser.Profile{{Name: name, RelativePath: name}}, FileSpecs(dir))
+		return dir, nil
+	}
+	return FindProfiles(dir)
+}
+
+// isMarked counts a dir whose files cannot be reached as a profile, so its failure is reported, not left out.
+func isMarked(dirPath string) bool {
+	for _, marker := range profileMarkers {
+		if exists(filepath.Join(dirPath, marker)) {
+			return true
 		}
 	}
-	return profiles, nil
+	return false
 }
 
-func isProfileDir(path string) bool {
-	return hasAnyFile(path, profileMarkers)
-}
-
-// isUnreadable keeps a subdir whose files cannot be reached as a profile, so its failure is reported, not left out.
-func isUnreadable(path string) bool {
-	_, err := os.Stat(filepath.Join(path, profileMarkers[0]))
-	return err != nil && !errors.Is(err, fs.ErrNotExist)
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return !errors.Is(err, fs.ErrNotExist)
 }
 
 func isSkippedProfileDir(name string) bool {
@@ -142,71 +82,12 @@ func isSkippedProfileDir(name string) bool {
 	return false
 }
 
-func profileFilePaths(dir browser.UserDataDir) []string {
-	var paths []string
-	for _, extractor := range dirExtractors(dir) {
-		for _, source := range extractor.sources {
-			paths = append(paths, source.RelativePaths()...)
-		}
-	}
-	return paths
-}
-
-func hasAnyFile(path string, relativePaths []string) bool {
-	for _, relativePath := range relativePaths {
-		if _, err := os.Stat(filepath.Join(path, filepath.FromSlash(relativePath))); err == nil {
-			return true
-		}
-	}
-	return false
-}
-
-// KeyLocator leaves the run's login keychain to the caller, which adds it to the Locator on macOS.
-func KeyLocator(dir browser.UserDataDir, dirSnapshot snapshot.Snapshot) (masterkey.Locator, error) {
-	platform := dir.Browser.Platform()
-	locator := masterkey.Locator{
-		SecretLabel: platform.SecretLabel, Executable: platform.Executable, ExecutableFallbacks: platform.ExecutableFallbacks, ABE: platform.ABE,
-		PortalAppID: portalAppID(dir.Path, platform.PortalAppID),
-	}
-	path, err := dirSnapshot.Path(localState.RelativePath)
-	switch {
-	case err == nil:
-		locator.LocalState = path
-	case !errors.Is(err, fs.ErrNotExist):
-		return locator, fmt.Errorf("local state: %w", err)
-	}
-	return locator, nil
-}
-
-// portalAppID is the v12 app id for a dir: a Flatpak install's id is fixed by its sandbox, taken from the
-// .var/app/<id>/ path, so it wins outright; otherwise the browser's registered id applies.
-func portalAppID(dirPath, registeredID string) string {
-	if flatpak := flatpakAppID(dirPath); flatpak != "" {
-		return flatpak
-	}
-	return registeredID
-}
-
-// flatpakAppID returns the Flatpak application id in a path like ".../.var/app/<id>/config/...", or "" if absent.
-func flatpakAppID(dirPath string) string {
-	_, after, found := strings.Cut(filepath.ToSlash(dirPath), ".var/app/")
-	if !found {
-		return ""
-	}
-	id, _, _ := strings.Cut(after, "/")
-	return id
-}
-
-// KeySources are the files KeyLocator reads from a snapshot.
-func KeySources() []browser.Source {
-	return []browser.Source{localState}
-}
-
-// ArchiveSources add each profile's marker, by which restore rediscovers the profiles, to the key files.
-func ArchiveSources() []browser.Source {
-	sources := KeySources()
+// SharedFileSpecs belong to no category and go into every archive: each profile's marker, by which restore finds the
+// profiles again, and Local State, as in every archive before.
+func SharedFileSpecs() []browser.FileSpec {
+	specs := []browser.FileSpec{{Paths: []string{localState}, FromUserDataDir: true, Optional: true}}
 	for _, marker := range profileMarkers {
-		sources = append(sources, browser.Source{RelativePath: marker})
+		specs = append(specs, browser.FileSpec{Paths: []string{marker}, Optional: true})
 	}
-	return sources
+	return specs
 }

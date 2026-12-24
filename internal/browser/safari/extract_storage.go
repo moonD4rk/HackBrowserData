@@ -1,11 +1,13 @@
 package safari
 
 import (
+	"context"
 	"database/sql"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
+	"strings"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
@@ -13,15 +15,11 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/textconv"
 )
 
-// Safari 17+ keeps localStorage at <root>/<top-hash>/<frame-hash>/{origin,LocalStorage/localstorage.sqlite3},
-// where root is WebsiteDataStore/<uuid>/Origins or WebsiteData/Default; the hashes differ for third-party storage.
-// The frame origin is reported, since window.localStorage exposes it; the old flat layout is no longer read.
-
+// Safari 17+ keeps one directory per site, named <top-hash>/<frame-hash>, which differ for third-party storage. The old
+// flat layout is no longer read.
 const (
-	webkitOriginFile         = "origin"
-	webkitLocalStorageSubdir = "LocalStorage"
-	webkitLocalStorageDB     = "localstorage.sqlite3"
-	webkitOriginSaltName     = "salt" // HMAC salt sibling of the <hash> dirs; not a data dir
+	originFile       = "origin"
+	localStorageFile = "LocalStorage/localstorage.sqlite3"
 )
 
 // origin file encoding-byte constants (WebCore SecurityOrigin serialization).
@@ -36,58 +34,54 @@ const (
 	originPortExplicitFlag  = 0x01
 )
 
-func extractLocalStorage(root string, out browser.Collector) error {
-	dirs, err := findOriginDataDirs(root)
-	if err != nil {
-		return err
+// newLocalStorageExtractor leaves out the IndexedDB and caches beside each site's localStorage, which can be gigabytes.
+func newLocalStorageExtractor(storeDir string) extractor {
+	return extractor{
+		specs: []browser.FileSpec{
+			{Paths: []string{storeDir + "/*/*/" + originFile}, FromUserDataDir: true, Optional: true},
+			{Paths: []string{storeDir + "/*/*/" + localStorageFile}, FromUserDataDir: true, Optional: true},
+		},
+		extract: extractLocalStorage,
 	}
+}
 
-	for _, originDir := range dirs {
-		origin, err := readOriginFile(filepath.Join(originDir, webkitOriginFile))
-		if err != nil {
-			out.Fail(fmt.Errorf("origin %s: %w", originDir, err))
+// extractLocalStorage reports a site it cannot read, which must not cost the others.
+func extractLocalStorage(ctx context.Context, files []browser.CopiedFile, _ LoginKeychain, out browser.Collector) error {
+	origins := make(map[string]browser.CopiedFile)
+	for _, file := range files {
+		if siteDir, ok := strings.CutSuffix(file.RelativePath, "/"+originFile); ok {
+			origins[siteDir] = file
+		}
+	}
+	for _, file := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		siteDir, ok := strings.CutSuffix(file.RelativePath, "/"+localStorageFile)
+		if !ok {
 			continue
 		}
-		dbPath := filepath.Join(originDir, webkitLocalStorageSubdir, webkitLocalStorageDB)
-		if err := extractOriginStorage(dbPath, origin, out); err != nil {
-			out.Fail(fmt.Errorf("db %s: %w", dbPath, err))
+		origin, ok := origins[siteDir]
+		if !ok {
+			continue
+		}
+		if err := extractSiteStorage(ctx, origin, file, out); err != nil {
+			out.Fail(fmt.Errorf("%s: %w", siteDir, err))
 		}
 	}
 	return nil
 }
 
-// findOriginDataDirs counts only dirs with both an origin file and a localstorage.sqlite3; the salt sibling is skipped.
-func findOriginDataDirs(root string) ([]string, error) {
-	topEntries, err := os.ReadDir(root)
+// extractSiteStorage reports the frame's origin, because window.localStorage exposes that one.
+func extractSiteStorage(ctx context.Context, origin, database browser.CopiedFile, out browser.Collector) error {
+	if err := errors.Join(origin.Err, database.Err); err != nil {
+		return err
+	}
+	url, err := readOriginFile(origin.Path)
 	if err != nil {
-		return nil, fmt.Errorf("read origins root %s: %w", root, err)
+		return err
 	}
-	var out []string
-	for _, top := range topEntries {
-		if !top.IsDir() || top.Name() == webkitOriginSaltName {
-			continue
-		}
-		topPath := filepath.Join(root, top.Name())
-		frameEntries, err := os.ReadDir(topPath)
-		if err != nil {
-			continue
-		}
-		for _, frame := range frameEntries {
-			if !frame.IsDir() {
-				continue
-			}
-			framePath := filepath.Join(topPath, frame.Name())
-			if _, err := os.Stat(filepath.Join(framePath, webkitOriginFile)); err != nil {
-				continue
-			}
-			dbPath := filepath.Join(framePath, webkitLocalStorageSubdir, webkitLocalStorageDB)
-			if _, err := os.Stat(dbPath); err != nil {
-				continue
-			}
-			out = append(out, framePath)
-		}
-	}
-	return out, nil
+	return extractOriginStorage(ctx, database.Path, url, out)
 }
 
 // originEndpoint leaves port 0, the scheme's default, out of the URL.
@@ -101,7 +95,7 @@ type originEndpoint struct {
 func readOriginFile(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("read origin file %s: %w", path, err)
+		return "", fmt.Errorf("read origin file: %w", err)
 	}
 	top, position, topErr := readOriginBlock(data, 0)
 	if topErr != nil {
@@ -179,16 +173,17 @@ func formatOriginURL(endpoint originEndpoint) string {
 	return url
 }
 
-func extractOriginStorage(path, origin string, out browser.Collector) error {
-	// mode=ro without immutable lets SQLite replay the copied -wal, so entries Safari has not checkpointed appear.
-	// ORDER BY key, rowid keeps exports stable across runs and SQLite versions.
-	database, err := sqlitex.Open(path, sqlitex.ReadOnly)
+var errNullKey = errors.New("row with NULL key")
+
+func extractOriginStorage(ctx context.Context, path, origin string, out browser.Collector) error {
+	database, err := sqlitex.Open(path)
 	if err != nil {
-		return fmt.Errorf("open %s: %w", path, err)
+		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(`SELECT key, value FROM ItemTable ORDER BY key, rowid`)
+	// ORDER BY key, rowid keeps exports stable across runs and SQLite versions.
+	rows, err := database.QueryContext(ctx, `SELECT key, value FROM ItemTable ORDER BY key, rowid`)
 	if err != nil {
 		return fmt.Errorf("query ItemTable: %w", err)
 	}
@@ -198,12 +193,12 @@ func extractOriginStorage(path, origin string, out browser.Collector) error {
 		var key sql.NullString
 		var value []byte
 		if err := rows.Scan(&key, &value); err != nil {
-			out.Fail(fmt.Errorf("scan row in %s: %w", path, err))
+			out.Fail(err)
 			continue
 		}
 		if !key.Valid {
 			// NULL keys would collide with empty-string keys in the output, and ItemTable's UNIQUE still allows several.
-			out.Fail(fmt.Errorf("row with NULL key in %s", path))
+			out.Fail(errNullKey)
 			continue
 		}
 		out.Add(&record.LocalStorage{URL: origin, Key: key.String, Value: decodeUTF16LE(value)})

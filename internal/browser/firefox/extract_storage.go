@@ -1,9 +1,8 @@
 package firefox
 
 import (
-	"errors"
+	"context"
 	"fmt"
-	"io/fs"
 	"strings"
 
 	"github.com/golang/snappy"
@@ -31,36 +30,32 @@ const (
 	compressionSnappy = 1
 )
 
-func extractLocalStorage(captured browser.ProfileSnapshot, _ string, out browser.Collector) error {
-	sources, err := captured.Expand(originStorage)
-	if err != nil {
-		return err
-	}
-	for _, source := range sources {
-		path, err := captured.Path(source)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
+// extractLocalStorage reports an origin whose file is unreadable, which must not cost the others.
+func extractLocalStorage(ctx context.Context, files []browser.CopiedFile, _ string, out browser.Collector) error {
+	for _, file := range files {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
+		err := file.Err
 		if err == nil {
-			err = extractOriginStorage(path, out)
+			err = extractStorageFile(ctx, file, out)
 		}
 		if err != nil {
-			out.Fail(fmt.Errorf("%s: %w", source.RelativePath, err))
+			out.Fail(fmt.Errorf("%s: %w", file.RelativePath, err))
 		}
 	}
-
-	path, err := captured.Path(legacyStorage)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return extractLegacyStorage(path, out)
+	return nil
 }
 
-func extractOriginStorage(path string, out browser.Collector) error {
-	database, err := sqlitex.Open(path, sqlitex.JournalOff)
+func extractStorageFile(ctx context.Context, file browser.CopiedFile, out browser.Collector) error {
+	if file.SpecPath == originStorage {
+		return extractOriginStorage(ctx, file.Path, out)
+	}
+	return extractLegacyStorage(ctx, file.Path, out)
+}
+
+func extractOriginStorage(ctx context.Context, path string, out browser.Collector) error {
+	database, err := sqlitex.Open(path)
 	if err != nil {
 		return err
 	}
@@ -68,14 +63,14 @@ func extractOriginStorage(path string, out browser.Collector) error {
 
 	var origin string
 	var schemaVersion int
-	if err := database.QueryRow(originQuery).Scan(&origin, &schemaVersion); err != nil {
+	if err := database.QueryRowContext(ctx, originQuery).Scan(&origin, &schemaVersion); err != nil {
 		return fmt.Errorf("read origin: %w", err)
 	}
 	query := storageQueryV5
 	if schemaVersion < schemaV5 {
 		query = storageQueryV4
 	}
-	rows, err := database.Query(query)
+	rows, err := database.QueryContext(ctx, query)
 	if err != nil {
 		return err
 	}
@@ -123,14 +118,14 @@ func decodeStoredValue(stored []byte, conversion, compression int) (string, erro
 	}
 }
 
-func extractLegacyStorage(path string, out browser.Collector) error {
-	database, err := sqlitex.Open(path, sqlitex.JournalOff)
+func extractLegacyStorage(ctx context.Context, path string, out browser.Collector) error {
+	database, err := sqlitex.Open(path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(legacyStorageQuery)
+	rows, err := database.QueryContext(ctx, legacyStorageQuery)
 	if err != nil {
 		return err
 	}

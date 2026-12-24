@@ -3,6 +3,7 @@ package app
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -149,7 +150,7 @@ func TestUnzipArchive_RejectedArchiveLeavesNothingBehind(t *testing.T) {
 	require.NoError(t, zipWriter.Close())
 	require.NoError(t, file.Close())
 
-	_, err = unzipArchive(archive)
+	_, err = unzipArchive(context.Background(), archive)
 	require.Error(t, err)
 	entries, err := os.ReadDir(tempRoot)
 	require.NoError(t, err)

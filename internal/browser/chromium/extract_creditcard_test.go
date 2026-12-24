@@ -1,11 +1,13 @@
 package chromium
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 
@@ -24,7 +26,7 @@ func TestExtractCreditCards(t *testing.T) {
 	path := setupCreditCardDB(t)
 
 	var out browsertest.Collector
-	err := extractCreditCards(masterkey.Set{}, path, &out)
+	err := extractCreditCards(context.Background(), browser.CopiedFile{Path: path}, masterkey.Set{}, &out)
 	got := browsertest.Collected[record.CreditCard](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)

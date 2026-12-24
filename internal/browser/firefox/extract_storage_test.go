@@ -1,6 +1,7 @@
 package firefox
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
+	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
@@ -29,7 +30,7 @@ func TestExtractLegacyStorage(t *testing.T) {
 	path := setupWebappsDB(t)
 
 	var out browsertest.Collector
-	err := extractLegacyStorage(path, &out)
+	err := extractLegacyStorage(context.Background(), path, &out)
 	got := browsertest.Collected[record.LocalStorage](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -78,16 +79,14 @@ func TestExtractLocalStorage_ReadsEveryOriginOnce(t *testing.T) {
 	require.NoError(t, os.WriteFile(broken, []byte("not a database"), 0o600))
 	archive := createTestDB(t, "ls-archive.sqlite", []string{webappsstore2Schema}, insertWebappsstore("tset.devihcra.:https:443", "plain", "kept"))
 	outdated := createTestDB(t, "webappsstore.sqlite", []string{webappsstore2Schema}, insertWebappsstore("tset.tnerruc.:https:443", "plain", "outdated"))
-	captured := browser.NewProfileSnapshot(browser.UserDataDir{ID: "firefox"}, browser.Profile{RelativePath: "p"}, snapshotOf(t, map[string]string{
-		"p/storage/default/https+++broken.test/ls/data.sqlite":  broken,
-		"p/storage/default/https+++current.test/ls/data.sqlite": current,
-		"p/storage/default/https+++old.test/ls/data.sqlite":     old,
-		"p/storage/ls-archive.sqlite":                           archive,
-		"p/webappsstore.sqlite":                                 outdated,
-	}))
-
-	var out browsertest.Collector
-	require.NoError(t, extractLocalStorage(captured, "", &out))
+	out, err := extract(t, profileDir(t, map[string]string{
+		"storage/default/https+++broken.test/ls/data.sqlite":  broken,
+		"storage/default/https+++current.test/ls/data.sqlite": current,
+		"storage/default/https+++old.test/ls/data.sqlite":     old,
+		"storage/ls-archive.sqlite":                           archive,
+		"webappsstore.sqlite":                                 outdated,
+	}), category.LocalStorage)
+	require.NoError(t, err)
 	assert.Equal(t, []record.LocalStorage{
 		{URL: "https://current.test", Key: "plain", Value: "hello"},
 		{URL: "https://current.test", Key: "long", Value: long},
@@ -95,7 +94,7 @@ func TestExtractLocalStorage_ReadsEveryOriginOnce(t *testing.T) {
 		{URL: "https://old.test", Key: "plain", Value: "café"},
 		{URL: "https://old.test", Key: "long", Value: long},
 		{URL: "https://archived.test:443", Key: "plain", Value: "kept"},
-	}, browsertest.Collected[record.LocalStorage](t, &out))
+	}, browsertest.Collected[record.LocalStorage](t, out))
 	require.Len(t, out.Failures, 2, "a broken origin and an unreadable value cost only themselves")
 	require.ErrorContains(t, out.Failures[0], "https+++broken.test")
 	require.ErrorContains(t, out.Failures[1], "unknown compression type 2")

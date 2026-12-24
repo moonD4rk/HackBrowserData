@@ -1,6 +1,7 @@
 package chromium
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -12,7 +13,8 @@ import (
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
-	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
+	"github.com/moond4rk/hackbrowserdata/internal/category"
+	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 )
 
 // Real Chrome schemas from sqlite3 .schema, so the queries are tested against the columns browsers have.
@@ -181,20 +183,33 @@ func insertCreditCard(name string, month, year int, encNumberHex, nickName, addr
 	)
 }
 
-func testBrowser(name string, userDataDirs ...string) browser.Browser {
-	platform := browser.Platform{UserDataDirPaths: userDataDirs, SecretLabel: "Test Safe Storage"}
-	return browser.Browser{Name: name, DisplayName: name, Base: browser.Chromium, Darwin: platform, Linux: platform, Windows: platform}
+func testBrowser(name string) browser.Browser {
+	return browser.Browser{Name: name, DisplayName: name, Base: browser.Chromium}
 }
 
-func snapshotOf(t *testing.T, files map[string]string) snapshot.Snapshot {
+var defaultProfile = browser.Profile{Name: "Default", RelativePath: "Default"}
+
+// userDataDir installs each fixture under its path relative to a new user data dir of browserName.
+func userDataDir(t *testing.T, browserName string, fixtures map[string]string) browser.UserDataDir {
 	t.Helper()
-	root := t.TempDir()
-	for relativePath, fixturePath := range files {
-		dir := filepath.Join(root, "chrome", filepath.Dir(filepath.FromSlash(relativePath)))
-		require.NoError(t, os.MkdirAll(dir, 0o700))
-		installFile(t, dir, fixturePath, filepath.Base(relativePath))
+	dir := browser.UserDataDir{Browser: testBrowser(browserName), Path: t.TempDir()}
+	for relativePath, fixturePath := range fixtures {
+		parent := filepath.Join(dir.Path, filepath.Dir(filepath.FromSlash(relativePath)))
+		require.NoError(t, os.MkdirAll(parent, 0o700))
+		installFile(t, parent, fixturePath, filepath.Base(relativePath))
 	}
-	return snapshot.Open(root).Snapshot("chrome")
+	return dir
+}
+
+func extract(
+	t *testing.T, dir browser.UserDataDir, profile browser.Profile, dataCategory category.Category, masterKeys masterkey.Set,
+) (*browsertest.Collector, error) {
+	t.Helper()
+	specs, supported := FileSpecs(dir)[dataCategory]
+	require.True(t, supported, dataCategory)
+	var out browsertest.Collector
+	err := Extract(context.Background(), dir, dataCategory, browsertest.FindFiles(t, dir.Path, profile, specs), masterKeys, &out)
+	return &out, err
 }
 
 func installFile(t *testing.T, profileDir, srcPath, dstName string) {

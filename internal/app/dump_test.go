@@ -19,23 +19,23 @@ import (
 func TestValidateDump(t *testing.T) {
 	options, err := ValidateDump(DumpFlags{Browser: " Chrome ", Categories: "cookie, password,cookie", Output: OutputFlags{Format: "csv", Dir: "out"}})
 	require.NoError(t, err)
-	require.Len(t, options.Browsers, 1)
-	assert.Equal(t, "chrome", options.Browsers[0].Name)
+	require.Len(t, options.Search.Browsers, 1)
+	assert.Equal(t, "chrome", options.Search.Browsers[0].Name)
 	assert.Equal(t, []category.Category{category.Cookie, category.Password}, options.Categories, "a repeated category runs once")
 	assert.Equal(t, export.CSV, options.Output.Format)
 	assert.Equal(t, "out", options.Output.Dir)
-	assert.NotEmpty(t, options.HomeDir)
+	assert.NotEmpty(t, options.Search.HomeDir)
 
 	options, err = ValidateDump(DumpFlags{Categories: "all", Output: OutputFlags{Format: "json"}})
 	require.NoError(t, err)
-	assert.Equal(t, browser.Supported(), options.Browsers)
+	assert.Equal(t, browser.Supported(), options.Search.Browsers)
 	assert.Equal(t, category.All(), options.Categories)
 
 	options, err = ValidateDump(DumpFlags{Browser: "firefox, Chrome,firefox", Categories: "all", Output: OutputFlags{Format: "json"}})
 	require.NoError(t, err)
-	require.Len(t, options.Browsers, 2, "a repeated browser runs once")
-	assert.Equal(t, "chrome", options.Browsers[0].Name, "table order, which is output order")
-	assert.Equal(t, "firefox", options.Browsers[1].Name)
+	require.Len(t, options.Search.Browsers, 2, "a repeated browser runs once")
+	assert.Equal(t, "chrome", options.Search.Browsers[0].Name, "table order, which is output order")
+	assert.Equal(t, "firefox", options.Search.Browsers[1].Name)
 }
 
 func TestValidateDump_RejectsBadInput(t *testing.T) {
@@ -65,7 +65,7 @@ func otherOSBrowser(t *testing.T) string {
 	for _, name := range []string{"sogou", "safari"} {
 		namedBrowser, ok := browser.Lookup(name)
 		require.True(t, ok, name)
-		if len(namedBrowser.Platform().UserDataDirPaths) == 0 {
+		if len(namedBrowser.UserDataDirPaths()) == 0 {
 			return name
 		}
 	}
@@ -122,7 +122,7 @@ func TestValidate_ProfilePathNeedsOneBrowser(t *testing.T) {
 			assert.Equal(t, !testCase.accepted, errors.As(err, &flagErr), "%s -b %q", name, testCase.browsers)
 		}
 		if testCase.accepted {
-			kept = []string{dump.ProfilePath, dumpKeys.ProfilePath, archive.ProfilePath, list.ProfilePath}
+			kept = []string{dump.Search.ProfilePath, dumpKeys.Search.ProfilePath, archive.Search.ProfilePath, list.Search.ProfilePath}
 			assert.Equal(t, []string{profilePath, profilePath, profilePath, profilePath}, kept)
 		}
 	}

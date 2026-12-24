@@ -1,6 +1,8 @@
 package chromium
 
 import (
+	"context"
+
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/sqlitex"
@@ -10,14 +12,14 @@ import (
 const downloadQuery = `SELECT target_path, tab_url, total_bytes, start_time, end_time,
 	mime_type FROM downloads`
 
-func extractDownloads(path string, out browser.Collector) error {
+func extractDownloads(ctx context.Context, path string, out browser.Collector) error {
 	database, err := sqlitex.Open(path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(downloadQuery)
+	rows, err := database.QueryContext(ctx, downloadQuery)
 	if err != nil {
 		return err
 	}

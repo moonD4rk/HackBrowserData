@@ -71,7 +71,7 @@ func ValidateRestore(flags RestoreFlags, stdin io.Reader) (RestoreOptions, error
 func Restore(ctx context.Context, options RestoreOptions) (Discovery, Summary, error) {
 	archiveDir := options.DataDir
 	if options.DataZip != "" {
-		unzipped, err := unzipArchive(options.DataZip)
+		unzipped, err := unzipArchive(ctx, options.DataZip)
 		if err != nil {
 			return Discovery{}, Summary{}, err
 		}
@@ -94,12 +94,12 @@ func Restore(ctx context.Context, options RestoreOptions) (Discovery, Summary, e
 }
 
 // unzipArchive extracts into a private temporary directory, rejecting entries that would land outside it.
-func unzipArchive(archivePath string) (string, error) {
+func unzipArchive(ctx context.Context, archivePath string) (string, error) {
 	unzipped, err := os.MkdirTemp("", "hbd-restore-*")
 	if err != nil {
 		return "", fmt.Errorf("extract %s: %w", archivePath, err)
 	}
-	if err := zipfile.Extract(archivePath, unzipped); err != nil {
+	if err := zipfile.Extract(ctx, archivePath, unzipped); err != nil {
 		return "", errors.Join(fmt.Errorf("extract %s: %w", archivePath, err), os.RemoveAll(unzipped))
 	}
 	return unzipped, nil
@@ -196,17 +196,17 @@ func restoredDir(vault masterkey.Vault, id browser.UserDataDirID, path string) (
 		return browser.UserDataDir{}, fmt.Errorf("no %s directory in the copied data", id)
 	}
 	restoredBrowser, vaultKind := vaultBrowser(vault)
-	dir := browser.UserDataDir{ID: id, Browser: restoredBrowser, Path: path, VaultKind: vaultKind}
-	profiles, err := chromium.DiscoverProfiles(dir)
+	if err := chromium.CheckVaultKind(vaultKind); err != nil {
+		return browser.UserDataDir{}, err
+	}
+	dir, err := chromium.FindProfiles(browser.UserDataDir{ID: id, Browser: restoredBrowser, Path: path, VaultKind: vaultKind})
 	if err != nil {
 		return browser.UserDataDir{}, err
 	}
-	dir.Profiles = profiles
-	found := dropEmptyProfiles([]browser.UserDataDir{dir})
-	if len(found) == 0 {
+	if len(dir.Profiles) == 0 {
 		return browser.UserDataDir{}, fmt.Errorf("found no profiles under %s", path)
 	}
-	return found[0], nil
+	return dir, nil
 }
 
 func vaultBrowserNames(vaults []masterkey.Vault) string {

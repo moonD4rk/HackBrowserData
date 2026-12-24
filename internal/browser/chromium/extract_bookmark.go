@@ -1,9 +1,9 @@
 package chromium
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/tidwall/gjson"
 
@@ -14,23 +14,22 @@ import (
 )
 
 // extractBookmarks reads a plain file, which needs no key, or the encrypted one of a profile that keeps only that.
-func extractBookmarks(masterKeys masterkey.Set, path string, out browser.Collector) error {
-	data, err := os.ReadFile(path)
+func extractBookmarks(_ context.Context, file browser.CopiedFile, masterKeys masterkey.Set, out browser.Collector) error {
+	data, err := os.ReadFile(file.Path)
 	if err != nil {
 		return err
 	}
-	name := filepath.Base(path)
-	if name == encryptedBookmarks.RelativePath || name == encryptedAccountBookmarks.RelativePath {
+	if file.Encrypted {
 		// With no key, decryptValue still tries the empty password, whose rare garbage would read as a damaged file.
 		if len(masterKeys) == 0 {
-			return fmt.Errorf("%s: %w", name, ErrNoMasterKey)
+			return fmt.Errorf("%s: %w", file.SpecPath, ErrNoMasterKey)
 		}
 		if data, err = decryptValue(masterKeys, data); err != nil {
-			return fmt.Errorf("decrypt %s: %w", name, err)
+			return fmt.Errorf("decrypt %s: %w", file.SpecPath, err)
 		}
 	}
 	walkBookmarkRoots(data, out)
-	return browser.CheckJSON(path, data)
+	return browser.CheckJSON(file.Path, data)
 }
 
 func walkBookmarkRoots(data []byte, out browser.Collector) {

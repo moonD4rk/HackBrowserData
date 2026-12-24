@@ -1,6 +1,8 @@
 package firefox
 
 import (
+	"context"
+
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 	"github.com/moond4rk/hackbrowserdata/internal/sqlitex"
@@ -10,14 +12,14 @@ import (
 const historyQuery = `SELECT url, COALESCE(last_visit_date, 0),
 	COALESCE(title, ''), visit_count FROM moz_places`
 
-func extractHistory(path string, out browser.Collector) error {
-	database, err := sqlitex.Open(path, sqlitex.JournalOff)
+func extractHistory(ctx context.Context, path string, out browser.Collector) error {
+	database, err := sqlitex.Open(path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(historyQuery)
+	rows, err := database.QueryContext(ctx, historyQuery)
 	if err != nil {
 		return err
 	}

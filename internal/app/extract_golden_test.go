@@ -23,7 +23,7 @@ func TestExtractGolden(t *testing.T) {
 		namedBrowser, ok := browser.Lookup(fixture.Name)
 		require.True(t, ok, fixture.Name)
 		require.Equal(t, fixture.DisplayName, namedBrowser.DisplayName, "records carry the table's display name")
-		browsertest.WriteChromiumUserDataDir(t, filepath.Join(home, filepath.FromSlash(namedBrowser.Platform().UserDataDirPaths[0])), fixture.Name)
+		browsertest.WriteChromiumUserDataDir(t, filepath.Join(home, filepath.FromSlash(namedBrowser.UserDataDirPaths()[0])), fixture.Name)
 		keys[browser.UserDataDirID(fixture.Name)] = browsertest.ChromiumKeys
 	}
 
@@ -36,7 +36,7 @@ func TestExtractGoldenFirefox(t *testing.T) {
 	home := t.TempDir()
 	firefoxBrowser, ok := browser.Lookup("firefox")
 	require.True(t, ok)
-	browsertest.WriteFirefoxUserDataDir(t, filepath.Join(home, filepath.FromSlash(firefoxBrowser.Platform().UserDataDirPaths[0])))
+	browsertest.WriteFirefoxUserDataDir(t, filepath.Join(home, filepath.FromSlash(firefoxBrowser.UserDataDirPaths()[0])))
 
 	assertExtractGoldens(t, "extract-firefox", func(t *testing.T, format string) string {
 		return extractGoldenRun(t, home, nil, format)
@@ -62,7 +62,9 @@ func extractGoldenRun(t *testing.T, home string, keys map[browser.UserDataDirID]
 	options, err := ValidateDump(flags)
 	require.NoError(t, err)
 
-	discovery := discover(context.Background(), options.Browsers, browser.DiscoverOptions{HomeDir: home})
+	options.Search.HomeDir = home
+	discovery, err := discover(context.Background(), options.Search)
+	require.NoError(t, err)
 	fromFixture := runner{keySource: keyFileKeys(keys)}
 	summary, err := fromFixture.export(context.Background(), discovery, options.Categories, options.Output)
 	require.NoError(t, err)

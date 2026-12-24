@@ -1,6 +1,7 @@
 package firefox
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,7 +25,7 @@ func TestExtractDownloads(t *testing.T) {
 	path := setupMozDownloadDB(t)
 
 	var out browsertest.Collector
-	err := extractDownloads(path, &out)
+	err := extractDownloads(context.Background(), path, &out)
 	got := browsertest.Collected[record.Download](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)

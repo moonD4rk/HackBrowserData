@@ -1,11 +1,13 @@
 package firefox
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 func TestReadKey4DB(t *testing.T) {
@@ -19,7 +21,7 @@ func TestReadKey4DB(t *testing.T) {
 		`INSERT INTO nssPrivate (a11, a102) VALUES (x'feedface', x'12345678')`,
 	)
 
-	key4, err := readKey4DB(path)
+	key4, err := readKey4DB(context.Background(), path)
 	require.NoError(t, err)
 
 	assert.Equal(t, []byte{0xaa, 0xbb, 0xcc, 0xdd}, key4.globalSalt)
@@ -43,7 +45,7 @@ func TestReadKey4DB_EmptyNssPrivate(t *testing.T) {
 		`INSERT INTO metaData (id, item1, item2) VALUES ('password', x'aa', x'bb')`,
 	)
 
-	_, err := readKey4DB(path)
+	_, err := readKey4DB(context.Background(), path)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "empty")
 }
@@ -55,7 +57,7 @@ func TestSampleEncryptedLogins(t *testing.T) {
 		{"encryptedUsername":"dGVzdA==","encryptedPassword":"cGFzcw=="}
 	]}`)
 
-	samples := sampleEncryptedLogins(raw)
+	samples := sampleEncryptedLogins(gjson.GetBytes(raw, "logins").Array())
 	require.Len(t, samples, 2) // second entry skipped (invalid base64)
 	assert.Equal(t, []byte("test"), samples[0].username)
 	assert.Equal(t, []byte("pass"), samples[0].password)

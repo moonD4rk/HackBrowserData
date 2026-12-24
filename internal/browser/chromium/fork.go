@@ -1,6 +1,8 @@
 package chromium
 
 import (
+	"fmt"
+
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 )
@@ -61,9 +63,12 @@ func findForkByVaultKind(vaultKind string) (fork, bool) {
 	return fork{}, false
 }
 
-func isKnownVaultKind(vaultKind string) bool {
-	_, ok := findForkByVaultKind(vaultKind)
-	return ok || vaultKind == vaultKindChromium
+// CheckVaultKind fails on an on-disk format this build does not know, so its files are never read as another one's.
+func CheckVaultKind(vaultKind string) error {
+	if _, ok := findForkByVaultKind(vaultKind); !ok && vaultKind != vaultKindChromium {
+		return fmt.Errorf("unknown vault kind %q", vaultKind)
+	}
+	return nil
 }
 
 // VaultKind names a vault's on-disk format, so a reader without the browser in its table still picks its files.

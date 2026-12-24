@@ -2,57 +2,98 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
-	"github.com/moond4rk/hackbrowserdata/internal/category"
 )
 
-// Discovery keeps a failure per browser whose data could not be read, so it is reported, not taken as absence.
+// Discovery keeps a failure per user data dir that could not be read, so it is reported, not taken as absence.
 type Discovery struct {
 	Dirs        []browser.UserDataDir
 	DirFailures []DirFailure
 }
 
-func discover(ctx context.Context, browsers []browser.Browser, options browser.DiscoverOptions) Discovery {
+// SearchOptions is where a command looks for browsers.
+type SearchOptions struct {
+	Browsers    []browser.Browser
+	HomeDir     string
+	ProfilePath string // -p: a profile, or a user data dir, of the one browser in Browsers; "" searches HomeDir
+}
+
+// discover fails only on a ProfilePath it cannot resolve, and on a stopped run.
+func discover(ctx context.Context, search SearchOptions) (Discovery, error) {
+	if search.ProfilePath != "" {
+		return discoverPath(ctx, search.Browsers[0], search.ProfilePath)
+	}
 	var discovery Discovery
-	for _, targetBrowser := range browsers {
-		dirs, err := discoverBrowser(ctx, targetBrowser, options)
-		discovery.Dirs = append(discovery.Dirs, dropEmptyProfiles(dirs)...)
+	for _, targetBrowser := range search.Browsers {
+		dirs, err := targetBrowser.FindUserDataDirs(search.HomeDir)
 		if err != nil {
-			discovery.DirFailures = append(discovery.DirFailures, DirFailure{DirID: targetBrowser.UserDataDirID(0), Err: err})
-		}
-	}
-	return discovery
-}
-
-// dropEmptyProfiles drops profiles holding no file any category reads, such as a bare Preferences, and a dir left with
-// none. It keeps an unreadable profile, so the failure is reported.
-func dropEmptyProfiles(dirs []browser.UserDataDir) []browser.UserDataDir {
-	var kept []browser.UserDataDir
-	for _, dir := range dirs {
-		var profiles []browser.Profile
-		for _, profile := range dir.Profiles {
-			if hasData(dir, profile) {
-				profiles = append(profiles, profile)
-			}
-		}
-		if len(profiles) > 0 {
-			dir.Profiles = profiles
-			kept = append(kept, dir)
-		}
-	}
-	return kept
-}
-
-func hasData(dir browser.UserDataDir, profile browser.Profile) bool {
-	for _, dataCategory := range category.All() {
-		sources, _ := lookupSources(dir, profile, dataCategory)
-		if len(sources) == 0 {
+			discovery.fail(targetBrowser.UserDataDirID(0), err)
 			continue
 		}
-		if _, ok, err := locate(dir, profile, sources); ok || err != nil {
-			return true
+		for _, dir := range dirs {
+			withProfiles, err := findProfiles(ctx, dir)
+			if err != nil {
+				discovery.fail(dir.ID, err)
+				continue
+			}
+			discovery.add(withProfiles)
 		}
 	}
-	return false
+	if err := ctx.Err(); err != nil {
+		return Discovery{}, fmt.Errorf("run stopped: %w", err)
+	}
+	return discovery, nil
+}
+
+// discoverPath takes the path of one profile, or of a user data dir for all of its profiles.
+func discoverPath(ctx context.Context, targetBrowser browser.Browser, path string) (Discovery, error) {
+	absolutePath, err := filepath.Abs(path)
+	if err != nil {
+		return Discovery{}, fmt.Errorf("profile path: %w", err)
+	}
+	var discovery Discovery
+	dir, err := findUserDataDir(ctx, targetBrowser, absolutePath)
+	if err != nil {
+		discovery.fail(targetBrowser.UserDataDirID(0), err)
+		return discovery, nil
+	}
+	discovery.add(dir)
+	return discovery, nil
+}
+
+// checkDir says why path is no directory to read from or write into.
+func checkDir(path string) error {
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%s does not exist", path)
+	case err != nil:
+		return err
+	case !info.IsDir():
+		return fmt.Errorf("%s is not a directory", path)
+	}
+	return nil
+}
+
+// add leaves out a dir without a profile, and reports one whose profiles could not all be read.
+func (d *Discovery) add(dir browser.UserDataDir) {
+	if dir.ProfilesErr != nil {
+		d.fail(dir.ID, dir.ProfilesErr)
+	}
+	if len(dir.Profiles) > 0 {
+		d.Dirs = append(d.Dirs, dir)
+	}
+}
+
+// fail leaves out a dir that is gone.
+func (d *Discovery) fail(id browser.UserDataDirID, err error) {
+	if !errors.Is(err, fs.ErrNotExist) {
+		d.DirFailures = append(d.DirFailures, DirFailure{DirID: id, Err: err})
+	}
 }

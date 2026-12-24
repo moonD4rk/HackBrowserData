@@ -2,6 +2,7 @@ package chromium
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"fmt"
 
@@ -16,14 +17,14 @@ const cookieQuery = `SELECT name, encrypted_value, host_key, path,
 	creation_utc, expires_utc, is_secure, is_httponly,
 	has_expires, is_persistent, samesite FROM cookies`
 
-func extractCookies(masterKeys masterkey.Set, path string, out browser.Collector) error {
-	database, err := sqlitex.Open(path)
+func extractCookies(ctx context.Context, file browser.CopiedFile, masterKeys masterkey.Set, out browser.Collector) error {
+	database, err := sqlitex.Open(file.Path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(cookieQuery)
+	rows, err := database.QueryContext(ctx, cookieQuery)
 	if err != nil {
 		return err
 	}

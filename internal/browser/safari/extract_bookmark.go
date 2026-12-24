@@ -1,6 +1,7 @@
 package safari
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"time"
@@ -28,7 +29,7 @@ const (
 	bookmarkTypeList = "WebBookmarkTypeList"
 )
 
-func extractBookmarks(path string, out browser.Collector) error {
+func extractBookmarks(_ context.Context, path string, out browser.Collector) error {
 	file, err := os.Open(path)
 	if err != nil {
 		return fmt.Errorf("open bookmarks: %w", err)

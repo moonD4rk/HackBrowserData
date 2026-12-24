@@ -1,6 +1,7 @@
 package firefox
 
 import (
+	"context"
 	"strings"
 
 	"github.com/tidwall/gjson"
@@ -15,14 +16,14 @@ const downloadQuery = `SELECT place_id, GROUP_CONCAT(content), url, dateAdded
 	FROM (SELECT * FROM moz_annos INNER JOIN moz_places ON moz_annos.place_id=moz_places.id)
 	t GROUP BY place_id`
 
-func extractDownloads(path string, out browser.Collector) error {
-	database, err := sqlitex.Open(path, sqlitex.JournalOff)
+func extractDownloads(ctx context.Context, path string, out browser.Collector) error {
+	database, err := sqlitex.Open(path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(downloadQuery)
+	rows, err := database.QueryContext(ctx, downloadQuery)
 	if err != nil {
 		return err
 	}

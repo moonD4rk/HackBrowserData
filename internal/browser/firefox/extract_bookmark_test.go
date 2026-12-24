@@ -1,6 +1,7 @@
 package firefox
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func TestExtractBookmarks(t *testing.T) {
 	path := setupMozBookmarkDB(t)
 
 	var out browsertest.Collector
-	err := extractBookmarks(path, &out)
+	err := extractBookmarks(context.Background(), path, &out)
 	got := browsertest.Collected[record.Bookmark](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -56,7 +57,7 @@ func TestExtractBookmarks_FolderTypeAndIDFromTheTree(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	require.NoError(t, extractBookmarks(path, &out))
+	require.NoError(t, extractBookmarks(context.Background(), path, &out))
 	byID := map[int64]record.Bookmark{}
 	for _, bookmark := range browsertest.Collected[record.Bookmark](t, &out) {
 		byID[bookmark.ID] = bookmark

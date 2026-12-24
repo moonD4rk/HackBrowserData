@@ -1,12 +1,14 @@
 package chromium
 
 import (
+	"context"
 	"crypto/sha256"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 
@@ -25,7 +27,7 @@ func TestExtractCookies(t *testing.T) {
 	path := setupCookieDB(t)
 
 	var out browsertest.Collector
-	err := extractCookies(masterkey.Set{}, path, &out)
+	err := extractCookies(context.Background(), browser.CopiedFile{Path: path}, masterkey.Set{}, &out)
 	got := browsertest.Collected[record.Cookie](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -52,7 +54,7 @@ func TestExtractCookies_UndecryptableValueStillListed(t *testing.T) {
 		insertCookie("SID", ".enc.com", "/", "763130deadbeef", 13350000000000000, 13360000000000000, 1, 1))
 
 	var out browsertest.Collector
-	require.NoError(t, extractCookies(masterkey.Set{}, path, &out))
+	require.NoError(t, extractCookies(context.Background(), browser.CopiedFile{Path: path}, masterkey.Set{}, &out))
 	got := browsertest.Collected[record.Cookie](t, &out)
 	require.Len(t, got, 1)
 	assert.Equal(t, "SID", got[0].Name)

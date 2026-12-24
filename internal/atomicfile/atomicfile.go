@@ -4,31 +4,49 @@ package atomicfile
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 )
 
-// Write renames a finished temp file into place, so path is never partial and a failure keeps the old file.
-func Write(path string, write func(io.Writer) error) (err error) {
+// File is written under a temporary name beside its path; Commit moves it there.
+type File struct {
+	path      string
+	temporary *os.File
+	committed bool
+}
+
+// Create leaves a file that is already at path as it is until Commit.
+func Create(path string) (*File, error) {
 	// CreateTemp makes a new 0600 file under an unpredictable name, so a planted file or symlink is never written through.
 	temporary, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
-		return fmt.Errorf("create %s: %w", path, err)
+		return nil, fmt.Errorf("create %s: %w", path, err)
 	}
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, os.Remove(temporary.Name()))
-		}
-	}()
-	if err := write(temporary); err != nil {
-		return errors.Join(err, temporary.Close())
+	return &File{path: path, temporary: temporary}, nil
+}
+
+func (f *File) Write(data []byte) (int, error) { return f.temporary.Write(data) }
+
+func (f *File) Commit() error {
+	// Without Sync, a power cut soon after the rename can leave path empty.
+	if err := errors.Join(f.temporary.Sync(), f.temporary.Close()); err != nil {
+		return fmt.Errorf("finish %s: %w", f.path, err)
 	}
-	if err := temporary.Close(); err != nil {
-		return fmt.Errorf("finish %s: %w", path, err)
+	if err := os.Rename(f.temporary.Name(), f.path); err != nil {
+		return fmt.Errorf("move %s into place: %w", f.path, err)
 	}
-	if err := os.Rename(temporary.Name(), path); err != nil {
-		return fmt.Errorf("move %s into place: %w", path, err)
-	}
+	f.committed = true
 	return nil
+}
+
+// Close removes a file that was not committed; after Commit it does nothing, so every caller can defer it.
+func (f *File) Close() error {
+	if f.committed {
+		return nil
+	}
+	err := f.temporary.Close()
+	if errors.Is(err, os.ErrClosed) {
+		err = nil // a Commit that failed later has closed it
+	}
+	return errors.Join(err, os.Remove(f.temporary.Name()))
 }

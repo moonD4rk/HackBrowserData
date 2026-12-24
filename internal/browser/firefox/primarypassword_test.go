@@ -2,12 +2,15 @@ package firefox
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/crypto"
@@ -70,15 +73,18 @@ func TestRetrieveMasterKey_PrimaryPassword(t *testing.T) {
 	password := []byte("hunter2")
 	masterKey := []byte("firefox-pw-master-key-24")
 	browsertest.WriteFirefoxPrimaryPasswordProfile(t, dir, globalSalt, password, [][]byte{masterKey})
-	key4, logins := filepath.Join(dir, "key4.db"), filepath.Join(dir, "logins.json")
+	key4 := filepath.Join(dir, "key4.db")
+	data, err := os.ReadFile(filepath.Join(dir, "logins.json"))
+	require.NoError(t, err)
+	logins := gjson.GetBytes(data, "logins").Array()
 
-	got, err := retrieveMasterKey(key4, logins, password)
+	got, err := retrieveMasterKey(context.Background(), key4, logins, password)
 	require.NoError(t, err)
 	assert.Equal(t, masterKey, got, "the right password recovers the master key")
 
-	_, err = retrieveMasterKey(key4, logins, nil)
+	_, err = retrieveMasterKey(context.Background(), key4, logins, nil)
 	require.ErrorIs(t, err, errPrimaryPasswordRequired, "a protected profile with no password asks for one")
 
-	_, err = retrieveMasterKey(key4, logins, []byte("wrong"))
+	_, err = retrieveMasterKey(context.Background(), key4, logins, []byte("wrong"))
 	require.ErrorIs(t, err, errPrimaryPasswordWrong, "a wrong password is reported as wrong")
 }

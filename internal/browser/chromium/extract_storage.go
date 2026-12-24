@@ -2,12 +2,13 @@ package chromium
 
 import (
 	"bytes"
+	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/opt"
+	"github.com/syndtr/goleveldb/leveldb/util"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
@@ -27,10 +28,7 @@ const (
 // readOnly keeps the open from replaying the journal into new files in the copy, a write that can fail on Windows.
 var readOnly = &opt.Options{ReadOnly: true}
 
-func extractLocalStorage(path string, out browser.Collector) error {
-	if _, err := os.Stat(path); err != nil {
-		return fmt.Errorf("leveldb path %q: %w", path, err)
-	}
+func extractLocalStorage(ctx context.Context, path string, out browser.Collector) error {
 	database, err := leveldb.OpenFile(path, readOnly)
 	if err != nil {
 		return err
@@ -41,6 +39,9 @@ func extractLocalStorage(path string, out browser.Collector) error {
 	defer cursor.Release()
 
 	for cursor.Next() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		entry, ok := parseLocalStorageEntry(cursor.Key(), cursor.Value())
 		if !ok {
 			continue
@@ -118,10 +119,7 @@ func decodeLocalStorageValue(value []byte) string {
 }
 
 // extractSessionStorage joins namespace-<guid>-<origin> -> map_id with map-<map_id>-<key> -> UTF-16 LE value.
-func extractSessionStorage(path string, out browser.Collector) error {
-	if _, err := os.Stat(path); err != nil {
-		return fmt.Errorf("leveldb path %q: %w", path, err)
-	}
+func extractSessionStorage(ctx context.Context, path string, out browser.Collector) error {
 	database, err := leveldb.OpenFile(path, readOnly)
 	if err != nil {
 		return err
@@ -129,35 +127,29 @@ func extractSessionStorage(path string, out browser.Collector) error {
 	defer database.Close()
 
 	originByMapID := make(map[string]string)
-	namespaceCursor := database.NewIterator(nil, nil)
+	namespaceCursor := database.NewIterator(util.BytesPrefix([]byte("namespace-")), nil)
+	defer namespaceCursor.Release()
 	for namespaceCursor.Next() {
-		key := string(namespaceCursor.Key())
-		if !strings.HasPrefix(key, "namespace-") {
-			continue
-		}
 		// Namespace GUIDs use underscores, so the first -https://, -http://, or -chrome:// starts the origin.
-		origin := extractNamespaceOrigin(key)
+		origin := extractNamespaceOrigin(string(namespaceCursor.Key()))
 		if origin == "" {
 			continue
 		}
 		mapID := string(namespaceCursor.Value())
 		originByMapID[mapID] = origin
 	}
-	namespaceCursor.Release()
 	if err := namespaceCursor.Error(); err != nil {
 		return fmt.Errorf("read namespace entries: %w", err)
 	}
 
-	mapCursor := database.NewIterator(nil, nil)
-	defer mapCursor.Release()
-
 	mapPrefix := []byte("map-")
+	mapCursor := database.NewIterator(util.BytesPrefix(mapPrefix), nil)
+	defer mapCursor.Release()
 	for mapCursor.Next() {
-		key := mapCursor.Key()
-		if !bytes.HasPrefix(key, mapPrefix) {
-			continue
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		rest := key[len(mapPrefix):] // "<map_id>-<key_name>"
+		rest := mapCursor.Key()[len(mapPrefix):] // "<map_id>-<key_name>"
 		separatorIndex := bytes.IndexByte(rest, '-')
 		if separatorIndex < 0 {
 			continue

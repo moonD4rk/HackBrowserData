@@ -1,6 +1,8 @@
 package firefox
 
 import (
+	"context"
+	"io/fs"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,8 +23,39 @@ func TestExtractors_CoverFirefoxCategories(t *testing.T) {
 		}
 		if assert.Truef(t, ok, "no extractor for %s", dataCategory) {
 			assert.NotNil(t, extractor.extract, dataCategory)
-			assert.NotEmpty(t, extractor.sources, dataCategory)
+			assert.NotEmpty(t, extractor.specs, dataCategory)
 		}
+	}
+}
+
+// TestExtractors_FailedCopyIsReported hands each extractor a file without a copy, which must not pass for an empty one.
+func TestExtractors_FailedCopyIsReported(t *testing.T) {
+	for dataCategory, extractor := range extractors {
+		failed := browser.CopiedFile{FoundFile: browser.FoundFile{SpecPath: extractor.specs[0].Paths[0]}, Err: fs.ErrPermission}
+		var out browsertest.Collector
+		err := Extract(context.Background(), dataCategory, []browser.CopiedFile{failed}, "", &out)
+		if dataCategory == category.LocalStorage {
+			require.Len(t, out.Failures, 1, "one origin costs only itself")
+			err = out.Failures[0]
+		}
+		assert.ErrorIs(t, err, fs.ErrPermission, dataCategory)
+	}
+}
+
+// TestExtractors_StopWhenCancelled guards a fixed bug: Ctrl-C had to wait until a large database was read to its end.
+func TestExtractors_StopWhenCancelled(t *testing.T) {
+	userData := t.TempDir()
+	browsertest.WriteFirefoxUserDataDir(t, userData)
+	profile := browser.Profile{RelativePath: "abcd1234.default-release"}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, dataCategory := range []category.Category{
+		category.Cookie, category.History, category.Bookmark, category.Download, category.LocalStorage,
+	} {
+		files := browsertest.FindFiles(t, userData, profile, extractors[dataCategory].specs)
+		var out browsertest.Collector
+		require.ErrorIs(t, Extract(ctx, dataCategory, files, "", &out), context.Canceled, dataCategory)
+		assert.Empty(t, out.Records, dataCategory)
 	}
 }
 
@@ -43,29 +76,10 @@ func TestExtractors_DamagedJSONIsAnError(t *testing.T) {
 			content: `{"addons": [{"id": "a@a.test", "location": "app-profile"}, {"id": "b@`,
 		},
 	} {
-		captured := profileP(snapshotOf(t, map[string]string{"p/" + damaged.name: createTestJSON(t, damaged.name, damaged.content)}))
-		var out browsertest.Collector
-		require.ErrorContains(t, Extract(captured, "", damaged.dataCategory, &out), damaged.name+": not valid JSON")
+		fixture := createTestJSON(t, damaged.name, damaged.content)
+		out, err := extract(t, profileDir(t, map[string]string{damaged.name: fixture}), damaged.dataCategory)
+		require.ErrorContains(t, err, damaged.name+": not valid JSON")
 		require.NotEmpty(t, out.Records, damaged.name)
 		assert.Equal(t, damaged.wantFirst, out.Records[0], damaged.name)
-	}
-}
-
-// TestExtractors_EachProfileReadsItsOwnFiles reads one snapshot shared by every profile; each must get its own files.
-func TestExtractors_EachProfileReadsItsOwnFiles(t *testing.T) {
-	dirSnapshot := snapshotOf(t, map[string]string{
-		"a.default/places.sqlite": createTestDB(t, "places.sqlite", []string{mozPlacesSchema},
-			insertMozPlace(1, "https://home.example", "Home", 1, 1700000000000000)),
-		"b.work/places.sqlite": createTestDB(t, "places.sqlite", []string{mozPlacesSchema},
-			insertMozPlace(1, "https://work.example", "Work", 1, 1700000000000000)),
-	})
-	dir := browser.UserDataDir{Browser: testBrowser()}
-	want := map[string]string{"a.default": "Home", "b.work": "Work"}
-	for _, profile := range []browser.Profile{{Name: "a.default", RelativePath: "a.default"}, {Name: "b.work", RelativePath: "b.work"}} {
-		var out browsertest.Collector
-		require.NoError(t, Extract(browser.NewProfileSnapshot(dir, profile, dirSnapshot), "", category.History, &out))
-		got := browsertest.Collected[record.History](t, &out)
-		require.Len(t, got, 1, profile.Name)
-		assert.Equal(t, want[profile.Name], got[0].Title, profile.Name)
 	}
 }

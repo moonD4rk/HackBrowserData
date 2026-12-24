@@ -2,6 +2,7 @@ package chromium
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha1"
 	"errors"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
@@ -105,7 +107,7 @@ func TestExtractYandexPasswords(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	err := extractYandexPasswords(masterkey.Set{masterkey.V10: masterKey}, path, &out)
+	err := extractYandexPasswords(context.Background(), browser.CopiedFile{Path: path}, masterkey.Set{masterkey.V10: masterKey}, &out)
 	got := browsertest.Collected[record.Login](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -131,7 +133,7 @@ func TestExtractYandexPasswords_MasterPasswordKeepsTheLogins(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	require.NoError(t, extractYandexPasswords(masterkey.Set{masterkey.V10: masterKey}, path, &out))
+	require.NoError(t, extractYandexPasswords(context.Background(), browser.CopiedFile{Path: path}, masterkey.Set{masterkey.V10: masterKey}, &out))
 	logins := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, logins, 1)
 	assert.Equal(t, "alice", logins[0].Username)
@@ -149,7 +151,7 @@ func TestExtractYandexPasswords_WithoutAKeyKeepsTheLogins(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	require.NoError(t, extractYandexPasswords(nil, path, &out))
+	require.NoError(t, extractYandexPasswords(context.Background(), browser.CopiedFile{Path: path}, nil, &out))
 	logins := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, logins, 2)
 	for _, login := range logins {
@@ -172,7 +174,7 @@ func TestExtractYandexPasswords_WrongMasterKey(t *testing.T) {
 
 	// A wrong master key fails at the intermediate step, so the login exports without its password.
 	var out browsertest.Collector
-	require.NoError(t, extractYandexPasswords(masterkey.Set{masterkey.V10: wrongKey}, path, &out))
+	require.NoError(t, extractYandexPasswords(context.Background(), browser.CopiedFile{Path: path}, masterkey.Set{masterkey.V10: wrongKey}, &out))
 	logins := browsertest.Collected[record.Login](t, &out)
 	require.Len(t, logins, 1)
 	assert.Empty(t, logins[0].Password)
@@ -225,7 +227,7 @@ func TestExtractYandexCreditCards(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	err := extractYandexCreditCards(masterkey.Set{masterkey.V10: masterKey}, path, &out)
+	err := extractYandexCreditCards(context.Background(), browser.CopiedFile{Path: path}, masterkey.Set{masterkey.V10: masterKey}, &out)
 	got := browsertest.Collected[record.CreditCard](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -261,7 +263,7 @@ func TestExtractYandexCreditCards_WrongMasterKey(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	require.NoError(t, extractYandexCreditCards(masterkey.Set{masterkey.V10: wrongKey}, path, &out))
+	require.NoError(t, extractYandexCreditCards(context.Background(), browser.CopiedFile{Path: path}, masterkey.Set{masterkey.V10: wrongKey}, &out))
 	cards := browsertest.Collected[record.CreditCard](t, &out)
 	require.Len(t, cards, 1, "the card exports without its number")
 	assert.Equal(t, "g1", cards[0].GUID)
@@ -280,6 +282,6 @@ func TestYandexCardAAD(t *testing.T) {
 func TestExtractYandexPasswords_EmptyTableNeedsNoKey(t *testing.T) {
 	path := setupYandexPasswordDB(t, bytes.Repeat([]byte{0x11}, 32), bytes.Repeat([]byte{0x22}, 32), false)
 	var out browsertest.Collector
-	require.NoError(t, extractYandexPasswords(nil, path, &out))
+	require.NoError(t, extractYandexPasswords(context.Background(), browser.CopiedFile{Path: path}, nil, &out))
 	assert.Empty(t, out.Failures, "a table without rows loads no data key, so a missing master key fails nothing")
 }

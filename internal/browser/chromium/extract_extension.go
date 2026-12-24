@@ -1,8 +1,8 @@
 package chromium
 
 import (
+	"context"
 	"errors"
-	"io/fs"
 	"os"
 
 	"github.com/tidwall/gjson"
@@ -29,17 +29,13 @@ const (
 // newExtensionExtractor takes the settings keys the extension list may sit under, since forks such as Opera move it.
 // It falls back to Preferences, where Linux builds and forks such as 360 keep the list.
 func newExtensionExtractor(settingsKeys ...string) extractor {
-	sources := []browser.Source{securePreferences, preferences}
 	return extractor{
-		sources: sources,
-		extract: func(captured browser.ProfileSnapshot, _ masterkey.Set, out browser.Collector) error {
-			for _, source := range sources {
-				path, err := captured.Path(source)
-				if errors.Is(err, fs.ErrNotExist) {
-					continue
-				}
+		specs: []browser.FileSpec{securePreferences, preferences},
+		extract: func(_ context.Context, files []browser.CopiedFile, _ masterkey.Set, out browser.Collector) error {
+			for _, file := range files {
+				err := file.Err
 				if err == nil {
-					err = extractExtensions(path, settingsKeys, out)
+					err = extractExtensions(file.Path, settingsKeys, out)
 				}
 				if !errors.Is(err, errNoExtensionList) {
 					return err

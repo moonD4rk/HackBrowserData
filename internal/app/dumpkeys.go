@@ -9,7 +9,6 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/keychain"
 	"github.com/moond4rk/hackbrowserdata/internal/log"
 	"github.com/moond4rk/hackbrowserdata/internal/masterkey"
-	"github.com/moond4rk/hackbrowserdata/internal/snapshot"
 	"github.com/moond4rk/hackbrowserdata/internal/sudo"
 )
 
@@ -21,22 +20,16 @@ type DumpKeysFlags struct {
 }
 
 type DumpKeysOptions struct {
-	Browsers    []browser.Browser
-	ProfilePath string // -p, for the one browser in Browsers; "" when not given
-	HomeDir     string
-	OutputPath  string     // "" writes the key file to stdout
-	Owner       *sudo.User // who ran sudo and is given the key file; nil outside sudo
+	Search     SearchOptions
+	OutputPath string     // "" writes the key file to stdout
+	Owner      *sudo.User // who ran sudo and is given the key file; nil outside sudo
 	// KeychainPasswordFunc is set by the caller once ValidateDumpKeys passes. It runs when the macOS login keychain first
 	// opens; "" leaves it locked. Other systems ignore it.
 	KeychainPasswordFunc keychain.PasswordFunc
 }
 
 func ValidateDumpKeys(flags DumpKeysFlags) (DumpKeysOptions, error) {
-	browsers, err := parseBrowsers(flags.Browser)
-	if err != nil {
-		return DumpKeysOptions{}, err
-	}
-	profilePath, err := parseProfilePath(browsers, flags.ProfilePath)
+	search, err := parseSearch(flags.Browser, flags.ProfilePath)
 	if err != nil {
 		return DumpKeysOptions{}, err
 	}
@@ -45,13 +38,7 @@ func ValidateDumpKeys(flags DumpKeysFlags) (DumpKeysOptions, error) {
 			return DumpKeysOptions{}, err
 		}
 	}
-	home, err := homeDir()
-	if err != nil {
-		return DumpKeysOptions{}, err
-	}
-	return DumpKeysOptions{
-		Browsers: browsers, ProfilePath: profilePath, HomeDir: home, OutputPath: flags.OutputPath, Owner: sudo.Invoker(),
-	}, nil
+	return DumpKeysOptions{Search: search, OutputPath: flags.OutputPath, Owner: sudo.Invoker()}, nil
 }
 
 // KeyFileSummary is what DumpKeys reports about the key file it wrote.
@@ -64,11 +51,14 @@ type KeyFileSummary struct {
 // DumpKeys writes the key file to options.OutputPath, or to stdout when it is "". A run that is stopped, or that has no
 // vault to export, writes nothing, so it never leaves an empty keys.json behind.
 func DumpKeys(ctx context.Context, options DumpKeysOptions, stdout io.Writer) (Discovery, KeyFileSummary, error) {
-	discovery := discover(ctx, options.Browsers, browser.DiscoverOptions{HomeDir: options.HomeDir, ProfilePath: options.ProfilePath})
+	discovery, err := discover(ctx, options.Search)
+	if err != nil {
+		return Discovery{}, KeyFileSummary{}, err
+	}
 	if len(discovery.Dirs) == 0 {
 		return discovery, KeyFileSummary{}, nil
 	}
-	loginKeychain := newLoginKeychain(options.HomeDir, options.KeychainPasswordFunc)
+	loginKeychain := newLoginKeychain(options.Search.HomeDir, options.KeychainPasswordFunc)
 	keyFile, err := buildKeyFile(ctx, discovery, machineKeys{loginKeychain: loginKeychain})
 	if err != nil {
 		return Discovery{}, KeyFileSummary{}, err
@@ -98,7 +88,7 @@ func buildKeyFile(ctx context.Context, discovery Discovery, keySource keySource)
 		if dir.Browser.Base != browser.Chromium {
 			continue
 		}
-		retrieval := retrieveDirKeys(ctx, dir, keySource)
+		retrieval := keySource.MasterKeys(ctx, dir)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return masterkey.KeyFile{}, fmt.Errorf("run stopped: %w", ctxErr)
 		}
@@ -115,16 +105,4 @@ func buildKeyFile(ctx context.Context, discovery Discovery, keySource keySource)
 		keyFile.Vaults = append(keyFile.Vaults, newVault(dir, retrieval.Keys))
 	}
 	return keyFile, nil
-}
-
-func retrieveDirKeys(ctx context.Context, dir browser.UserDataDir, keySource keySource) masterkey.Retrieval {
-	root, err := snapshot.NewRoot()
-	if err != nil {
-		return masterkey.Retrieval{Err: err}
-	}
-	defer closeRoot(root)
-	if err := root.Capture(ctx, keyFiles(dir)); err != nil {
-		return masterkey.Retrieval{Err: err}
-	}
-	return keySource.MasterKeys(ctx, dir, root.Snapshot(string(dir.ID)))
 }

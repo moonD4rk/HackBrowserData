@@ -1,6 +1,7 @@
 package firefox
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,7 +24,7 @@ func TestExtractHistory(t *testing.T) {
 	path := setupMozHistoryDB(t)
 
 	var out browsertest.Collector
-	err := extractHistory(path, &out)
+	err := extractHistory(context.Background(), path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
@@ -46,7 +47,7 @@ func TestExtractHistory_NullFields(t *testing.T) {
 	)
 
 	var out browsertest.Collector
-	err := extractHistory(path, &out)
+	err := extractHistory(context.Background(), path, &out)
 	got := browsertest.Collected[record.History](t, &out)
 	require.NoError(t, err)
 	require.Len(t, got, 1)

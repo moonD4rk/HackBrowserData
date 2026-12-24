@@ -1,6 +1,7 @@
 package chromium
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/moond4rk/hackbrowserdata/internal/browser"
@@ -9,19 +10,17 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/sqlitex"
 )
 
-const (
-	creditCardQuery = `SELECT COALESCE(guid, ''), name_on_card, expiration_month, expiration_year,
-		card_number_encrypted, COALESCE(nickname, ''), COALESCE(billing_address_id, '') FROM credit_cards`
-)
+const creditCardQuery = `SELECT COALESCE(guid, ''), name_on_card, expiration_month, expiration_year,
+	card_number_encrypted, COALESCE(nickname, ''), COALESCE(billing_address_id, '') FROM credit_cards`
 
-func extractCreditCards(masterKeys masterkey.Set, path string, out browser.Collector) error {
-	database, err := sqlitex.Open(path)
+func extractCreditCards(ctx context.Context, file browser.CopiedFile, masterKeys masterkey.Set, out browser.Collector) error {
+	database, err := sqlitex.Open(file.Path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
 
-	rows, err := database.Query(creditCardQuery)
+	rows, err := database.QueryContext(ctx, creditCardQuery)
 	if err != nil {
 		return err
 	}

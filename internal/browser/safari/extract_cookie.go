@@ -1,6 +1,7 @@
 package safari
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/record"
 )
 
-func extractCookies(path string, out browser.Collector) error {
+func extractCookies(_ context.Context, path string, out browser.Collector) error {
 	jar, err := decodeBinaryCookies(path)
 	if err != nil {
 		return err

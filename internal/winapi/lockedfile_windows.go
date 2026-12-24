@@ -85,7 +85,7 @@ func readFileContent(handle windows.Handle) ([]byte, error) {
 		return nil, err
 	}
 	if fileSize == 0 {
-		return nil, fmt.Errorf("file is empty")
+		return nil, nil
 	}
 
 	size := int(fileSize)
