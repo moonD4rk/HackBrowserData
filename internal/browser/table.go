@@ -32,7 +32,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Google/Chrome/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "chrome.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles%\Google\Chrome\Application\chrome.exe`,
@@ -64,7 +64,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "msedge.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe`,
@@ -96,7 +96,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge Beta/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "msedge.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles(x86)%\Microsoft\Edge Beta\Application\msedge.exe`,
@@ -128,7 +128,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Microsoft/Edge Dev/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "msedge.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles(x86)%\Microsoft\Edge Dev\Application\msedge.exe`,
@@ -200,7 +200,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Google/Chrome Beta/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "chrome.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles%\Google\Chrome Beta\Application\chrome.exe`,
@@ -230,7 +230,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/Google/Chrome Dev/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "chrome.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles%\Google\Chrome Dev\Application\chrome.exe`,
@@ -340,7 +340,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/CocCoc/Browser/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "browser.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles%\CocCoc\Browser\Application\browser.exe`,
@@ -374,7 +374,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/BraveSoftware/Brave-Browser/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "brave.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe`,
@@ -403,7 +403,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/BraveSoftware/Brave-Browser-Beta/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "brave.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles%\BraveSoftware\Brave-Browser-Beta\Application\brave.exe`,
@@ -432,7 +432,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/BraveSoftware/Brave-Browser-Nightly/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "brave.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles%\BraveSoftware\Brave-Browser-Nightly\Application\brave.exe`,
@@ -533,7 +533,7 @@ var browsers = []Browser{
 		},
 		Windows: Windows{
 			UserDataDirPaths: []string{"AppData/Local/AVAST Software/Browser/User Data"},
-			Installation: &abe.Installation{
+			ABE: &abe.Installation{
 				ExecutableName: "avastbrowser.exe",
 				ExecutablePaths: []string{
 					`%ProgramFiles%\AVAST Software\Browser\Application\avastbrowser.exe`,

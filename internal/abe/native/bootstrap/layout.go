@@ -32,13 +32,13 @@ const (
 	ErrDecryptData = 0x7
 	ErrKeyLen      = 0x8
 
-	EnvEncB64 = "HBD_ABE_ENC_B64"
-	EnvIDs    = "HBD_ABE_IDS"
-	MaxIIDs   = 0x4
+	EnvEncryptedKey = "HBD_ABE_ENC_B64"
+	EnvElevator     = "HBD_ABE_IDS"
+	MaxIIDs         = 0x4
 
 	ElevatorSlotOffset  = 0x0
 	ElevatorCountOffset = 0x1
-	ElevatorClsidOffset = 0x2
+	ElevatorCLSIDOffset = 0x2
 	ElevatorIIDsOffset  = 0x12
 	GUIDSize            = 0x10
 )

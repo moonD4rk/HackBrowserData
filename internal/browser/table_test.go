@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/moond4rk/hackbrowserdata/internal/abe/native/bootstrap"
+	"github.com/moond4rk/hackbrowserdata/internal/abe"
 )
 
 // TestTableOrderPerOS pins discovery order, which is output order: reordering the table reorders every output file.
@@ -56,7 +56,7 @@ func TestTableRows(t *testing.T) {
 			assert.Equal(t, len(browser.Linux.UserDataDirPaths) > 0, browser.Linux.KeyringLabel != "", browser.Name)
 		}
 
-		installation := browser.Windows.Installation
+		installation := browser.Windows.ABE
 		if installation == nil {
 			continue
 		}
@@ -73,15 +73,15 @@ func TestTableRows(t *testing.T) {
 func TestABEElevatorIdentities(t *testing.T) {
 	guid := regexp.MustCompile(`^\{[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}\}$`)
 	for _, browser := range browsers {
-		installation := browser.Windows.Installation
+		installation := browser.Windows.ABE
 		if installation == nil {
 			continue
 		}
 		elevator := installation.Elevator
 		assert.Truef(t, guid.MatchString(elevator.CLSID), "%s: malformed CLSID %q", browser.Name, elevator.CLSID)
 		assert.NotEmptyf(t, elevator.IIDs, "%s: no elevator IIDs", browser.Name)
-		assert.LessOrEqualf(t, len(elevator.IIDs), bootstrap.MaxIIDs,
-			"%s: more IIDs than the payload's MAX_IIDS (%d)", browser.Name, bootstrap.MaxIIDs)
+		assert.LessOrEqualf(t, len(elevator.IIDs), abe.MaxIIDs,
+			"%s: more IIDs than the payload's MAX_IIDS (%d)", browser.Name, abe.MaxIIDs)
 		for _, iid := range elevator.IIDs {
 			assert.Truef(t, guid.MatchString(iid), "%s: malformed IID %q", browser.Name, iid)
 		}

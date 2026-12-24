@@ -181,8 +181,8 @@ linters:
       - common-false-positives
       - legacy
     rules:
-      # The Windows API and ABE packages keep their short names until they get their own pass.
-      - path: internal/(winapi|abe)/|internal/masterkey/abe_windows\.go|internal/keychain/gcoredump_darwin\.go
+      # The Windows API and the ABE injector keep their short names until they get their own pass.
+      - path: internal/(winapi|abe/injector)/|internal/keychain/gcoredump_darwin\.go
         linters:
           - varnamelen
       - path: _test\.go

@@ -11,8 +11,8 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/abe/native/bootstrap"
 )
 
-// TestPackElevator pins the HBD_ABE_IDS blob to the offsets abe_extractor.c reads through bootstrap_layout.h, not to
-// field order, so a layout change shows as a failure here rather than as a bad decrypt only on Windows.
+// TestPackElevator checks that each field lands at the offset bootstrap_layout.h names, so Go's packing and
+// abe_extractor.c's reading agree on the wire format.
 func TestPackElevator(t *testing.T) {
 	elevator := Elevator{
 		CLSID: "{708860E0-F641-4611-8895-7D867DD3675B}",
@@ -28,7 +28,7 @@ func TestPackElevator(t *testing.T) {
 		t.Fatalf("packElevator: %v", err)
 	}
 
-	wantLen := bootstrap.ElevatorClsidOffset + bootstrap.GUIDSize + len(elevator.IIDs)*bootstrap.GUIDSize
+	wantLen := bootstrap.ElevatorIIDsOffset + len(elevator.IIDs)*bootstrap.GUIDSize
 	if len(blob) != wantLen {
 		t.Fatalf("blob length = %d, want %d", len(blob), wantLen)
 	}
@@ -40,8 +40,8 @@ func TestPackElevator(t *testing.T) {
 	}
 
 	wantCLSID := guidBytes(mustGUID(t, elevator.CLSID))
-	if got := blob[bootstrap.ElevatorClsidOffset : bootstrap.ElevatorClsidOffset+bootstrap.GUIDSize]; !bytes.Equal(got, wantCLSID) {
-		t.Errorf("CLSID at 0x%x = % x, want % x", bootstrap.ElevatorClsidOffset, got, wantCLSID)
+	if got := blob[bootstrap.ElevatorCLSIDOffset : bootstrap.ElevatorCLSIDOffset+bootstrap.GUIDSize]; !bytes.Equal(got, wantCLSID) {
+		t.Errorf("CLSID at 0x%x = % x, want % x", bootstrap.ElevatorCLSIDOffset, got, wantCLSID)
 	}
 	for i, iid := range elevator.IIDs {
 		off := bootstrap.ElevatorIIDsOffset + i*bootstrap.GUIDSize
@@ -52,11 +52,11 @@ func TestPackElevator(t *testing.T) {
 	}
 }
 
-func mustGUID(t *testing.T, s string) windows.GUID {
+func mustGUID(t *testing.T, raw string) windows.GUID {
 	t.Helper()
-	g, err := windows.GUIDFromString(s)
+	guid, err := windows.GUIDFromString(raw)
 	if err != nil {
-		t.Fatalf("GUIDFromString(%q): %v", s, err)
+		t.Fatalf("GUIDFromString(%q): %v", raw, err)
 	}
-	return g
+	return guid
 }

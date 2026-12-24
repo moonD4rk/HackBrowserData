@@ -1,6 +1,11 @@
 // Package abe retrieves a Chromium v20 app-bound key by asking the browser's own elevation service to unwrap it.
 package abe
 
+import "github.com/moond4rk/hackbrowserdata/internal/abe/native/bootstrap"
+
+// MaxIIDs is the longest elevator IID list the payload accepts.
+const MaxIIDs = bootstrap.MaxIIDs
+
 // Installation is a browser's App-Bound Encryption setup on Windows; a browser without ABE has none.
 type Installation struct {
 	ExecutableName  string   // the program the payload is injected into, e.g. "chrome.exe"

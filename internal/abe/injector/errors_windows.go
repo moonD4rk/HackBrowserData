@@ -9,9 +9,9 @@ import (
 )
 
 var abeErrNames = map[byte]string{
-	bootstrap.ErrIdsMissing:  bootstrap.EnvIDs + " env var missing or oversized",
-	bootstrap.ErrIdsParse:    bootstrap.EnvIDs + " malformed (base64 or length)",
-	bootstrap.ErrEnvMissing:  bootstrap.EnvEncB64 + " env var missing or oversized",
+	bootstrap.ErrIdsMissing:  bootstrap.EnvElevator + " env var missing or oversized",
+	bootstrap.ErrIdsParse:    bootstrap.EnvElevator + " malformed (base64 or length)",
+	bootstrap.ErrEnvMissing:  bootstrap.EnvEncryptedKey + " env var missing or oversized",
 	bootstrap.ErrBase64:      "base64 decode failed",
 	bootstrap.ErrBstrAlloc:   "SysAllocStringByteLen failed",
 	bootstrap.ErrComCreate:   "CoCreateInstance failed (no usable IElevator)",

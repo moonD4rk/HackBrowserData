@@ -44,7 +44,7 @@ type Linux struct {
 // Windows is a browser on Windows.
 type Windows struct {
 	UserDataDirPaths []string
-	Installation     *abe.Installation // its App-Bound Encryption setup; nil when the browser has no ABE
+	ABE              *abe.Installation // the browser's program and its elevation service; nil when it has no ABE
 }
 
 // UserDataDirPaths are the browser's paths on the running OS; it has none where it is not supported.
