@@ -44,7 +44,7 @@ func TestExecutablePath_InstallLocationWinsOverAnotherVendorsAppPaths(t *testing
 	assert.Equal(t, own, got)
 }
 
-func TestExecutablePath_ExpandsFallbackVariables(t *testing.T) {
+func TestExecutablePath_ExpandsPathVariables(t *testing.T) {
 	dir := t.TempDir()
 	own := writeExe(t, dir, "Chrome", "chrome.exe")
 	t.Setenv("HBD_TEST_INSTALL", dir)

@@ -16,18 +16,18 @@ import (
 var errExecutableNotFound = errors.New("browser executable not found")
 
 // ExecutablePath tries the vendor's install locations first, since vendors share names such as browser.exe.
-func ExecutablePath(exeName string, fallbacks []string) (string, error) {
-	return executablePath(exeName, fallbacks, appPathsLookup, runningProcessPath)
+func ExecutablePath(exeName string, paths []string) (string, error) {
+	return executablePath(exeName, paths, appPathsLookup, runningProcessPath)
 }
 
-func executablePath(exeName string, fallbacks []string, lookupAppPath func(string, registry.Key) (string, error),
+func executablePath(exeName string, paths []string, lookupAppPath func(string, registry.Key) (string, error),
 	findRunningPath func(string) string,
 ) (string, error) {
 	if exeName == "" {
 		return "", fmt.Errorf("%w: no executable name", errExecutableNotFound)
 	}
 
-	for _, candidate := range fallbacks {
+	for _, candidate := range paths {
 		expanded, err := expandEnvString(candidate)
 		if err != nil {
 			continue

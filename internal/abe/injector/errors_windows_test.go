@@ -18,7 +18,7 @@ func TestFormatABEError(t *testing.T) {
 		{
 			name: "known err code with known HRESULT",
 			result: scratchResult{
-				Marker:  0xff,
+				Marker:  bootstrap.MarkDone,
 				Status:  0x00,
 				ErrCode: bootstrap.ErrDecryptData,
 				HResult: 0x80070005,
@@ -28,7 +28,43 @@ func TestFormatABEError(t *testing.T) {
 				"err=IElevator.DecryptData failed",
 				"hr=E_ACCESSDENIED (0x80070005)",
 				"comErr=0x0",
-				"marker=0xff",
+				"marker=DONE (0xff)",
+			},
+		},
+		{
+			name: "disabled elevation service HRESULT is named",
+			result: scratchResult{
+				Marker:  bootstrap.MarkDone,
+				ErrCode: bootstrap.ErrComCreate,
+				HResult: 0x80070422,
+			},
+			wants: []string{
+				"err=CoCreateInstance failed (no usable IElevator)",
+				"hr=ERROR_SERVICE_DISABLED (0x80070422)",
+				"marker=DONE (0xff)",
+			},
+		},
+		{
+			name: "key length mismatch reports the actual length",
+			result: scratchResult{
+				Marker:       bootstrap.MarkDone,
+				ErrCode:      bootstrap.ErrKeyLen,
+				ActualKeyLen: 16,
+			},
+			wants: []string{
+				"err=key length mismatch (got 16, want 32)",
+				"marker=DONE (0xff)",
+			},
+		},
+		{
+			name: "link failure reports GetLastError",
+			result: scratchResult{
+				Marker:   bootstrap.MarkErrLink,
+				Win32Err: 126,
+			},
+			wants: []string{
+				"err=0x00",
+				"marker=ERR_LINK (0xe5 win32=126)",
 			},
 		},
 		{
@@ -36,23 +72,25 @@ func TestFormatABEError(t *testing.T) {
 			result: scratchResult{
 				Marker:  0xff,
 				Status:  0x00,
-				ErrCode: bootstrap.ErrIdsParse,
+				ErrCode: bootstrap.ErrBstrAlloc,
 				HResult: 0x12345678,
 			},
 			wants: []string{
-				"err=HBD_ABE_IDS malformed (base64 or length)",
+				"err=SysAllocStringByteLen failed",
 				"hr=0x12345678",
 			},
 		},
 		{
 			name: "unknown err code falls back to hex",
 			result: scratchResult{
+				Marker:  0xaa,
 				ErrCode: 0xaa,
 				HResult: 0,
 			},
 			wants: []string{
 				"err=0xaa",
 				"hr=0x00000000",
+				"marker=0xaa",
 			},
 		},
 		{

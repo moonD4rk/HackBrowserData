@@ -13,13 +13,13 @@ type keySource interface {
 	MasterKeys(ctx context.Context, dir browser.UserDataDir) masterkey.Retrieval
 }
 
-// machineKeys asks this machine's secret stores.
+// machineKeys asks this machine's secret stores. It holds the login keychain, which only macOS reads.
 type machineKeys struct {
-	retriever *masterkey.Retriever
+	loginKeychain masterkey.LoginKeychain
 }
 
 func (k machineKeys) MasterKeys(ctx context.Context, dir browser.UserDataDir) masterkey.Retrieval {
-	return chromium.RetrieveKeys(ctx, k.retriever, dir)
+	return chromium.RetrieveKeys(ctx, k.loginKeychain, dir)
 }
 
 // keyFileKeys are a key file's master keys by dir; a dir it lacks gets none, so its encrypted values stay empty.

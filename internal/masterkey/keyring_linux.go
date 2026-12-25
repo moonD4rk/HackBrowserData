@@ -24,28 +24,62 @@ func portalKey(secret []byte) []byte {
 	return crypto.HKDFKey(secret, []byte("fdo_portal_secret_salt"), []byte("HKDF-SHA-256 AES-256-GCM"), 32, sha256.New)
 }
 
-// Retriever finds the master keys of one run's browsers. It holds nothing, as each lookup opens and closes its own
-// D-Bus connection.
-type Retriever struct{}
-
-// NewRetriever needs no login keychain, which only macOS has.
-func NewRetriever(LoginKeychain) *Retriever { return &Retriever{} }
-
-// Retrieve finds a key per version, because one profile can hold them all: v10 needs no keyring, v11 is in the keyring
-// or KWallet, and v12 comes from the XDG portal's secret, kept in either one.
-func (*Retriever) Retrieve(ctx context.Context, keyringLabel, portalAppID string) Retrieval {
-	return retrieveAll([]lookup{
-		{V10, "browser's own password", func() ([]byte, error) { return builtInKey(), nil }},
-		{V11, "keyring", func() ([]byte, error) { return lookupKeyring(ctx, keyringLabel) }},
-		{V11, "KWallet", func() ([]byte, error) { return lookupKWallet(ctx, keyringLabel) }},
-		{V12, "keyring", func() ([]byte, error) { return lookupKeyringPortal(ctx, portalAppID) }},
-		{V12, "KWallet", func() ([]byte, error) { return lookupKWalletPortal(ctx, portalAppID) }},
-	})
+// BuiltInKey is the v10 key: it needs nothing from the system, covering hosts without a keyring (headless, Docker, CI)
+// with the password Chromium's PosixKeyProvider hard-codes.
+func BuiltInKey() []byte {
+	return deriveKey([]byte("peanuts"))
 }
 
-// builtInKey covers hosts without a keyring (headless, Docker, CI), mirroring Chromium's PosixKeyProvider.
-func builtInKey() []byte {
-	return deriveKey([]byte("peanuts"))
+// FindKeyringKey finds the v11 key from the keyring, or from KWallet on KDE.
+func FindKeyringKey(ctx context.Context, keyringLabel string) ([]byte, error) {
+	key, keyringErr := lookupKeyring(ctx, keyringLabel)
+	if keyringErr == nil {
+		return key, nil
+	}
+	logMiss("keyring", keyringErr)
+	key, kwalletErr := lookupKWallet(ctx, keyringLabel)
+	if kwalletErr == nil {
+		return key, nil
+	}
+	logMiss("KWallet", kwalletErr)
+	return nil, joinReasons(keyringErr, kwalletErr)
+}
+
+// FindPortalKey finds the v12 key the same way, from the XDG portal app secret the keyring or KWallet holds. Most
+// profiles hold no v12 value, so when neither place applies it steps aside with errNotApplicable rather than fail.
+func FindPortalKey(ctx context.Context, portalAppID string) ([]byte, error) {
+	key, keyringErr := lookupKeyringPortal(ctx, portalAppID)
+	if keyringErr == nil {
+		return key, nil
+	}
+	logMiss("keyring", keyringErr)
+	key, kwalletErr := lookupKWalletPortal(ctx, portalAppID)
+	if kwalletErr == nil {
+		return key, nil
+	}
+	logMiss("KWallet", kwalletErr)
+	return nil, joinReasons(keyringErr, kwalletErr)
+}
+
+func logMiss(place string, err error) {
+	if !errors.Is(err, errNotApplicable) {
+		log.Debugf("%s: %v", place, err)
+	}
+}
+
+// joinReasons reports why every place a version uses came up empty. It drops errNotApplicable, so a real reason is
+// never masked, and returns it alone when nothing real remains, so no caller mistakes a (nil, nil) for a found key.
+func joinReasons(errs ...error) error {
+	var reasons []error
+	for _, err := range errs {
+		if !errors.Is(err, errNotApplicable) {
+			reasons = append(reasons, err)
+		}
+	}
+	if len(reasons) == 0 {
+		return errNotApplicable
+	}
+	return errors.Join(reasons...)
 }
 
 const (
@@ -59,6 +93,8 @@ const (
 )
 
 var errKeyringLocked = errors.New("keyring or wallet is locked")
+
+var errStorageNotFound = errors.New("not found in credential store")
 
 func lookupKeyring(ctx context.Context, keyringLabel string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, secretCallTimeout)
@@ -77,6 +113,32 @@ func lookupKeyring(ctx context.Context, keyringLabel string) ([]byte, error) {
 	return deriveKey(secret), nil
 }
 
+// lookupKeyringPortal reads the XDG desktop portal app secret (Chromium's SecretPortalKeyProvider, the v12 scheme). It
+// reads only a secret the portal already stored; it never calls RetrieveSecret, which would create one when missing.
+func lookupKeyringPortal(ctx context.Context, portalAppID string) ([]byte, error) {
+	if portalAppID == "" {
+		return nil, errNotApplicable
+	}
+	ctx, cancel := context.WithTimeout(ctx, secretCallTimeout)
+	defer cancel()
+
+	service, err := newSecretService(ctx)
+	if err != nil {
+		log.Debugf("portal secret: %v", err)
+		return nil, errNotApplicable
+	}
+	defer service.Close()
+
+	secret, err := findPortalSecret(ctx, service, portalAppID)
+	switch {
+	case errors.Is(err, errStorageNotFound):
+		return nil, errNotApplicable
+	case err != nil:
+		return nil, err
+	}
+	return portalKey(secret), nil
+}
+
 // secretStore is what the lookups need from the Secret Service, so tests can stand in for D-Bus. itemSecrets reads a
 // batch in one call, the only way to read gnome-keyring's portal items, whose D-Bus objects it never exports.
 type secretStore interface {
@@ -87,21 +149,21 @@ type secretStore interface {
 	itemSecrets(ctx context.Context, items []dbus.ObjectPath) (map[dbus.ObjectPath][]byte, error)
 }
 
-// searchQueries find the storage item by libsecret's schema (GNOME), KWallet's schema, and KWallet's entry-name
+// storageQueries find the storage item by libsecret's schema (GNOME), KWallet's schema, and KWallet's entry-name
 // attribute, the last independent of the schema label, which KWallet versions set inconsistently.
-func searchQueries(storage string) []map[string]string {
+func storageQueries(keyringLabel string) []map[string]string {
 	return []map[string]string{
 		{"xdg:schema": "chrome_libsecret_os_crypt_password_v2"},
 		{"xdg:schema": "org.qt.keychain"},
-		{"user": storage},
+		{"user": keyringLabel},
 	}
 }
 
 // findStorageSecret tries each query; a match behind a wallet that stays locked reads as locked, not as not found.
-func findStorageSecret(ctx context.Context, store secretStore, storage string) ([]byte, error) {
+func findStorageSecret(ctx context.Context, store secretStore, keyringLabel string) ([]byte, error) {
 	locked := false
-	for _, attributes := range searchQueries(storage) {
-		secret, err := searchStorageSecret(ctx, store, attributes, storage)
+	for _, attributes := range storageQueries(keyringLabel) {
+		secret, err := searchStorageSecret(ctx, store, attributes, keyringLabel)
 		switch {
 		case err == nil:
 			return secret, nil
@@ -122,7 +184,7 @@ func findStorageSecret(ctx context.Context, store secretStore, storage string) (
 
 // searchStorageSecret relies on SearchItems, which resolves only live items, and reads each match on its own, so a
 // stale path that fails is skipped (a whole-collection read aborts on it instead).
-func searchStorageSecret(ctx context.Context, store secretStore, attributes map[string]string, storage string) ([]byte, error) {
+func searchStorageSecret(ctx context.Context, store secretStore, attributes map[string]string, keyringLabel string) ([]byte, error) {
 	items, stillLocked, err := searchAndUnlock(ctx, store, attributes)
 	if err != nil {
 		return nil, err
@@ -133,7 +195,7 @@ func searchStorageSecret(ctx context.Context, store secretStore, attributes map[
 			log.Debugf("secret item %s: %v", item, err)
 			continue
 		}
-		if !labelMatches(label, storage) {
+		if !labelMatches(label, keyringLabel) {
 			continue
 		}
 		secret, err := store.itemSecret(ctx, item)
@@ -223,9 +285,9 @@ func searchPortalSecret(ctx context.Context, store secretStore, attributes map[s
 	return nil, errStorageNotFound
 }
 
-// labelMatches accepts the exact Secret Service label and KWallet's "<folder>/<storage>" form.
-func labelMatches(label, storage string) bool {
-	return label == storage || strings.HasSuffix(label, "/"+storage)
+// labelMatches accepts the exact Secret Service label and KWallet's "<folder>/<label>" form.
+func labelMatches(label, keyringLabel string) bool {
+	return label == keyringLabel || strings.HasSuffix(label, "/"+keyringLabel)
 }
 
 type secretService struct {
@@ -334,30 +396,4 @@ type dbusSecret struct {
 	Parameters  []byte
 	Value       []byte
 	ContentType string
-}
-
-// lookupKeyringPortal reads the XDG desktop portal app secret (Chromium's SecretPortalKeyProvider, the v12 scheme). It
-// reads only a secret the portal already stored; it never calls RetrieveSecret, which would create one when missing.
-func lookupKeyringPortal(ctx context.Context, portalAppID string) ([]byte, error) {
-	if portalAppID == "" {
-		return nil, errNotApplicable
-	}
-	ctx, cancel := context.WithTimeout(ctx, secretCallTimeout)
-	defer cancel()
-
-	service, err := newSecretService(ctx)
-	if err != nil {
-		log.Debugf("portal secret: %v", err)
-		return nil, errNotApplicable
-	}
-	defer service.Close()
-
-	secret, err := findPortalSecret(ctx, service, portalAppID)
-	switch {
-	case errors.Is(err, errStorageNotFound):
-		return nil, errNotApplicable
-	case err != nil:
-		return nil, err
-	}
-	return portalKey(secret), nil
 }
