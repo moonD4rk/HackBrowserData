@@ -21,7 +21,7 @@ var errNotFound = errors.New("not found in login keychain")
 var errWrongPassword = errors.New("wrong login password")
 
 // errEntropyUnreadable cannot tell a wrong password from a right one: on macOS 26.4+ only the entropy file can, and
-// it is readable only as root with SIP disabled.
+// it is readable only as root with Full Disk Access.
 var errEntropyUnreadable = errors.New("the password alone did not unlock it and the entropy file is unreadable")
 
 // Keychain owns the user's login keychain for one run and caches what each source answers.
