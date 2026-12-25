@@ -10,31 +10,47 @@ const (
 	ExtractErrCodeOffset = 0x2a
 	HResultOffset        = 0x2c
 	ComErrOffset         = 0x30
+	ActualKeyLenOffset   = 0x34
+	Win32ErrOffset       = 0x38
 	KeyOffset            = 0x40
 	KeyLen               = 0x20
 	ScratchSize          = 0x60
 
-	ParamsSize          = 0x30
-	ParamScratchBase    = 0x0
-	ParamLoadLibraryA   = 0x8
-	ParamGetProcAddress = 0x10
-	ParamVirtualAlloc   = 0x18
-	ParamVirtualProtect = 0x20
-	ParamNtFlushIC      = 0x28
+	ParamsSize           = 0x60
+	ParamScratchBase     = 0x0
+	ParamPayloadBase     = 0x8
+	ParamEncryptedKey    = 0x10
+	ParamEncryptedKeyLen = 0x18
+	ParamElevator        = 0x20
+	ParamElevatorLen     = 0x28
+	ParamLoadLibraryA    = 0x30
+	ParamGetProcAddress  = 0x38
+	ParamGetLastError    = 0x40
+	ParamVirtualAlloc    = 0x48
+	ParamVirtualProtect  = 0x50
+	ParamNtFlushIC       = 0x58
 
-	ErrOk          = 0x0
-	ErrIdsMissing  = 0x1
-	ErrIdsParse    = 0x2
-	ErrEnvMissing  = 0x3
-	ErrBase64      = 0x4
-	ErrBstrAlloc   = 0x5
-	ErrComCreate   = 0x6
-	ErrDecryptData = 0x7
-	ErrKeyLen      = 0x8
+	MarkImportsOk    = 0x5
+	MarkCopied       = 0x7
+	MarkRelocated    = 0x8
+	MarkImportsFixed = 0x9
+	MarkPermissions  = 0xa
+	MarkCacheFlushed = 0xb
+	MarkDone         = 0xff
+	MarkErrImports   = 0xe3
+	MarkErrAlloc     = 0xe4
+	MarkErrLink      = 0xe5
 
-	EnvEncryptedKey = "HBD_ABE_ENC_B64"
-	EnvElevator     = "HBD_ABE_IDS"
-	MaxIIDs         = 0x4
+	ErrOk            = 0x0
+	ErrElevatorParse = 0x2
+	ErrBstrAlloc     = 0x5
+	ErrComCreate     = 0x6
+	ErrDecryptData   = 0x7
+	ErrKeyLen        = 0x8
+	ErrProxyBlanket  = 0x9
+	ErrParams        = 0xa
+
+	MaxIIDs = 0x4
 
 	ElevatorSlotOffset  = 0x0
 	ElevatorCountOffset = 0x1
