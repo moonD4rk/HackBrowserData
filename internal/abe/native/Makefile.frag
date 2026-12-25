@@ -10,7 +10,7 @@ ABE_CFLAGS = -shared -s -O2 \
              -fno-stack-protector -fno-builtin \
              -I$(ABE_SRC_DIR)
 ABE_LDFLAGS = -Wl,--subsystem,windows
-ABE_LDLIBS  = -lole32 -loleaut32 -lcrypt32
+ABE_LDLIBS  = -lole32 -loleaut32
 
 ABE_C_SRCS = $(ABE_SRC_DIR)/abe_extractor.c \
              $(ABE_SRC_DIR)/bootstrap.c

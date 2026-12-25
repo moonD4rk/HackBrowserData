@@ -12,9 +12,16 @@ import (
 
 // TestEncodeBootstrapParams pins the encoding to the generated offsets, which the C side reads, not to field order.
 func TestEncodeBootstrapParams(t *testing.T) {
-	const scratchBase = 0xDEADBEEF000
+	addresses := bootstrapAddresses{
+		scratchBase:     0xDEADBEEF000,
+		payloadBase:     0x111111000,
+		encryptedKey:    0x222222000,
+		encryptedKeyLen: 64,
+		elevator:        0x333333000,
+		elevatorLen:     82,
+	}
 
-	params, err := encodeBootstrapParams(scratchBase)
+	params, err := encodeBootstrapParams(addresses)
 	if err != nil {
 		t.Fatalf("encodeBootstrapParams: %v", err)
 	}
@@ -27,9 +34,15 @@ func TestEncodeBootstrapParams(t *testing.T) {
 		offset int
 		want   uintptr
 	}{
-		{"scratch_base", bootstrap.ParamScratchBase, scratchBase},
+		{"scratch_base", bootstrap.ParamScratchBase, addresses.scratchBase},
+		{"payload_base", bootstrap.ParamPayloadBase, addresses.payloadBase},
+		{"encrypted_key", bootstrap.ParamEncryptedKey, addresses.encryptedKey},
+		{"encrypted_key_len", bootstrap.ParamEncryptedKeyLen, addresses.encryptedKeyLen},
+		{"elevator", bootstrap.ParamElevator, addresses.elevator},
+		{"elevator_len", bootstrap.ParamElevatorLen, addresses.elevatorLen},
 		{"LoadLibraryA", bootstrap.ParamLoadLibraryA, winapi.AddrLoadLibraryA()},
 		{"GetProcAddress", bootstrap.ParamGetProcAddress, winapi.AddrGetProcAddress()},
+		{"GetLastError", bootstrap.ParamGetLastError, winapi.AddrGetLastError()},
 		{"VirtualAlloc", bootstrap.ParamVirtualAlloc, winapi.AddrVirtualAlloc()},
 		{"VirtualProtect", bootstrap.ParamVirtualProtect, winapi.AddrVirtualProtect()},
 		{"NtFlushInstructionCache", bootstrap.ParamNtFlushIC, winapi.AddrNtFlushInstructionCache()},
@@ -84,8 +97,14 @@ func TestPutBootstrapParamBounds(t *testing.T) {
 func TestBootstrapParamOffsetsAreDisjoint(t *testing.T) {
 	offsets := []int{
 		bootstrap.ParamScratchBase,
+		bootstrap.ParamPayloadBase,
+		bootstrap.ParamEncryptedKey,
+		bootstrap.ParamEncryptedKeyLen,
+		bootstrap.ParamElevator,
+		bootstrap.ParamElevatorLen,
 		bootstrap.ParamLoadLibraryA,
 		bootstrap.ParamGetProcAddress,
+		bootstrap.ParamGetLastError,
 		bootstrap.ParamVirtualAlloc,
 		bootstrap.ParamVirtualProtect,
 		bootstrap.ParamNtFlushIC,

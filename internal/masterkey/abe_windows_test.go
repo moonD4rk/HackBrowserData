@@ -3,6 +3,7 @@
 package masterkey
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,14 +26,14 @@ func TestFindAppBoundKey_StepsAside(t *testing.T) {
 	}
 
 	t.Run("a browser without ABE is not app-bound", func(t *testing.T) {
-		_, err := FindAppBoundKey(filepath.Join(t.TempDir(), "Local State"), nil)
+		_, err := FindAppBoundKey(context.Background(), filepath.Join(t.TempDir(), "Local State"), nil)
 		require.ErrorIs(t, err, errNotApplicable)
 	})
 
 	t.Run("a Local State without an app-bound key predates v20", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "Local State")
 		require.NoError(t, os.WriteFile(path, []byte(`{"os_crypt":{}}`), 0o600))
-		_, err := FindAppBoundKey(path, installation)
+		_, err := FindAppBoundKey(context.Background(), path, installation)
 		require.ErrorIs(t, err, errNotApplicable)
 	})
 }

@@ -18,6 +18,7 @@ var (
 var (
 	procLoadLibraryA   = kernel32.NewProc("LoadLibraryA")
 	procGetProcAddress = kernel32.NewProc("GetProcAddress")
+	procGetLastError   = kernel32.NewProc("GetLastError")
 	procVirtualAlloc   = kernel32.NewProc("VirtualAlloc")
 	procVirtualProtect = kernel32.NewProc("VirtualProtect")
 	procNtFlushIC      = ntdll.NewProc("NtFlushInstructionCache")
@@ -52,6 +53,7 @@ func CreateRemoteThread(proc windows.Handle, startAddr, param uintptr) (windows.
 
 func AddrLoadLibraryA() uintptr            { return procLoadLibraryA.Addr() }
 func AddrGetProcAddress() uintptr          { return procGetProcAddress.Addr() }
+func AddrGetLastError() uintptr            { return procGetLastError.Addr() }
 func AddrVirtualAlloc() uintptr            { return procVirtualAlloc.Addr() }
 func AddrVirtualProtect() uintptr          { return procVirtualProtect.Addr() }
 func AddrNtFlushInstructionCache() uintptr { return procNtFlushIC.Addr() }
