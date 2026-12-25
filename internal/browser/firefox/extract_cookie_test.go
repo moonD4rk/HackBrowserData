@@ -2,7 +2,9 @@ package firefox
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,4 +44,28 @@ func TestExtractCookies(t *testing.T) {
 
 	assert.Equal(t, "abc123", got[0].Value)
 	assert.True(t, got[0].IsHTTPOnly)
+}
+
+func TestExtractCookies_ExpiryUnit(t *testing.T) {
+	for _, testCase := range []struct {
+		name          string
+		schemaVersion int
+		expiry        int64
+	}{
+		{name: "seconds until Firefox 141", schemaVersion: 15, expiry: 1800000000},
+		{name: "milliseconds since Firefox 142", schemaVersion: 16, expiry: 1800000000000},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			path := createTestDB(t, "cookies.sqlite",
+				[]string{mozCookiesSchema, fmt.Sprintf(`PRAGMA user_version = %d`, testCase.schemaVersion)},
+				insertMozCookie("session", "abc123", ".example.com", "/", 1700000000000000, testCase.expiry, 1, 1),
+			)
+
+			var out browsertest.Collector
+			require.NoError(t, extractCookies(context.Background(), path, &out))
+			got := browsertest.Collected[record.Cookie](t, &out)
+			require.Len(t, got, 1)
+			assert.Equal(t, time.Unix(1800000000, 0).UTC(), got[0].ExpireAt)
+		})
+	}
 }
