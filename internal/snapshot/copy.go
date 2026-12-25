@@ -45,7 +45,7 @@ func isEmpty(path string) bool {
 
 func copyFile(from, into string) error {
 	err := copyUnlocked(from, into)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil {
 		err = retryLocked(from, into, err)
 	}
 	if err != nil {

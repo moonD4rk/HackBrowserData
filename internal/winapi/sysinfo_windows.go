@@ -5,7 +5,6 @@ package winapi
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -14,12 +13,7 @@ import (
 const (
 	maxHandleBufferSize = 256 * 1024 * 1024
 	initialHandleBuffer = 4 * 1024 * 1024
-
-	// fileNameNormalized is GetFinalPathNameByHandle's default flag value, which x/sys/windows does not define.
-	fileNameNormalized = 0
 )
-
-var procGetFileSizeEx = kernel32.NewProc("GetFileSizeEx")
 
 // systemHandleEntry mirrors SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX, 40 bytes on 64-bit Windows.
 type systemHandleEntry struct {
@@ -81,15 +75,6 @@ func querySystemHandles() ([]systemHandleEntry, error) {
 	}
 }
 
-func getFileSizeEx(h windows.Handle) (int64, error) {
-	var sz int64
-	r, _, err := procGetFileSizeEx.Call(uintptr(h), uintptr(unsafe.Pointer(&sz)))
-	if r == 0 {
-		return 0, fmt.Errorf("GetFileSizeEx: %w", err)
-	}
-	return sz, nil
-}
-
 // expandEnvString expands Windows %VAR% placeholders, which os.ExpandEnv leaves untouched.
 func expandEnvString(s string) (string, error) {
 	src, err := windows.UTF16PtrFromString(s)
@@ -110,41 +95,4 @@ func expandEnvString(s string) (string, error) {
 		}
 	}
 	return windows.UTF16ToString(buf[:n]), nil
-}
-
-func getFinalPathName(h windows.Handle) (string, error) {
-	size := uint32(512)
-	for {
-		buf := make([]uint16, size)
-		n, err := windows.GetFinalPathNameByHandle(h, &buf[0], size, fileNameNormalized)
-		if err != nil {
-			return "", fmt.Errorf("GetFinalPathNameByHandle: %w", err)
-		}
-		if n > size {
-			size = n
-			continue
-		}
-		path := windows.UTF16ToString(buf[:n])
-		return strings.TrimPrefix(path, `\\?\`), nil
-	}
-}
-
-// mapFile copies size bytes of h out of a read-only view, so the result stays valid after the view is unmapped.
-func mapFile(h windows.Handle, size int) ([]byte, error) {
-	mapping, err := windows.CreateFileMapping(h, nil, windows.PAGE_READONLY, 0, 0, nil)
-	if err != nil {
-		return nil, fmt.Errorf("CreateFileMapping: %w", err)
-	}
-	defer windows.CloseHandle(mapping)
-
-	viewPtr, err := windows.MapViewOfFile(mapping, windows.FILE_MAP_READ, 0, 0, 0)
-	if err != nil {
-		return nil, fmt.Errorf("MapViewOfFile: %w", err)
-	}
-	defer windows.UnmapViewOfFile(viewPtr)
-
-	// viewPtr comes from MapViewOfFile, so vet's unsafe.Pointer warning is a false positive here.
-	data := make([]byte, size)
-	copy(data, unsafe.Slice((*byte)(unsafe.Pointer(viewPtr)), size)) //nolint:govet
-	return data, nil
 }
