@@ -10,7 +10,10 @@ import (
 )
 
 const cookieQuery = `SELECT name, value, host, path,
-	creationTime, expiry, isSecure, isHttpOnly, sameSite FROM moz_cookies`
+	creationTime, expiry, isSecure, isHttpOnly, sameSite, user_version FROM moz_cookies, pragma_user_version`
+
+// millisecondSchema is the first user_version that keeps expiry in milliseconds; Firefox 141 and older keep seconds.
+const millisecondSchema = 16
 
 func extractCookies(ctx context.Context, path string, out browser.Collector) error {
 	database, err := sqlitex.Open(path)
@@ -30,14 +33,18 @@ func extractCookies(ctx context.Context, path string, out browser.Collector) err
 			name, value, host, cookiePath string
 			isSecure, isHTTPOnly          int
 			createdAt, expiry             int64
-			sameSite                      int
+			sameSite, schemaVersion       int
 		)
 		if err := rows.Scan(&name, &value, &host, &cookiePath,
-			&createdAt, &expiry, &isSecure, &isHTTPOnly, &sameSite); err != nil {
+			&createdAt, &expiry, &isSecure, &isHTTPOnly, &sameSite, &schemaVersion); err != nil {
 			out.Fail(err)
 			continue
 		}
 		hasExpire := expiry > 0
+		expireAt := timeconv.Unix(expiry)
+		if schemaVersion >= millisecondSchema {
+			expireAt = timeconv.UnixMilli(expiry)
+		}
 		sameSiteName := "unspecified"
 		switch sameSite {
 		case 0:
@@ -58,7 +65,7 @@ func extractCookies(ctx context.Context, path string, out browser.Collector) err
 			IsHTTPOnly:   isHTTPOnly != 0,
 			HasExpire:    hasExpire,
 			IsPersistent: hasExpire,
-			ExpireAt:     timeconv.Unix(expiry),
+			ExpireAt:     expireAt,
 			CreatedAt:    timeconv.UnixMicro(createdAt),
 			SameSite:     sameSiteName,
 		}, nil)
