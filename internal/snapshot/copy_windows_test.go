@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/windows"
 )
 
 func TestCopyPath_FallsBackToTheLockedRead(t *testing.T) {
@@ -44,6 +45,22 @@ func TestCopyPath_LockedJournal(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, filepath.Base(name), string(copied))
 	}
+}
+
+// TestCopyPath_PartLocked: SQLite locks bytes past the first gigabyte, so a larger database opens but does not read.
+func TestCopyPath_PartLocked(t *testing.T) {
+	from := filepath.Join(t.TempDir(), "History")
+	require.NoError(t, os.WriteFile(from, []byte("history"), 0o644))
+	browser, err := os.OpenFile(from, os.O_RDWR, 0)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, browser.Close()) })
+	require.NoError(t, windows.LockFileEx(windows.Handle(browser.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, new(windows.Overlapped)))
+
+	into := filepath.Join(t.TempDir(), "History")
+	require.NoError(t, copyPath(from, into))
+	copied, err := os.ReadFile(into)
+	require.NoError(t, err)
+	assert.Equal(t, "history", string(copied))
 }
 
 func TestCopyPath_PlainWhenNotLocked(t *testing.T) {

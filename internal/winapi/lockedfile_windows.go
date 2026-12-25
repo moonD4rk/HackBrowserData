@@ -3,121 +3,93 @@
 package winapi
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"os"
-	"strings"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
 // ReadLockedFile reads a file another process holds exclusively (Chrome's Cookies) via its handle; no admin needed.
 func ReadLockedFile(path string) ([]byte, error) {
-	handle, err := findFileHandle(path)
-	if err != nil {
-		return nil, fmt.Errorf("find file handle for %s: %w", path, err)
-	}
-	defer windows.CloseHandle(handle)
-
-	data, err := readFileContent(handle)
-	if err != nil {
-		return nil, fmt.Errorf("read via file mapping: %w", err)
-	}
-	return data, nil
-}
-
-func findFileHandle(targetPath string) (windows.Handle, error) {
-	targetSuffix := extractStableSuffix(targetPath)
-	currentProcess := windows.CurrentProcess()
-
-	handles, err := querySystemHandles()
-	if err != nil {
-		return 0, err
-	}
-
-	for _, h := range handles {
-		pid := uint32(h.UniqueProcessID)
-		if pid == 0 {
-			continue
-		}
-
-		process, err := windows.OpenProcess(windows.PROCESS_DUP_HANDLE, false, pid)
-		if err != nil {
-			continue
-		}
-
-		var dupHandle windows.Handle
-		err = windows.DuplicateHandle(
-			process,
-			windows.Handle(h.HandleValue),
-			currentProcess,
-			&dupHandle,
-			0, false,
-			windows.DUPLICATE_SAME_ACCESS,
-		)
-		_ = windows.CloseHandle(process)
-		if err != nil {
-			continue
-		}
-
-		if ft, _ := windows.GetFileType(dupHandle); ft != windows.FILE_TYPE_DISK {
-			_ = windows.CloseHandle(dupHandle)
-			continue
-		}
-
-		name, err := getFinalPathName(dupHandle)
-		if err != nil {
-			_ = windows.CloseHandle(dupHandle)
-			continue
-		}
-
-		if strings.HasSuffix(strings.ToLower(name), targetSuffix) {
-			return dupHandle, nil
-		}
-		_ = windows.CloseHandle(dupHandle)
-	}
-
-	return 0, fmt.Errorf("no process has file open: %s", targetPath)
-}
-
-func readFileContent(handle windows.Handle) ([]byte, error) {
-	fileSize, err := getFileSizeEx(handle)
+	file, err := openLockedFile(path)
 	if err != nil {
 		return nil, err
 	}
-	if fileSize == 0 {
-		return nil, nil
-	}
-
-	size := int(fileSize)
-
-	if data, err := mapFile(handle, size); err == nil {
-		return data, nil
-	}
-
-	// The duplicated handle shares the owner's file pointer, which may be anywhere.
-	if _, err := windows.Seek(handle, 0, 0); err != nil {
-		return nil, fmt.Errorf("seek to start: %w", err)
-	}
-	data := make([]byte, size)
-	var bytesRead uint32
-	if err := windows.ReadFile(handle, data, &bytesRead, nil); err != nil {
-		return nil, fmt.Errorf("ReadFile: %w", err)
-	}
-	return data[:bytesRead], nil
+	defer file.Close()
+	return mapFile(file)
 }
 
-// extractStableSuffix drops everything up to AppData\Local or Roaming, since a short name (RUNNER~1) sits before it.
-func extractStableSuffix(path string) string {
-	lower := strings.ToLower(path)
-	for _, marker := range []string{`appdata\local\`, `appdata\roaming\`} {
-		if idx := strings.Index(lower, marker); idx != -1 {
-			return lower[idx+len(marker):]
+func openLockedFile(path string) (*os.File, error) {
+	locked, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	handles, err := querySystemHandles()
+	if err != nil {
+		return nil, err
+	}
+	const readWrite = windows.FILE_READ_DATA | windows.FILE_WRITE_DATA
+	for _, handle := range handles {
+		// The lock's owner opens for read and write; a read-only handle, like a folder a program watches, can hang.
+		if handle.GrantedAccess&readWrite != readWrite {
+			continue
 		}
+		file, err := duplicateFile(handle, path)
+		if err != nil {
+			continue
+		}
+		if info, err := file.Stat(); err == nil && os.SameFile(info, locked) {
+			return file, nil
+		}
+		_ = file.Close()
 	}
-	// Test temp dirs have no AppData, so match on the last three components.
-	parts := strings.Split(lower, string(os.PathSeparator))
-	if len(parts) >= 3 {
-		return strings.Join(parts[len(parts)-3:], string(os.PathSeparator))
+	return os.Open(path) // no handle matched; the exclusive lock may be gone now, so a plain open can succeed
+}
+
+func duplicateFile(handle systemHandleEntry, name string) (*os.File, error) {
+	process, err := windows.OpenProcess(windows.PROCESS_DUP_HANDLE, false, uint32(handle.UniqueProcessID))
+	if err != nil {
+		return nil, err
 	}
-	return lower
+	defer windows.CloseHandle(process)
+
+	var duplicate windows.Handle
+	err = windows.DuplicateHandle(process, windows.Handle(handle.HandleValue), windows.CurrentProcess(), &duplicate,
+		0, false, windows.DUPLICATE_SAME_ACCESS)
+	if err != nil {
+		return nil, err
+	}
+	if fileType, _ := windows.GetFileType(duplicate); fileType != windows.FILE_TYPE_DISK {
+		_ = windows.CloseHandle(duplicate)
+		return nil, errors.New("not a file on disk")
+	}
+	return os.NewFile(uintptr(duplicate), name), nil
+}
+
+// mapFile reads via a mapping, not the handle, so it never moves the shared file position where SQLite truncates.
+func mapFile(file *os.File) ([]byte, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() == 0 {
+		return nil, nil // Windows maps no empty file
+	}
+	mapping, err := windows.CreateFileMapping(windows.Handle(file.Fd()), nil, windows.PAGE_READONLY, 0, 0, nil)
+	if err != nil {
+		return nil, fmt.Errorf("CreateFileMapping: %w", err)
+	}
+	defer windows.CloseHandle(mapping)
+
+	view, err := windows.MapViewOfFile(mapping, windows.FILE_MAP_READ, 0, 0, uintptr(info.Size()))
+	if err != nil {
+		return nil, fmt.Errorf("MapViewOfFile: %w", err)
+	}
+	defer windows.UnmapViewOfFile(view)
+
+	// view comes from MapViewOfFile, so vet's unsafe.Pointer warning is a false positive here.
+	return bytes.Clone(unsafe.Slice((*byte)(unsafe.Pointer(view)), info.Size())), nil //nolint:govet
 }
