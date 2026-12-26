@@ -2,15 +2,20 @@ package firefox
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 
+	"github.com/moond4rk/hackbrowserdata/internal/browser"
 	"github.com/moond4rk/hackbrowserdata/internal/browser/browsertest"
 	"github.com/moond4rk/hackbrowserdata/internal/category"
 	"github.com/moond4rk/hackbrowserdata/internal/record"
@@ -126,4 +131,71 @@ func TestExtractPasswords_NoLoginsNeverReadsTheKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, out.Records)
 	assert.Empty(t, out.Failures)
+}
+
+// loginsInDatabase are the logins that Firefox lists from browsertest's logins.db.
+var loginsInDatabase = []record.Login{
+	{URL: "https://login.new.test", Username: "alice", Password: `pä"ss`, CreatedAt: time.UnixMilli(1700000000000).UTC(), Store: record.StoreLocal},
+	{URL: "https://changed.test", Username: "bob", Password: "new password", CreatedAt: time.UnixMilli(1700000001000).UTC(), Store: record.StoreLocal},
+	{URL: "https://synced.test", Username: "carol", Password: "synced password", CreatedAt: time.UnixMilli(1700000003000).UTC(), Store: record.StoreLocal},
+}
+
+// TestExtractPasswords_ReadsTheFileInUse: an upgraded profile keeps both files, and only one of them is up to date.
+func TestExtractPasswords_ReadsTheFileInUse(t *testing.T) {
+	for _, testCase := range []struct {
+		name         string
+		prefs        string
+		withoutJSON  bool
+		wantDatabase bool
+	}{
+		{name: "new profile without logins.json", withoutJSON: true, wantDatabase: true},
+		{name: "logins.db in use", prefs: `user_pref("signon.storage.rust.active", true);`, wantDatabase: true},
+		{name: "logins.json in use again", prefs: `user_pref("signon.storage.rust.active", false);`},
+		{name: "logins.json in use, no setting", prefs: `user_pref("signon.storage.rust.enabled", true);`},
+		{name: "logins.json in use, no prefs.js"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			dir := t.TempDir()
+			browsertest.WriteFirefoxPrimaryPasswordProfile(t, dir, testGlobalSalt, nil, [][]byte{testGlobalSalt})
+			browsertest.WriteFirefoxLoginsDB(t, dir, testGlobalSalt, nil)
+			if testCase.withoutJSON {
+				require.NoError(t, os.Remove(filepath.Join(dir, "logins.json")))
+			}
+			if testCase.prefs != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "prefs.js"), []byte(testCase.prefs+"\n"), 0o600))
+			}
+
+			out, err := extract(t, dir, category.Password)
+			require.NoError(t, err)
+			require.Empty(t, out.Failures)
+			got := browsertest.Collected[record.Login](t, out)
+			if testCase.wantDatabase {
+				assert.Equal(t, loginsInDatabase, got)
+				return
+			}
+			require.Len(t, got, 3)
+			assert.Equal(t, "https://login.pw.firefox.test", got[0].URL)
+		})
+	}
+}
+
+func TestExtractPasswords_LoginsDBWithPrimaryPassword(t *testing.T) {
+	dir := t.TempDir()
+	password := []byte("hunter2")
+	browsertest.WriteFirefoxPrimaryPasswordProfile(t, dir, testGlobalSalt, password, [][]byte{testGlobalSalt})
+	browsertest.WriteFirefoxLoginsDB(t, dir, testGlobalSalt, password)
+	require.NoError(t, os.Remove(filepath.Join(dir, "logins.json")))
+	files := browsertest.FindFiles(t, dir, browser.Profile{}, FileSpecs()[category.Password])
+
+	var opened browsertest.Collector
+	require.NoError(t, Extract(context.Background(), category.Password, files, string(password), &opened))
+	require.Empty(t, opened.Failures)
+	assert.Equal(t, loginsInDatabase, browsertest.Collected[record.Login](t, &opened))
+
+	var locked browsertest.Collector
+	require.NoError(t, Extract(context.Background(), category.Password, files, "", &locked))
+	require.Len(t, locked.Records, len(loginsInDatabase), "a login that stays encrypted is still listed")
+	require.Len(t, locked.Failures, len(loginsInDatabase))
+	require.ErrorIs(t, locked.Failures[0], ErrPrimaryPasswordRequired)
+	assert.Empty(t, browsertest.Collected[record.Login](t, &locked)[0].Password)
 }
