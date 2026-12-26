@@ -1,9 +1,6 @@
 <div align="center">
 <a href="https://hackbrowserdata.org">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/mark-dark.svg">
-  <img src="assets/brand/mark.svg" alt="HackBrowserData logo" width="112" height="112">
-</picture>
+<img src="assets/brand/mark.svg" alt="HackBrowserData logo" width="112" height="112">
 </a>
 
 # HackBrowserData
@@ -20,10 +17,7 @@ For authorized security testing, incident response and digital forensics.
 
 <p align="center">
   <a href="https://hackbrowserdata.org">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://hackbrowserdata.org/img/readme/poster-dark.svg">
-      <img src="https://hackbrowserdata.org/img/readme/poster.svg" width="900" alt="HackBrowserData decrypts and exports passwords, cookies, credit cards and more from 29 browsers with one command">
-    </picture>
+    <img src="https://hackbrowserdata.org/img/readme/poster.svg" width="900" alt="HackBrowserData decrypts and exports passwords, cookies, credit cards and more from 29 browsers with one command">
   </a>
 </p>
 
