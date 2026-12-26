@@ -43,18 +43,18 @@ const loginsQuery = `SELECT COALESCE(NULLIF(formActionOrigin, ''), origin), COAL
 	FROM loginsM WHERE is_overridden = 0`
 
 func extractPasswords(ctx context.Context, files []browser.CopiedFile, primaryPassword string, out browser.Collector) error {
-	inDatabase, err := usesLoginsDB(files)
+	isActive, err := isLoginsDBActive(files)
 	if err != nil {
 		return err
 	}
-	if inDatabase {
+	if isActive {
 		return extractLoginsDB(ctx, files, primaryPassword, out)
 	}
 	return extractLoginsJSON(ctx, files, primaryPassword, out)
 }
 
-// usesLoginsDB asks the profile's settings when both files exist: Firefox leaves the one it stopped using as it was.
-func usesLoginsDB(files []browser.CopiedFile) (bool, error) {
+// isLoginsDBActive reads the profile's settings when both files exist: Firefox keeps the one it no longer updates.
+func isLoginsDBActive(files []browser.CopiedFile) (bool, error) {
 	if errors.Is(lookupFile(files, loginsDB).Err, fs.ErrNotExist) {
 		return false, nil
 	}
