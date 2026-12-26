@@ -19,10 +19,12 @@ For authorized security testing, incident response and digital forensics.
 </div>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://hackbrowserdata.org/img/readme/poster-dark.svg">
-    <img src="https://hackbrowserdata.org/img/readme/poster.svg" width="900" alt="HackBrowserData decrypts and exports passwords, cookies, credit cards and more from 29 browsers with one command">
-  </picture>
+  <a href="https://hackbrowserdata.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://hackbrowserdata.org/img/readme/poster-dark.svg">
+      <img src="https://hackbrowserdata.org/img/readme/poster.svg" width="900" alt="HackBrowserData decrypts and exports passwords, cookies, credit cards and more from 29 browsers with one command">
+    </picture>
+  </a>
 </p>
 
 Most browsers lock saved passwords and cookies to one computer and one account. HackBrowserData unlocks them with one command: it finds every browser and profile, gets the keys, and writes the data out in plain text.
