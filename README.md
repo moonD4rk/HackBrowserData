@@ -20,8 +20,8 @@ For authorized security testing, incident response and digital forensics.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/results-dark.svg">
-    <img src="assets/readme/results.svg" width="900" alt="hack-browser-data dump turns the passwords that browsers keep encrypted on disk into plain text">
+    <source media="(prefers-color-scheme: dark)" srcset="https://hackbrowserdata.org/img/readme/results-dark.svg">
+    <img src="https://hackbrowserdata.org/img/readme/results.svg" width="900" alt="hack-browser-data dump turns the passwords that browsers keep encrypted on disk into plain text">
   </picture>
 </p>
 
@@ -41,15 +41,15 @@ Most browsers lock saved passwords and cookies to one computer and one account. 
 
 | Browser | Windows | macOS | Linux |
 | :-- | :-: | :-: | :-: |
-| <img src="assets/readme/icons/chrome.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Chrome (Stable, Beta, Dev, Canary) | ✅ | ✅ | ✅ |
-| <img src="assets/readme/icons/edge.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Edge (Stable, Beta, Dev, Canary) | ✅ | ✅ | ✅ |
-| <img src="assets/readme/icons/brave.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Brave (Stable, Beta, Nightly) | ✅ | ✅ | ✅ |
-| <img src="assets/readme/icons/firefox.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Firefox &nbsp; <img src="assets/readme/icons/zen.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Zen | ✅ | ✅ | ✅ |
-| <img src="assets/readme/icons/chromium.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Chromium &nbsp; <img src="assets/readme/icons/opera.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Opera &nbsp; <img src="assets/readme/icons/opera-gx.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Opera&nbsp;GX &nbsp; <img src="assets/readme/icons/vivaldi.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Vivaldi &nbsp; <img src="assets/readme/icons/yandex.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Yandex &nbsp; <img src="assets/readme/icons/coccoc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;CocCoc | ✅ | ✅ | ✅ |
-| <img src="assets/readme/icons/arc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Arc &nbsp; <img src="assets/readme/icons/avast.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Avast Secure Browser | ✅ | ✅ |  |
-| <img src="assets/readme/icons/safari.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Safari |  | ✅ |  |
-| <img src="assets/readme/icons/duckduckgo.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;DuckDuckGo &nbsp; <img src="assets/readme/icons/dc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;DC &nbsp; <img src="assets/readme/icons/vought.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Vought | ✅ |  |  |
-| <img src="assets/readme/icons/qq.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;QQ &nbsp; <img src="assets/readme/icons/sogou.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Sogou &nbsp; <img src="assets/readme/icons/360.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;360&nbsp;Speed &nbsp; <img src="assets/readme/icons/360x.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;360&nbsp;Speed&nbsp;X | ✅ |  |  |
+| <img src="https://hackbrowserdata.org/img/readme/icons/chrome.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Chrome (Stable, Beta, Dev, Canary) | ✅ | ✅ | ✅ |
+| <img src="https://hackbrowserdata.org/img/readme/icons/edge.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Edge (Stable, Beta, Dev, Canary) | ✅ | ✅ | ✅ |
+| <img src="https://hackbrowserdata.org/img/readme/icons/brave.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Brave (Stable, Beta, Nightly) | ✅ | ✅ | ✅ |
+| <img src="https://hackbrowserdata.org/img/readme/icons/firefox.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Firefox &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/zen.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Zen | ✅ | ✅ | ✅ |
+| <img src="https://hackbrowserdata.org/img/readme/icons/chromium.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Chromium &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/opera.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Opera &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/opera-gx.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Opera&nbsp;GX &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/vivaldi.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Vivaldi &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/yandex.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Yandex &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/coccoc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;CocCoc | ✅ | ✅ | ✅ |
+| <img src="https://hackbrowserdata.org/img/readme/icons/arc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Arc &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/avast.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Avast Secure Browser | ✅ | ✅ |  |
+| <img src="https://hackbrowserdata.org/img/readme/icons/safari.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Safari |  | ✅ |  |
+| <img src="https://hackbrowserdata.org/img/readme/icons/duckduckgo.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;DuckDuckGo &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/dc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;DC &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/vought.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Vought | ✅ |  |  |
+| <img src="https://hackbrowserdata.org/img/readme/icons/qq.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;QQ &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/sogou.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Sogou &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/360.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;360&nbsp;Speed &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/360x.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;360&nbsp;Speed&nbsp;X | ✅ |  |  |
 
 Firefox and Safari export everything except credit cards and sessionStorage. The [full list](https://hackbrowserdata.org/browsers/) shows what each browser exports and its name for `-b`.
 
