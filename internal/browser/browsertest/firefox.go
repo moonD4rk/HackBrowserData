@@ -1,13 +1,17 @@
 package browsertest
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/asn1"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,6 +84,48 @@ func WriteFirefoxPrimaryPasswordProfile(t *testing.T, dir string, globalSalt, pa
 	t.Helper()
 	passwordKey := nssPasswordKey(globalSalt, password)
 	writeFirefoxProfile(t, dir, "pw.firefox.test", time.Unix(1704067200, 0).UTC(), globalSalt, passwordKey, keys)
+}
+
+// WriteFirefoxLoginsDB adds a logins.db to the profile at dir, and its key to the key4.db there, which opens with password.
+// Firefox lists three of its logins: a new one, one changed since the last sync, and one that is only synced.
+func WriteFirefoxLoginsDB(t *testing.T, dir string, globalSalt, password []byte) {
+	t.Helper()
+	key := []byte("logins-db-aes256-key-0123456789a")
+	writeSQLite(t, filepath.Join(dir, "key4.db"), fmt.Sprintf(
+		`INSERT INTO nssPrivate (id, a3, a11, a102) VALUES (100, CAST('as-logins-key' AS BLOB), x'%x', x'010203')`,
+		encryptFirefoxPBES2(t, nssPasswordKey(globalSalt, password), "logins.db/key", key)))
+
+	const local = `INSERT INTO loginsL (guid, origin, formActionOrigin, secFields, timeCreated, timePasswordChanged, is_deleted)
+		VALUES ('%s', '%s', '%s', '%s', %d, 0, %d)`
+	const synced = `INSERT INTO loginsM (guid, origin, httpRealm, secFields, timeCreated, timePasswordChanged, server_modified, is_overridden)
+		VALUES ('%s', '%s', 'Staff only', '%s', %d, 0, 0, %d)`
+	writeSQLite(t, filepath.Join(dir, "logins.db"),
+		fmt.Sprintf(firefoxLoginsSchema, "loginsL", "local_modified INTEGER, is_deleted TINYINT NOT NULL DEFAULT 0, sync_status TINYINT NOT NULL DEFAULT 0"),
+		fmt.Sprintf(firefoxLoginsSchema, "loginsM", "server_modified INTEGER NOT NULL, is_overridden TINYINT NOT NULL DEFAULT 0, enc_unknown_fields TEXT"),
+		fmt.Sprintf(local, "new", "https://new.test", "https://login.new.test", sealFirefoxLogin(t, key, "alice", `pä"ss`), 1700000000000, 0),
+		fmt.Sprintf(local, "changed", "https://changed.test", "", sealFirefoxLogin(t, key, "bob", "new password"), 1700000001000, 0),
+		fmt.Sprintf(local, "deleted", "https://deleted.test", "", "", 1700000002000, 1),
+		fmt.Sprintf(synced, "changed", "https://changed.test", sealFirefoxLogin(t, key, "bob", "old password"), 1700000001000, 1),
+		fmt.Sprintf(synced, "synced", "https://synced.test", sealFirefoxLogin(t, key, "carol", "synced password"), 1700000003000, 0),
+	)
+}
+
+// sealFirefoxLogin returns a login as a compact JWE that is encrypted with key directly.
+func sealFirefoxLogin(t *testing.T, key []byte, username, password string) string {
+	t.Helper()
+	login, err := json.Marshal(map[string]string{"u": username, "p": password})
+	require.NoError(t, err)
+	block, err := aes.NewCipher(key)
+	require.NoError(t, err)
+	aead, err := cipher.NewGCM(block)
+	require.NoError(t, err)
+
+	encode := base64.RawURLEncoding.EncodeToString
+	header := encode([]byte(`{"alg":"dir","enc":"A256GCM"}`))
+	nonce := firefoxBytes(username+password, aead.NonceSize())
+	sealed := aead.Seal(nil, nonce, login, []byte(header))
+	tagStart := len(sealed) - aead.Overhead()
+	return strings.Join([]string{header, "", encode(nonce), encode(sealed[:tagStart]), encode(sealed[tagStart:])}, ".")
 }
 
 func writeFirefoxProfile(t *testing.T, dir, site string, start time.Time, globalSalt, passwordKey []byte, keys [][]byte) {
@@ -326,7 +372,24 @@ func insertFirefoxOriginStorage(key, value string) string {
 
 const firefoxMetaDataSchema = `CREATE TABLE metaData (id PRIMARY KEY UNIQUE ON CONFLICT REPLACE, item1, item2)`
 
-const firefoxNSSPrivateSchema = `CREATE TABLE nssPrivate (id PRIMARY KEY UNIQUE ON CONFLICT ABORT, a11, a102)`
+const firefoxNSSPrivateSchema = `CREATE TABLE nssPrivate (id PRIMARY KEY UNIQUE ON CONFLICT ABORT, a3, a11, a102)`
+
+const firefoxLoginsSchema = `CREATE TABLE %s (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	origin TEXT NOT NULL,
+	httpRealm TEXT,
+	formActionOrigin TEXT,
+	usernameField TEXT,
+	passwordField TEXT,
+	timesUsed INTEGER NOT NULL DEFAULT 0,
+	timeCreated INTEGER NOT NULL,
+	timeLastUsed INTEGER,
+	timePasswordChanged INTEGER NOT NULL,
+	timeLastBreachAlertDismissed INTEGER,
+	secFields TEXT,
+	guid TEXT NOT NULL UNIQUE,
+	%s
+)`
 
 const firefoxCookiesSchema = `CREATE TABLE moz_cookies (
 	id INTEGER PRIMARY KEY,

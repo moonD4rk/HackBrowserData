@@ -9,7 +9,9 @@ import (
 )
 
 const (
+	loginsDB       = "logins.db"
 	loginsJSON     = "logins.json"
+	prefsJS        = "prefs.js"
 	keyStore       = "key4.db"
 	placesDB       = "places.sqlite"
 	cookiesDB      = "cookies.sqlite"
@@ -29,7 +31,9 @@ type extractor struct {
 var extractors = map[category.Category]extractor{
 	category.Password: {
 		specs: []browser.FileSpec{
-			{Paths: []string{loginsJSON}},
+			{Paths: []string{loginsDB, loginsJSON}},
+			{Paths: []string{loginsJSON}, Optional: true},
+			{Paths: []string{prefsJS}, Optional: true}, // says which of the two is in use
 			{Paths: []string{keyStore}, Optional: true},
 		},
 		extract: extractPasswords,

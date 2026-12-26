@@ -14,7 +14,7 @@ func TestReadKey4DB(t *testing.T) {
 	path := createTestDB(t, "key4.db",
 		[]string{
 			`CREATE TABLE metaData (id TEXT PRIMARY KEY, item1 BLOB, item2 BLOB)`,
-			`CREATE TABLE nssPrivate (a11 BLOB, a102 BLOB)`,
+			`CREATE TABLE nssPrivate (a3 BLOB, a11 BLOB, a102 BLOB)`,
 		},
 		`INSERT INTO metaData (id, item1, item2) VALUES ('password', x'aabbccdd', x'11223344')`,
 		`INSERT INTO nssPrivate (a11, a102) VALUES (x'deadbeef', x'cafebabe')`,
@@ -40,7 +40,7 @@ func TestReadKey4DB_EmptyNssPrivate(t *testing.T) {
 	path := createTestDB(t, "key4.db",
 		[]string{
 			`CREATE TABLE metaData (id TEXT PRIMARY KEY, item1 BLOB, item2 BLOB)`,
-			`CREATE TABLE nssPrivate (a11 BLOB, a102 BLOB)`,
+			`CREATE TABLE nssPrivate (a3 BLOB, a11 BLOB, a102 BLOB)`,
 		},
 		`INSERT INTO metaData (id, item1, item2) VALUES ('password', x'aa', x'bb')`,
 	)
