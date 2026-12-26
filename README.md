@@ -14,23 +14,44 @@ For authorized security testing, incident response and digital forensics.
 
 [Website](https://hackbrowserdata.org) · [Documentation](https://hackbrowserdata.org/getting-started/) · [Download](https://github.com/moonD4rk/HackBrowserData/releases/latest)
 
-[![Release](https://img.shields.io/github/v/release/moonD4rk/HackBrowserData)](https://github.com/moonD4rk/HackBrowserData/releases/latest) [![Downloads](https://img.shields.io/github/downloads/moonD4rk/HackBrowserData/total)](https://github.com/moonD4rk/HackBrowserData/releases) [![Tests](https://github.com/moonD4rk/HackBrowserData/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/moonD4rk/HackBrowserData/actions/workflows/test.yml) [![License](https://img.shields.io/github/license/moonD4rk/HackBrowserData)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/moonD4rk/HackBrowserData)](https://github.com/moonD4rk/HackBrowserData/releases/latest) [![Homebrew](https://img.shields.io/homebrew/v/hack-browser-data?color=blue)](https://formulae.brew.sh/formula/hack-browser-data) [![Stars](https://img.shields.io/github/stars/moonD4rk/HackBrowserData?style=flat&label=stars&color=blue)](https://github.com/moonD4rk/HackBrowserData) [![Downloads](https://img.shields.io/github/downloads/moonD4rk/HackBrowserData/total)](https://github.com/moonD4rk/HackBrowserData/releases) [![Tests](https://img.shields.io/github/actions/workflow/status/moonD4rk/HackBrowserData/test.yml?branch=main&label=tests)](https://github.com/moonD4rk/HackBrowserData/actions/workflows/test.yml) [![Coverage](https://img.shields.io/codecov/c/github/moonD4rk/HackBrowserData)](https://codecov.io/gh/moonD4rk/HackBrowserData) [![License](https://img.shields.io/github/license/moonD4rk/HackBrowserData)](LICENSE)
 
 </div>
 
 <p align="center">
-  <img src="assets/readme/terminal.svg" width="900" alt="hack-browser-data dump -b chrome exports nine files, one per category, next to a sample of the JSON it writes">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/results-dark.svg">
+    <img src="assets/readme/results.svg" width="900" alt="hack-browser-data dump turns the passwords that browsers keep encrypted on disk into plain text">
+  </picture>
 </p>
 
-## Features
+Most browsers lock saved passwords and cookies to one computer and one account. HackBrowserData unlocks them with one command: it finds every browser and profile, gets the keys, and writes the data out in plain text.
 
-- **Just double-click**: one file, nothing to install; it finds every browser and profile by itself
-- **29 browsers**, preview versions included: Chrome, Edge, Brave, Opera, Vivaldi, Firefox, Safari and more
-- **9 kinds of data**: passwords, cookies, history, bookmarks, downloads, credit cards, extensions and web storage
-- **3 formats**: JSON, CSV, and cookies ready to import into the Cookie-Editor extension
-- **Works while the browser is open**: it copies the files first and reads only the copies
-- **Decrypts on another computer**: take the keys and the data along, then finish offline on any system
-- **App-Bound Encryption**: the Windows x64 release also decrypts the cookies of Chrome 127 and later
+## Highlights
+
+- **Works with the latest Chrome, Edge and Brave**: decrypts App-Bound Encryption, no admin rights needed
+- **Finds everything by itself**: every browser and every profile, preview versions included
+- **Works while the browser is open**: it reads a copy and leaves your profile untouched
+- **One file, fully offline**: nothing to install, nothing sent anywhere, just double-click it
+- **9 kinds of data**: passwords, cookies, credit cards, history, bookmarks, downloads, extensions and web storage
+- **Opens in your tools**: JSON, CSV for Excel, or cookies to import with the Cookie-Editor extension
+- **Decrypts on another computer, too**: collect on Windows, decrypt on a Mac
+
+## Supported browsers
+
+| Browser | Windows | macOS | Linux |
+| :-- | :-: | :-: | :-: |
+| <img src="assets/readme/icons/chrome.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Chrome (Stable, Beta, Dev, Canary) | ✅ | ✅ | ✅ |
+| <img src="assets/readme/icons/edge.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Edge (Stable, Beta, Dev, Canary) | ✅ | ✅ | ✅ |
+| <img src="assets/readme/icons/brave.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Brave (Stable, Beta, Nightly) | ✅ | ✅ | ✅ |
+| <img src="assets/readme/icons/firefox.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Firefox &nbsp; <img src="assets/readme/icons/zen.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Zen | ✅ | ✅ | ✅ |
+| <img src="assets/readme/icons/chromium.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Chromium &nbsp; <img src="assets/readme/icons/opera.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Opera &nbsp; <img src="assets/readme/icons/opera-gx.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Opera&nbsp;GX &nbsp; <img src="assets/readme/icons/vivaldi.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Vivaldi &nbsp; <img src="assets/readme/icons/yandex.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Yandex &nbsp; <img src="assets/readme/icons/coccoc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;CocCoc | ✅ | ✅ | ✅ |
+| <img src="assets/readme/icons/arc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Arc &nbsp; <img src="assets/readme/icons/avast.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Avast Secure Browser | ✅ | ✅ |  |
+| <img src="assets/readme/icons/safari.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Safari |  | ✅ |  |
+| <img src="assets/readme/icons/duckduckgo.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;DuckDuckGo &nbsp; <img src="assets/readme/icons/dc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;DC &nbsp; <img src="assets/readme/icons/vought.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Vought | ✅ |  |  |
+| <img src="assets/readme/icons/qq.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;QQ &nbsp; <img src="assets/readme/icons/sogou.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Sogou &nbsp; <img src="assets/readme/icons/360.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;360&nbsp;Speed &nbsp; <img src="assets/readme/icons/360x.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;360&nbsp;Speed&nbsp;X | ✅ |  |  |
+
+Firefox and Safari export everything except credit cards and sessionStorage. The [full list](https://hackbrowserdata.org/browsers/) shows what each browser exports and its name for `-b`.
 
 ## Install
 
@@ -41,6 +62,21 @@ brew install moond4rk/tap/hack-browser-data
 ```
 
 Windows and macOS may block the downloaded program the first time. The [FAQ](https://hackbrowserdata.org/faq/#is-this-malware-why-does-antivirus-flag-it) explains why, and the [installation guide](https://hackbrowserdata.org/installation/) shows how to check and allow it.
+
+Or build it yourself with Go 1.20 or later:
+
+```bash
+git clone https://github.com/moonD4rk/HackBrowserData
+cd HackBrowserData
+
+# For your own system
+go build ./cmd/hack-browser-data/
+
+# For Windows, with App-Bound Encryption (also needs Zig)
+make build-windows
+```
+
+More in the [build guide](https://hackbrowserdata.org/installation/#build-from-source).
 
 ## Quick start
 
@@ -62,44 +98,7 @@ hack-browser-data dump -b chrome,edge -c password,cookie -f csv
 hack-browser-data list
 ```
 
-On macOS, Safari also needs Full Disk Access. Every command and flag is in the [CLI reference](https://hackbrowserdata.org/cli/).
-
-## Supported browsers
-
-| Browser | Windows | macOS | Linux |
-| :-- | :-: | :-: | :-: |
-| Chrome (Stable, Beta, Dev, Canary) | ✅ | ✅ | ✅ |
-| Edge (Stable, Beta, Dev, Canary) | ✅ | ✅ | ✅ |
-| Brave (Stable, Beta, Nightly) | ✅ | ✅ | ✅ |
-| Chromium, Opera, Opera GX, Vivaldi, Yandex, CocCoc | ✅ | ✅ | ✅ |
-| Firefox, Zen | ✅ | ✅ | ✅ |
-| Arc, Avast Secure Browser | ✅ | ✅ |  |
-| QQ, 360 Speed, 360 Speed X, Sogou, DC, DuckDuckGo, Vought | ✅ |  |  |
-| Safari |  | ✅ |  |
-
-Firefox and Safari export everything except credit cards and sessionStorage. The names for `-b` are in the [full list](https://hackbrowserdata.org/browsers/).
-
-## Decrypt on another computer
-
-A copied browser profile normally cannot be decrypted elsewhere. Take its keys along, and it can.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/cross-host-dark.svg">
-    <img src="assets/readme/cross-host.svg" width="880" alt="dumpkeys and archive produce keys.json and browser-data.zip on one computer; restore decrypts them on another">
-  </picture>
-</p>
-
-```bash
-# On the computer with the data
-hack-browser-data dumpkeys -o keys.json
-hack-browser-data archive -o browser-data.zip
-
-# On yours
-hack-browser-data restore --keys keys.json --data-zip browser-data.zip
-```
-
-This works for all Chromium-based browsers. `keys.json` holds the keys in plain text, so treat it like a password. More in the [cross-host guide](https://hackbrowserdata.org/cross-host/).
+On macOS, Safari also needs [Full Disk Access](https://hackbrowserdata.org/browsers/safari/#grant-full-disk-access-first), and on macOS 26.4 and later its passwords need `sudo` too. Every command and flag is in the [CLI reference](https://hackbrowserdata.org/cli/).
 
 ## Documentation
 
@@ -107,6 +106,7 @@ This works for all Chromium-based browsers. `keys.json` holds the keys in plain 
 - [CLI reference](https://hackbrowserdata.org/cli/): every command and flag
 - [Output formats](https://hackbrowserdata.org/output-formats/): the fields of each category
 - [How it works](https://hackbrowserdata.org/how-it-works/): what happens during a run
+- [Decrypt on another computer](https://hackbrowserdata.org/cross-host/): take the keys and the data along
 - [FAQ](https://hackbrowserdata.org/faq/): empty results, keychain prompts, antivirus
 
 ## Responsible use

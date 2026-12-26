@@ -1,72 +1,28 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+HackBrowserData is a command-line tool that exports and decrypts the data of Chromium-based browsers, Firefox and Safari on Windows, macOS and Linux.
 
-## Security Notice
+This project is for security research and defensive purposes only. Do not generate code that could be used for unauthorized access.
 
-This project is for security research and defensive purposes only. Do not generate code that could be used for unauthorized access. All security research must be conducted ethically and within legal boundaries.
+## Constraints
 
-## Project Overview
+- **Go 1.20**, which Windows 7 needs: nothing from Go 1.21 or later (`slices`, `maps`, `cmp`, `log/slog`). `go.mod` keeps `go 1.20`, so run `go mod tidy` with that version.
+- **Pinned dependencies**, because later releases need a newer Go: `modernc.org/sqlite` v1.31.1, `golang.org/x/sys` v0.30.0, `golang.org/x/term` below v0.30, `tidwall/gjson` below v1.19.
+- **Frozen contract**: flags, output files, `keys.json`, archives and the exit status stay as they are (`rfcs/000-goals.md`). Code under `internal/` may change freely; there is no library API.
+- **App-Bound Encryption**: a plain `go build` links a stub. `make build-windows` embeds the payload and needs zig.
+- **After a change**, run `go test ./...` and `make lint`, which covers all three systems.
 
-HackBrowserData is a CLI security research tool for extracting and decrypting browser data across Windows, macOS, and Linux. It supports Chromium-based browsers, Firefox, and Safari.
+## Code
 
-**Constraint**: Must build with Go 1.20 (Windows 7 support). Do not use features from Go 1.21+ (e.g., `log/slog`, `slices`, `maps`, `cmp` packages).
+- **Design**: `rfcs/` holds the decisions and the naming rules. An RFC changes only when a decision does, and code never cites one.
+- **Names**: spelled out; `varnamelen` spares only Go's usual short ones. Name a type for what it is, not `Input`, `Output` or `Target`. Start a function with a verb (`findProfiles`), and do not end it in a preposition (`profilesFor`, `profileAt`).
+- **Simplicity**: plain code matters more than fewer lines. Add no abstraction whose only gain is less repetition.
+- **Errors**: wrap with `fmt.Errorf("context: %w", err)`, and check `err` before using the other results. `_ =` is only for cleanup that nobody can act on, such as closing a handle.
+- **Resources**: close in the function that opens, with `defer` right after the error check.
+- **Comments**: none by default. When one is needed, one line of at most 120 characters that says why, never what; up to 3 lines only when the reason cannot fit. On a declaration it starts with the name.
+- **Logging**: `log.Debugf` for single records, `log.Infof` for progress, `log.Warnf` for the unexpected. Extractors return errors and do not log them.
+- **Tests**: real files built with `internal/browser/browsertest` in `t.TempDir()`, never a live browser or a mocked database. A test has to catch a real bug; coverage is not a goal. `HBD_UPDATE_GOLDEN=1 go test ./...` rewrites the goldens in `testdata/`.
 
-## Development Commands
+## Commits
 
-```bash
-# Build (use go@1.20 for module operations)
-go build ./cmd/hack-browser-data/
-
-# Cross-compile
-GOOS=windows GOARCH=amd64 go build ./cmd/hack-browser-data/
-GOOS=linux GOARCH=amd64 go build ./cmd/hack-browser-data/
-
-# Test
-go test ./...
-go test -v ./... -covermode=count -coverprofile=coverage.out
-
-# Lint (requires golangci-lint v2)
-golangci-lint run
-
-# Format (gofumpt is stricter than gofmt)
-gofumpt -l -w .
-goimports -w -local github.com/moond4rk/hackbrowserdata .
-
-# Dependencies (MUST use go@1.20 to avoid bumping go directive)
-# export GOROOT=$(brew --prefix go@1.20)/libexec && export PATH=$GOROOT/bin:$PATH
-go mod tidy
-go mod verify
-```
-
-## Chrome ABE Payload (Windows only)
-
-Chrome 127+ cookies (v20) decrypt via a C payload reflectively injected into `chrome.exe`. Sources in `internal/abe/native/`.
-
-```bash
-make payload         # build the DLL (needs zig: brew install zig)
-make build-windows   # cross-compile hack-browser-data.exe with payload embedded
-make gen-layout      # regenerate Go layout constants from bootstrap_layout.h
-make payload-clean   # rm internal/abe/payload/*.bin
-```
-
-- Default `go build` links a stub that errors at runtime when ABE is needed — contributors not touching Windows ABE need no zig.
-- `-tags abe_embed` embeds the payload via `//go:embed` (see `internal/abe/payload/embed_windows.go` / `stub_windows.go`).
-
-## Code Conventions
-
-- **Platform code**: use build tags (`_darwin.go`, `_windows.go`, `_linux.go`)
-- **C payload**: all sources in `internal/abe/native/` are first-party (no vendored C); `rfcs/003-secrets.md` says why.
-- **Error handling**: `fmt.Errorf("context: %w", err)` for wrapping, never `_ =` to ignore errors
-- **Logging**: `log.Debugf` for record-level diagnostics, `log.Infof` for user-facing progress/status, `log.Warnf` for unexpected conditions. Extract methods should return errors, not log them.
-- **Naming**: follow Go conventions and the naming rules in `rfcs/001-architecture.md`; spell names out (`extractors`, `relativePath`, `profile`), leaving only `i`/`j`, `err`, `ctx`, `ok`, `t`/`tb`, `id`, `iv`, `db`, `fd`, `n`, and one-letter receivers short (`varnamelen` enforces it)
-- **Comments**: none by default; when one is needed, one line of at most 120 characters that says why, never what the code does (up to 3 lines only when the reason cannot fit); a comment on a declaration starts with its name (`// AssertJSONFallback checks …`)
-- **Tests**: `internal/browser/browsertest` builds real fixture files (SQLite, JSON, LevelDB, plist) into a `t.TempDir()` — never a live browser, never a database mock; goldens live in each package's `testdata/` and `HBD_UPDATE_GOLDEN=1 go test ./...` regenerates them
-- **Architecture**: see `rfcs/README.md` — eight short RFCs on the decisions behind the design; an RFC changes only when a decision does, never for a refactor
-
-## Key Constraints
-
-- `modernc.org/sqlite` pinned at v1.31.1 (v1.32+ requires Go 1.21)
-- `tidwall/gjson` < v1.19, `golang.org/x/term` < v0.30, `golang.org/x/sys` at v0.30.0 — later releases raise their `go` directive above 1.20
-- Code lives under `internal/`, never `pkg/`; `cmd/` is the only entry point
-- No library API — `cmd/` is the only consumer of the packages below it
+`<type>(<scope>): <imperative summary>`, at most 64 characters. Types: `feat`, `fix`, `chore`, `refactor`, `docs`, `test`, `ci`, `perf`. A body says why; leave it out when the title is enough.

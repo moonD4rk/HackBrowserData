@@ -33,9 +33,7 @@
 !CODE_OF_CONDUCT.md
 !SECURITY.md
 !assets/brand/mark*.svg
-!assets/brand/mark*.png
-!assets/brand/social-preview.png
-!assets/readme/*.svg
+!assets/readme/**/*.svg
 
 # === GitHub ===
 !.github/workflows/*.yml
