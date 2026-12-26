@@ -45,7 +45,7 @@ func TestRestoreGolden(t *testing.T) {
 		archive := filepath.Join(out, "results.zip")
 		golden.Assert(t, "restore-zip.golden", golden.ZipListing(t, archive))
 		unzipped := t.TempDir()
-		require.NoError(t, zipfile.Extract(context.Background(), archive, unzipped))
+		require.NoError(t, zipfile.Extract(context.Background(), archive, unzipped, 1<<30))
 		assert.Equal(t, want, golden.ConcatDir(t, unzipped))
 	})
 

@@ -15,6 +15,9 @@ import (
 	"github.com/moond4rk/hackbrowserdata/internal/atomicfile"
 )
 
+// ErrTooLarge means that an archive holds more data than its caller allows.
+var ErrTooLarge = errors.New("archive too large")
+
 // Writer writes an archive under a temporary name; Commit moves it to its path.
 type Writer struct {
 	file      *atomicfile.File
@@ -84,13 +87,22 @@ func (w *Writer) AddDir(ctx context.Context, name, dirPath string) error {
 	})
 }
 
-// Extract unpacks archivePath into targetDir, refusing any entry that would land outside it.
-func Extract(ctx context.Context, archivePath, targetDir string) error {
+// Extract unpacks archivePath into targetDir, refusing any entry that would land outside it. It refuses an archive that
+// declares more than maxBytes before writing anything; archive/zip fails on a file larger than declared.
+func Extract(ctx context.Context, archivePath, targetDir string, maxBytes uint64) error {
 	zipReader, err := zip.OpenReader(archivePath)
 	if err != nil {
 		return fmt.Errorf("open zip %s: %w", archivePath, err)
 	}
 	defer zipReader.Close()
+
+	remaining := maxBytes
+	for _, zipFile := range zipReader.File {
+		if zipFile.UncompressedSize64 > remaining {
+			return ErrTooLarge
+		}
+		remaining -= zipFile.UncompressedSize64
+	}
 
 	for _, zipFile := range zipReader.File {
 		name := filepath.FromSlash(zipFile.Name)

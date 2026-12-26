@@ -62,13 +62,20 @@ func Restore(ctx context.Context, options RestoreOptions, stdin io.Reader) (Summ
 	return runExport(ctx, discovery, options.Categories, secrets{keySource: keyFileKeys(keys)}, options.Output), nil
 }
 
+// maxUnzippedBytes is about ten times what 13 well-used Chrome profiles hold.
+const maxUnzippedBytes = 4 << 30
+
 // unzipArchive extracts into a private temporary directory, rejecting entries that would land outside it.
 func unzipArchive(ctx context.Context, archivePath string) (string, error) {
 	unzipped, err := os.MkdirTemp("", "hbd-restore-*")
 	if err != nil {
 		return "", fmt.Errorf("extract %s: %w", archivePath, err)
 	}
-	if err := zipfile.Extract(ctx, archivePath, unzipped); err != nil {
+	err = zipfile.Extract(ctx, archivePath, unzipped, maxUnzippedBytes)
+	if errors.Is(err, zipfile.ErrTooLarge) {
+		err = fmt.Errorf("%w (max %d GiB unpacked; for more, unpack it yourself and use --data-dir)", err, maxUnzippedBytes>>30)
+	}
+	if err != nil {
 		return "", errors.Join(fmt.Errorf("extract %s: %w", archivePath, err), os.RemoveAll(unzipped))
 	}
 	return unzipped, nil
