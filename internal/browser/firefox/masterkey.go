@@ -37,6 +37,24 @@ func retrieveMasterKey(ctx context.Context, key4Path string, logins []gjson.Resu
 	return nil, fmt.Errorf("derived %d key(s) but none could decrypt logins", len(keys))
 }
 
+// retrieveLoginsDBKey returns the key that opens every login in logins.db.
+func retrieveLoginsDBKey(ctx context.Context, key4Path string, primaryPassword []byte) ([]byte, error) {
+	key4, err := readKey4DB(ctx, key4Path)
+	if err != nil {
+		return nil, err
+	}
+	password, err := key4.selectPassword(primaryPassword)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range key4.privateKeys {
+		if string(entry.label) == loginsKeyLabel {
+			return key4.decryptPrivateKey(entry, password)
+		}
+	}
+	return nil, fmt.Errorf("key4.db has no %s", loginsKeyLabel)
+}
+
 // key4DB mirrors key4.db; see https://searchfox.org/mozilla-central/source/security/nss/lib/softoken/ for its layout.
 type key4DB struct {
 	globalSalt    []byte       // metaData.item1: salt used as PBE decryption input
@@ -45,12 +63,16 @@ type key4DB struct {
 }
 
 type privateKey struct {
+	label     []byte // a3: the name some keys have
 	encrypted []byte // a11: PBE-encrypted master key blob
 	typeTag   []byte // a102: key type identifier (must match nssKeyTypeTag)
 }
 
 // nssKeyTypeTag is the a102 value of the nssPrivate rows that hold keys; see softoken/pkcs11i.h in NSS.
 var nssKeyTypeTag = []byte{248, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}
+
+// loginsKeyLabel names the key of logins.db; see components/logins in https://github.com/mozilla/application-services.
+const loginsKeyLabel = "as-logins-key"
 
 func readKey4DB(ctx context.Context, path string) (*key4DB, error) {
 	database, err := sqlitex.Open(path)
@@ -66,7 +88,7 @@ func readKey4DB(ctx context.Context, path string) (*key4DB, error) {
 		return nil, fmt.Errorf("query metaData: %w", err)
 	}
 
-	const nssQuery = `SELECT a11, a102 FROM nssPrivate`
+	const nssQuery = `SELECT a3, a11, a102 FROM nssPrivate`
 	rows, err := database.QueryContext(ctx, nssQuery)
 	if err != nil {
 		return nil, fmt.Errorf("query nssPrivate: %w", err)
@@ -75,7 +97,7 @@ func readKey4DB(ctx context.Context, path string) (*key4DB, error) {
 
 	for rows.Next() {
 		var entry privateKey
-		if err := rows.Scan(&entry.encrypted, &entry.typeTag); err != nil {
+		if err := rows.Scan(&entry.label, &entry.encrypted, &entry.typeTag); err != nil {
 			return nil, fmt.Errorf("scan nssPrivate row: %w", err)
 		}
 		key4.privateKeys = append(key4.privateKeys, entry)
