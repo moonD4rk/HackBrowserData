@@ -1,6 +1,6 @@
 <div align="center">
 <a href="https://hackbrowserdata.org">
-<img src="assets/brand/mark.svg" alt="HackBrowserData logo" width="112" height="112">
+<img src="https://hackbrowserdata.org/img/logo-mark.svg" alt="HackBrowserData logo" width="112">
 </a>
 
 # HackBrowserData
