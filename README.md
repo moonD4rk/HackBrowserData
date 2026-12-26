@@ -20,8 +20,8 @@ For authorized security testing, incident response and digital forensics.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://hackbrowserdata.org/img/readme/results-dark.svg">
-    <img src="https://hackbrowserdata.org/img/readme/results.svg" width="900" alt="hack-browser-data dump turns the passwords that browsers keep encrypted on disk into plain text">
+    <source media="(prefers-color-scheme: dark)" srcset="https://hackbrowserdata.org/img/readme/poster-dark.svg">
+    <img src="https://hackbrowserdata.org/img/readme/poster.svg" width="900" alt="HackBrowserData decrypts and exports passwords, cookies, credit cards and more from 29 browsers with one command">
   </picture>
 </p>
 
@@ -39,19 +39,27 @@ Most browsers lock saved passwords and cookies to one computer and one account. 
 
 ## Supported browsers
 
-| Browser | Windows | macOS | Linux |
-| :-- | :-: | :-: | :-: |
-| <img src="https://hackbrowserdata.org/img/readme/icons/chrome.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Chrome (Stable, Beta, Dev, Canary) | ✅ | ✅ | ✅ |
-| <img src="https://hackbrowserdata.org/img/readme/icons/edge.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Edge (Stable, Beta, Dev, Canary) | ✅ | ✅ | ✅ |
-| <img src="https://hackbrowserdata.org/img/readme/icons/brave.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Brave (Stable, Beta, Nightly) | ✅ | ✅ | ✅ |
-| <img src="https://hackbrowserdata.org/img/readme/icons/firefox.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Firefox &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/zen.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Zen | ✅ | ✅ | ✅ |
-| <img src="https://hackbrowserdata.org/img/readme/icons/chromium.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Chromium &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/opera.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Opera &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/opera-gx.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Opera&nbsp;GX &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/vivaldi.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Vivaldi &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/yandex.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Yandex &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/coccoc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;CocCoc | ✅ | ✅ | ✅ |
-| <img src="https://hackbrowserdata.org/img/readme/icons/arc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Arc &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/avast.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Avast Secure Browser | ✅ | ✅ |  |
-| <img src="https://hackbrowserdata.org/img/readme/icons/safari.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Safari |  | ✅ |  |
-| <img src="https://hackbrowserdata.org/img/readme/icons/duckduckgo.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;DuckDuckGo &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/dc.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;DC &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/vought.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Vought | ✅ |  |  |
-| <img src="https://hackbrowserdata.org/img/readme/icons/qq.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;QQ &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/sogou.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;Sogou &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/360.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;360&nbsp;Speed &nbsp; <img src="https://hackbrowserdata.org/img/readme/icons/360x.svg" width="16" height="19" align="absmiddle" alt="">&nbsp;360&nbsp;Speed&nbsp;X | ✅ |  |  |
+<table>
+  <tr><th align="left" width="430">Browser</th><th width="136">Windows</th><th width="136">macOS</th><th width="136">Linux</th></tr>
+  <tr><td><a href="https://www.google.com/chrome/"><img src="https://hackbrowserdata.org/img/readme/icons/chrome.svg" width="20" align="absmiddle" alt="Chrome"></a>&nbsp; Chrome &nbsp;<kbd>Stable</kbd> <kbd>Beta</kbd> <kbd>Dev</kbd> <kbd>Canary</kbd></td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://www.microsoft.com/edge"><img src="https://hackbrowserdata.org/img/readme/icons/edge.svg" width="20" align="absmiddle" alt="Edge"></a>&nbsp; Edge &nbsp;<kbd>Stable</kbd> <kbd>Beta</kbd> <kbd>Dev</kbd> <kbd>Canary</kbd></td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://www.firefox.com/"><img src="https://hackbrowserdata.org/img/readme/icons/firefox.svg" width="20" align="absmiddle" alt="Firefox"></a>&nbsp; Firefox &nbsp;<kbd>Stable</kbd> <kbd>ESR</kbd> <kbd>Dev</kbd> <kbd>Nightly</kbd></td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://brave.com/"><img src="https://hackbrowserdata.org/img/readme/icons/brave.svg" width="20" align="absmiddle" alt="Brave"></a>&nbsp; Brave &nbsp;<kbd>Stable</kbd> <kbd>Beta</kbd> <kbd>Nightly</kbd></td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://www.opera.com/"><img src="https://hackbrowserdata.org/img/readme/icons/opera.svg" width="20" align="absmiddle" alt="Opera"></a>&nbsp; Opera</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://www.opera.com/gx"><img src="https://hackbrowserdata.org/img/readme/icons/opera-gx.svg" width="20" align="absmiddle" alt="Opera GX"></a>&nbsp; Opera GX</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://vivaldi.com/"><img src="https://hackbrowserdata.org/img/readme/icons/vivaldi.svg" width="20" align="absmiddle" alt="Vivaldi"></a>&nbsp; Vivaldi</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://www.chromium.org/"><img src="https://hackbrowserdata.org/img/readme/icons/chromium.svg" width="20" align="absmiddle" alt="Chromium"></a>&nbsp; Chromium</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://zen-browser.app/"><img src="https://hackbrowserdata.org/img/readme/icons/zen.svg" width="20" align="absmiddle" alt="Zen"></a>&nbsp; Zen</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://browser.yandex.com/"><img src="https://hackbrowserdata.org/img/readme/icons/yandex.svg" width="20" align="absmiddle" alt="Yandex"></a>&nbsp; Yandex</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://coccoc.com/"><img src="https://hackbrowserdata.org/img/readme/icons/coccoc.svg" width="20" align="absmiddle" alt="CocCoc"></a>&nbsp; CocCoc</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="https://arc.net/"><img src="https://hackbrowserdata.org/img/readme/icons/arc.svg" width="20" align="absmiddle" alt="Arc"></a>&nbsp; Arc</td><td align="center">✅</td><td align="center">✅</td><td align="center">-</td></tr>
+  <tr><td><a href="https://www.avast.com/secure-browser"><img src="https://hackbrowserdata.org/img/readme/icons/avast.svg" width="20" align="absmiddle" alt="Avast"></a>&nbsp; Avast</td><td align="center">✅</td><td align="center">✅</td><td align="center">-</td></tr>
+  <tr><td><a href="https://www.apple.com/safari/"><img src="https://hackbrowserdata.org/img/readme/icons/safari.svg" width="20" align="absmiddle" alt="Safari"></a>&nbsp; Safari</td><td align="center">-</td><td align="center">✅</td><td align="center">-</td></tr>
+  <tr><td><a href="https://duckduckgo.com/app"><img src="https://hackbrowserdata.org/img/readme/icons/duckduckgo.svg" width="20" align="absmiddle" alt="DuckDuckGo"></a>&nbsp; DuckDuckGo</td><td align="center">✅</td><td align="center">-</td><td align="center">-</td></tr>
+  <tr><td><a href="https://blogs.opera.com/news/2024/06/opera-gx-and-vought-international-launch-exclusive-browser-for-the-boys-season-4/"><img src="https://hackbrowserdata.org/img/readme/icons/vought.svg" width="20" align="absmiddle" alt="Vought"></a>&nbsp; Vought</td><td align="center">✅</td><td align="center">-</td><td align="center">-</td></tr>
+</table>
 
-Firefox and Safari export everything except credit cards and sessionStorage. The [full list](https://hackbrowserdata.org/browsers/) shows what each browser exports and its name for `-b`.
+These are 24 of the 29 browsers, counting each version of Chrome, Edge and Brave. Most export all 9 kinds of data, a few only some of them: the [full list](https://hackbrowserdata.org/browsers/) shows what each browser exports and its name for `-b`.
 
 ## Install
 
@@ -98,7 +106,7 @@ hack-browser-data dump -b chrome,edge -c password,cookie -f csv
 hack-browser-data list
 ```
 
-On macOS, Safari also needs [Full Disk Access](https://hackbrowserdata.org/browsers/safari/#grant-full-disk-access-first), and on macOS 26.4 and later its passwords need `sudo` too. Every command and flag is in the [CLI reference](https://hackbrowserdata.org/cli/).
+On macOS 26.4 and later, [Safari](https://hackbrowserdata.org/browsers/safari/) passwords need `sudo`. Every command and flag is in the [CLI reference](https://hackbrowserdata.org/cli/).
 
 ## Documentation
 
@@ -112,6 +120,8 @@ On macOS, Safari also needs [Full Disk Access](https://hackbrowserdata.org/brows
 ## Responsible use
 
 Use it only on systems and accounts that you own or are authorized to examine. You are responsible for how you use it; the authors accept no liability.
+
+Browser names and logos belong to their owners. This project is not affiliated with them.
 
 ## Contributing
 
