@@ -11,12 +11,16 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/moond4rk/hackbrowserdata/internal/atomicfile"
 )
 
-// ErrTooLarge means that an archive holds more data than its caller allows.
+// ErrTooLarge means that an archive needs more disk space than its caller allows.
 var ErrTooLarge = errors.New("archive too large")
+
+// blockSize is what most file systems take for a directory or a small file.
+const blockSize = 4096
 
 // Writer writes an archive under a temporary name; Commit moves it to its path.
 type Writer struct {
@@ -88,7 +92,7 @@ func (w *Writer) AddDir(ctx context.Context, name, dirPath string) error {
 }
 
 // Extract unpacks archivePath into targetDir, refusing any entry that would land outside it. It refuses an archive that
-// declares more than maxBytes before writing anything; archive/zip fails on a file larger than declared.
+// needs more than maxBytes of disk space before writing anything; archive/zip fails on a file larger than declared.
 func Extract(ctx context.Context, archivePath, targetDir string, maxBytes uint64) error {
 	zipReader, err := zip.OpenReader(archivePath)
 	if err != nil {
@@ -96,15 +100,14 @@ func Extract(ctx context.Context, archivePath, targetDir string, maxBytes uint64
 	}
 	defer zipReader.Close()
 
-	remaining := maxBytes
-	for _, zipFile := range zipReader.File {
-		if zipFile.UncompressedSize64 > remaining {
-			return ErrTooLarge
-		}
-		remaining -= zipFile.UncompressedSize64
+	if isTooLarge(zipReader.File, maxBytes) {
+		return ErrTooLarge
 	}
 
 	for _, zipFile := range zipReader.File {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		name := filepath.FromSlash(zipFile.Name)
 		if !filepath.IsLocal(name) {
 			return fmt.Errorf("zip entry %q escapes destination", zipFile.Name)
@@ -124,6 +127,20 @@ func Extract(ctx context.Context, archivePath, targetDir string, maxBytes uint64
 		}
 	}
 	return nil
+}
+
+// isTooLarge counts a block for every part of a path, because directories take disk space but declare no size.
+func isTooLarge(files []*zip.File, maxBytes uint64) bool {
+	remaining := maxBytes
+	for _, zipFile := range files {
+		parts := strings.Count(filepath.FromSlash(zipFile.Name), string(filepath.Separator)) + 1
+		overhead := uint64(parts) * blockSize
+		if overhead > remaining || zipFile.UncompressedSize64 > remaining-overhead {
+			return true
+		}
+		remaining -= overhead + zipFile.UncompressedSize64
+	}
+	return false
 }
 
 func extractFile(ctx context.Context, zipFile *zip.File, target string) (err error) {
