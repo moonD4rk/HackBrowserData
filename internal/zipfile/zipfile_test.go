@@ -6,6 +6,7 @@ import (
 	"compress/flate"
 	"context"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,15 +93,35 @@ func TestExtract_RejectsAnEntryOutsideTheDir(t *testing.T) {
 
 func TestExtract_RefusesTooMuchDataBeforeWriting(t *testing.T) {
 	archivePath := zipWith(t, "Cookies", "History") // each file holds its own name, 7 bytes
-	require.NoError(t, Extract(context.Background(), archivePath, t.TempDir(), 14))
+	needed := uint64(2 * (blockSize + 7))
+	require.NoError(t, Extract(context.Background(), archivePath, t.TempDir(), needed))
 
 	dir := t.TempDir()
-	require.ErrorIs(t, Extract(context.Background(), archivePath, dir, 13), ErrTooLarge)
+	require.ErrorIs(t, Extract(context.Background(), archivePath, dir, needed-1), ErrTooLarge)
+	assert.Empty(t, filesIn(t, dir))
+}
+
+func TestExtract_DirectoriesCountTowardTheLimit(t *testing.T) {
+	nested := strings.Repeat("a"+string(filepath.Separator), 100) + "History"
+	dir := t.TempDir()
+	require.ErrorIs(t, Extract(context.Background(), zipWith(t, nested), dir, 100*blockSize), ErrTooLarge)
 	assert.Empty(t, filesIn(t, dir))
 }
 
 // TestExtract_FalseSizeDoesNotPassTheLimit: the limit counts declared sizes, so no file may be larger than declared.
 func TestExtract_FalseSizeDoesNotPassTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	require.Error(t, Extract(context.Background(), zipDeclaring(t, 1), dir, 1<<20))
+	info, err := os.Stat(filepath.Join(dir, "History"))
+	require.NoError(t, err)
+	assert.Less(t, info.Size(), int64(1<<20))
+
+	require.ErrorIs(t, Extract(context.Background(), zipDeclaring(t, math.MaxUint64), t.TempDir(), 1<<20), ErrTooLarge)
+}
+
+// zipDeclaring returns an archive with one file of 4 MiB that claims to have the given size.
+func zipDeclaring(t *testing.T, size uint64) string {
+	t.Helper()
 	var deflated bytes.Buffer
 	deflater, err := flate.NewWriter(&deflated, flate.BestCompression)
 	require.NoError(t, err)
@@ -113,19 +134,14 @@ func TestExtract_FalseSizeDoesNotPassTheLimit(t *testing.T) {
 	require.NoError(t, err)
 	zipWriter := zip.NewWriter(file)
 	entryWriter, err := zipWriter.CreateRaw(&zip.FileHeader{
-		Name: "History", Method: zip.Deflate, CompressedSize64: uint64(deflated.Len()), UncompressedSize64: 1,
+		Name: "History", Method: zip.Deflate, CompressedSize64: uint64(deflated.Len()), UncompressedSize64: size,
 	})
 	require.NoError(t, err)
 	_, err = entryWriter.Write(deflated.Bytes())
 	require.NoError(t, err)
 	require.NoError(t, zipWriter.Close())
 	require.NoError(t, file.Close())
-
-	dir := t.TempDir()
-	require.Error(t, Extract(context.Background(), archivePath, dir, 1<<20))
-	info, err := os.Stat(filepath.Join(dir, "History"))
-	require.NoError(t, err)
-	assert.Less(t, info.Size(), int64(1<<20))
+	return archivePath
 }
 
 // TestStoppedRunLeavesNoArchive guards a fixed bug: Ctrl-C did not end a zip that had begun, which then was kept.
@@ -147,7 +163,9 @@ func TestStoppedRunLeavesNoArchive(t *testing.T) {
 func TestExtract_EndsWithTheRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	require.ErrorIs(t, Extract(ctx, zipWith(t, "History"), t.TempDir(), 1<<30), context.Canceled)
+	for _, name := range []string{"History", "Default/"} {
+		require.ErrorIs(t, Extract(ctx, zipWith(t, name), t.TempDir(), 1<<30), context.Canceled, name)
+	}
 }
 
 func zipWith(t *testing.T, names ...string) string {
@@ -159,6 +177,9 @@ func zipWith(t *testing.T, names ...string) string {
 	for _, name := range names {
 		writer, err := zipWriter.Create(name)
 		require.NoError(t, err)
+		if strings.HasSuffix(name, "/") {
+			continue // a directory holds no data
+		}
 		_, err = writer.Write([]byte(name))
 		require.NoError(t, err)
 	}
