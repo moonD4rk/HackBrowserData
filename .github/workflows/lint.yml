@@ -46,6 +46,6 @@ jobs:
           git diff --exit-code -- go.mod go.sum
 
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v8
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.14
