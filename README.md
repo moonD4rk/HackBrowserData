@@ -280,13 +280,6 @@ Bug reports and pull requests are welcome. Start with the [contribution guide](C
                     <sub><b>a-urth</b></sub>
                 </a>
             </td>
-            <td align="center">
-                <a href="https://github.com/Amir-78">
-                    <img src="https://avatars.githubusercontent.com/u/68391526?v=4" width="100;" alt="Amir-78"/>
-                    <br />
-                    <sub><b>Amir.</b></sub>
-                </a>
-            </td>
 		</tr>
 	<tbody>
 </table>
