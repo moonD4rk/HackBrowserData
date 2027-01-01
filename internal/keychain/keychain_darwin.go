@@ -105,11 +105,14 @@ func (k *Keychain) searchFile(ctx context.Context, account string) ([]byte, erro
 	return findAccountPassword(items, account)
 }
 
+// findAccountPassword returns the first matching record whose password decrypted; a nil Password means the record
+// failed to decrypt, so it counts as not found and the caller tries the next source.
 func findAccountPassword(records []keychainbreaker.GenericPassword, account string) ([]byte, error) {
 	for _, record := range records {
-		if record.Account == account {
-			return record.Password, nil
+		if record.Account != account || record.Password == nil {
+			continue
 		}
+		return record.Password, nil
 	}
 	return nil, fmt.Errorf("%q: %w", account, errNotFound)
 }

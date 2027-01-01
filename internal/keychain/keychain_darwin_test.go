@@ -118,6 +118,34 @@ func TestFindAccountPassword_NotFound(t *testing.T) {
 	require.ErrorIs(t, err, errNotFound)
 }
 
+// TestFindAccountPassword_UndecryptableRecordCountsAsNotFound: a nil Password means the record did not decrypt, so it
+// must count as not found instead of handing an empty password on as the answer.
+func TestFindAccountPassword_UndecryptableRecordCountsAsNotFound(t *testing.T) {
+	records := []keychainbreaker.GenericPassword{{Account: "Chrome", Password: nil}}
+	_, err := findAccountPassword(records, "Chrome")
+	require.ErrorIs(t, err, errNotFound)
+}
+
+// TestFindAccountPassword_SkipsUndecryptableRecord: an undecryptable record does not shadow a later decryptable one.
+func TestFindAccountPassword_SkipsUndecryptableRecord(t *testing.T) {
+	records := []keychainbreaker.GenericPassword{
+		{Account: "Chrome", Password: nil},
+		{Account: "Chrome", Password: []byte("mock-secret")},
+	}
+	password, err := findAccountPassword(records, "Chrome")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("mock-secret"), password)
+}
+
+// TestFindAccountPassword_EmptyPasswordIsFound: an empty password that decrypted is non-nil, so it is still found.
+func TestFindAccountPassword_EmptyPasswordIsFound(t *testing.T) {
+	records := []keychainbreaker.GenericPassword{{Account: "Chrome", Password: []byte{}}}
+	password, err := findAccountPassword(records, "Chrome")
+	require.NoError(t, err)
+	assert.NotNil(t, password)
+	assert.Empty(t, password)
+}
+
 // TestGenericPassword_PromptsLastAndOnce: the security command may show a prompt, so it runs only when neither the dump
 // nor the file has the password, and once per account, however many browsers share it.
 func TestGenericPassword_PromptsLastAndOnce(t *testing.T) {
